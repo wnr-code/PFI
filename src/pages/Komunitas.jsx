@@ -8,6 +8,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { api, offlineStore, offlineGet } from '../lib/api.js';
+import GroupManager from '../components/GroupManager.jsx';
 import {
   MessageCircle, UsersRound, Send, FileText, MapPin,
   CheckCircle2, ChevronRight, Plus, X, Telescope,
@@ -126,6 +127,8 @@ export default function Komunitas() {
           <span><b>{posts.filter((post) => post.type === 'rukyat').length}</b>{t('laporan rukyat', 'reports')}</span>
         </div>
       </section>
+
+      <GroupManager />
 
       <div className="community-toolbar">
         <div className="community-tabs" role="tablist" aria-label={t('Filter kiriman', 'Post filters')}>

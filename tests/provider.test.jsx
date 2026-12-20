@@ -45,6 +45,19 @@ describe('PFI provider lifecycle', () => {
     await waitFor(() => expect(screen.getByText(/^ready\|Tasikmalaya\|.*\|anonymous$/)).toBeTruthy());
   });
 
+  it('loads member groups and agendas and clears them on logout', async () => {
+    function MemberData() { const { data, logout } = usePFI(); return <><div data-testid="member-data">{data.groups.join(',')}|{data.agendas.map((a) => a.title).join(',')}</div><button onClick={logout}>logout</button></>; }
+    window.scrollTo = vi.fn();
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'token' } } });
+    api.mockImplementation(async (path) => path === '/api/session'
+      ? { account: { id: 'member', name: 'Member', email: 'member@example.com' }, groups: ['g1'], history: [] }
+      : path === '/api/agendas' ? [{ title: 'Rukyat bersama' }] : []);
+    render(<Provider><MemberData /></Provider>);
+    await waitFor(() => expect(screen.getByTestId('member-data').textContent).toBe('g1|Rukyat bersama'));
+    fireEvent.click(screen.getByText('logout'));
+    expect(screen.getByTestId('member-data').textContent).toBe('|');
+  });
+
   it('shows the PFI account after a Google identity session is established', async () => {
     window.scrollTo = vi.fn();
     authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'token' } } });

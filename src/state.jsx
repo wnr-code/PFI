@@ -14,6 +14,7 @@ import {
 } from './lib/api.js';
 import { SITES, agenda } from './lib/astro.js';
 import { readBrowserRoute, routePath } from './lib/router.js';
+import { upcomingReminders } from './lib/reminders.js';
 
 const C = createContext(null);
 
@@ -53,6 +54,8 @@ export function Provider({ children }) {
   const [modal, setModal] = useState(null);
   const [toast, setToast] = useState('');
   const [online, setOnline] = useState(true);
+  const [reminderClock, setReminderClock] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setReminderClock(Date.now()), 60000); return () => clearInterval(timer); }, []);
   const refreshSequence = useRef(0);
   const signedOutRequested = useRef(authApi.isExplicitlySignedOut?.() || false);
 
@@ -73,7 +76,7 @@ export function Provider({ children }) {
   }, [tell]);
 
   const session = useCallback((s) => {
-    setData((d) => ({ ...d, account: s?.account ?? null, session: s?.session ?? null }));
+    setData((d) => ({ ...d, account: s?.account ?? null, session: s?.session ?? null, ...(!s ? { groups: [], agendas: [], calculations: [], posts: [] } : {}) }));
   }, []);
 
   const update = useCallback((patch) => {
@@ -136,11 +139,23 @@ export function Provider({ children }) {
       const prefs = serverSession?.prefs && typeof serverSession.prefs === 'object' ? serverSession.prefs : {};
       setData((d) => ({
         ...d, account, session: identity.session ?? null,
+        groups: Array.isArray(serverSession?.groups) ? serverSession.groups : [],
+        calculations: Array.isArray(serverSession?.history) ? serverSession.history : [],
+        agendas: [],
         lang: ['id', 'en'].includes(prefs.lang) ? prefs.lang : d.lang,
         mode: ['pemula', 'profesional'].includes(prefs.mode) ? prefs.mode : d.mode,
         site: SITES.some((item) => item.id === prefs.site) ? prefs.site : d.site,
         notify: typeof prefs.notify === 'boolean' ? prefs.notify : d.notify,
       }));
+
+      if (serverSession?.account && identityToken) {
+        try {
+          const agendas = await api('/api/agendas', 'GET', null, identityToken);
+          if (sequence === refreshSequence.current) setData((d) => ({ ...d, agendas: Array.isArray(agendas) ? agendas : [] }));
+        } catch (error) {
+          if (sequence === refreshSequence.current) tell(error.message || 'Agenda kelompok gagal dimuat.');
+        }
+      }
 
       // Fetch posts from API (with offline fallback)
       try {
@@ -155,7 +170,7 @@ export function Provider({ children }) {
       if (sequence === refreshSequence.current) setData((d) => ({ ...d, ready: true }));
     } catch (e) {
       if (sequence !== refreshSequence.current) return;
-      setData((d) => ({ ...d, account: null, session: null, ready: true }));
+      setData((d) => ({ ...d, account: null, session: null, groups: [], agendas: [], calculations: [], posts: [], ready: true }));
       tell(e?.message || 'Sesi Google tidak dapat dimuat. Silakan masuk kembali.');
     }
   }, [tell]);
@@ -228,6 +243,7 @@ export function Provider({ children }) {
 
   const loc = SITES.find((item) => item.id === data.site) || SITES[0];
   const events = agenda(new Date(), loc);
+  const reminders = data.account && data.notify ? upcomingReminders(events, data.agendas, reminderClock, loc, data.lang) : [];
   const refreshPosts = refresh;
 
   const value = {
@@ -235,6 +251,7 @@ export function Provider({ children }) {
     page: route.split('/')[0],
     loc,
     events,
+    reminders,
     refreshPosts,
     update,
     toggle,

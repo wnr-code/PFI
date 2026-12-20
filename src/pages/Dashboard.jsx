@@ -5,7 +5,7 @@
  * Maintainer: @wnr-code — https://github.com/wnr-code
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { lunar, dateFmt, hijriText, phaseNames, clock, zlabel } from '../lib/astro.js';
 import {
@@ -15,10 +15,11 @@ import {
 
 export default function Dashboard() {
   const { t, lang, loc, events, data } = usePFI();
-  const now = new Date();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const timer = setInterval(() => setNow(new Date()), 60000); return () => clearInterval(timer); }, []);
   const hijri = hijriText(now, loc, lang, false);
-  const moon = useMemo(() => lunar(now), [loc]);
-  const conjunction = events[0];
+  const moon = useMemo(() => lunar(now), [now]);
+  const conjunction = events.find((event) => event.type === 'new');
   const observation = events.find((event) => event.type === 'rukyat');
 
   const quickActions = [
@@ -30,7 +31,7 @@ export default function Dashboard() {
 
   const schedule = [
     { label: t('Ijtimak berikutnya', 'Next conjunction'), event: conjunction, icon: Orbit },
-    { label: t('Rukyat hilal', 'Crescent observation'), event: observation, icon: Telescope },
+    { label: t('Usulan waktu rukyat', 'Suggested observation time'), event: observation, icon: Telescope },
   ];
 
   return (

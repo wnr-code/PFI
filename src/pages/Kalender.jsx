@@ -120,7 +120,7 @@ export default function Kalender() {
 
   const deleteAgenda = async (agenda) => {
     const allowed = data.account && (
-      agenda.createdBy === data.account.id ||
+      agenda.createdBy === data.account.id &&
       groupDetails[agenda.group]?.coordinator === data.account.id
     );
     if (!allowed || !window.confirm(t('Hapus agenda ini?', 'Delete this agenda?'))) return;
@@ -234,7 +234,7 @@ export default function Kalender() {
                 <b>{agenda.title}</b>
                 <p>{agenda.body}</p>
                 <small><Clock size={12} /> {agenda.time || t('Waktu belum ditentukan','Time not set')} <MapPin size={12} /> {agenda.location || t('Lokasi belum ditentukan','Location not set')}</small>
-                {data.account && (agenda.createdBy === data.account.id || groupDetails[agenda.group]?.coordinator === data.account.id) && (
+                {data.account && (agenda.createdBy === data.account.id && groupDetails[agenda.group]?.coordinator === data.account.id) && (
                   <button className="btn icon" aria-label={t('Hapus agenda', 'Delete agenda')} disabled={agendaDeleting === agenda.id} onClick={() => deleteAgenda(agenda)}>
                     <Trash2 size={14} />
                   </button>

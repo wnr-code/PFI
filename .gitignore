@@ -11,3 +11,6 @@ test-results/
 *.sqlite-shm
 *.sqlite-wal
 .env
+
+# Local Cloudflare Worker state
+.wrangler/

@@ -4,13 +4,14 @@
   "description": "Ruang observasi digital Platform Falak Indonesia",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "dev": "node server/start.mjs",
+    "dev": "npm run build && wrangler d1 migrations apply falaq --local --config wrangler.local.toml && wrangler dev --local --config wrangler.local.toml --ip 0.0.0.0",
     "build": "node scripts/build.mjs && node scripts/offline.mjs",
-    "preview": "node server/start.mjs",
+    "preview": "npm run dev",
     "start": "node server/start.mjs",
     "reviewer": "node scripts/reviewer.mjs",
     "test:ui": "vitest run tests/*.test.jsx",
-    "test:all": "npm test && npm run test:ui"
+    "test:all": "npm test && npm run test:ui",
+    "dev:legacy": "node server/start.mjs"
   },
   "repository": {
     "type": "git",
@@ -38,9 +39,11 @@
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.3.0",
     "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.1",
+    "wrangler": "^4.165.0"
   },
   "type": "module",
   "engines": {
