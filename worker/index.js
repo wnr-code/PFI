@@ -680,6 +680,29 @@ export default {
         return json(await postView(env, row, profile), 201);
       }
 
+      // Public map data is filtered before the limit, rather than losing reports
+      // behind recent discussions or exposing private group observations.
+      if (url.pathname === '/api/rukyat-map' && request.method === 'GET') {
+        const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 500));
+        const rows = await env.falaq.prepare(`
+          SELECT p.id,p.author,p.title,p.body,p.city,p.details,p.created,
+            (SELECT ph.id FROM photos ph WHERE ph.post_id = p.id LIMIT 1) AS photo_id
+          FROM posts p WHERE p.type = 'rukyat' AND p.status = 'verified' AND p.group_id IS NULL
+          ORDER BY p.created DESC LIMIT ?
+        `).bind(limit).all();
+        return json((rows.results || []).map((row) => {
+          let details = {};
+          try { details = JSON.parse(row.details || '{}'); } catch { /* Invalid details cannot locate a marker. */ }
+          return {
+            id: row.id, author: row.author, title: row.title, body: row.body, city: row.city,
+            date: row.created, type: 'rukyat', status: 'verified', group: '',
+            latitude: details.latitude, longitude: details.longitude, observedAt: details.observedAt,
+            weather: details.weather, instrument: details.instrument, visibility: details.visibility,
+            accuracyMeters: details.accuracyMeters, photo: row.photo_id ? `/api/photos/${row.photo_id}` : null,
+          };
+        }));
+      }
+
       if (url.pathname === '/api/posts' && request.method === 'GET') {
         const profile = await profileFor(request, env);
         return await getPosts(request, env, profile);
@@ -1072,11 +1095,30 @@ export default {
         const groupId = groupCoordinatorMatch[1];
         const member = await env.falaq.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').bind(groupId, profile.id).first();
         if (!member) return fail(403, 'Anda belum menjadi anggota kelompok ini.');
+        await env.falaq.prepare(`INSERT INTO group_coordinators (group_id,user_id,appointed)
+          SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM memberships WHERE group_id=? AND user_id=?)
+          ON CONFLICT(group_id) DO NOTHING`)
+          .bind(groupId, profile.id, new Date().toISOString(), groupId, profile.id).run();
         const existing = await env.falaq.prepare('SELECT user_id FROM group_coordinators WHERE group_id=?').bind(groupId).first();
-        if (existing && existing.user_id !== profile.id) return fail(403, 'Kelompok ini sudah memiliki koordinator.');
-        await env.falaq.prepare('INSERT OR REPLACE INTO group_coordinators (group_id,user_id,appointed) VALUES (?,?,?)')
-          .bind(groupId, profile.id, new Date().toISOString()).run();
+        if (existing?.user_id !== profile.id) return fail(409, 'Kelompok ini sudah memiliki koordinator atau keanggotaan berubah.');
         return json({ ok: true, group: groupId, coordinator: profile.id });
+      }
+
+      if (groupCoordinatorMatch && request.method === 'PUT') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        const groupId = groupCoordinatorMatch[1];
+        const body = await request.json().catch(() => null);
+        const target = typeof body?.userId === 'string' ? body.userId.trim() : '';
+        if (!target || target.length > 200 || target === profile.id) return fail(400, 'Pilih anggota lain sebagai koordinator.');
+        // Compare and update in one D1 statement so concurrent transfers cannot overwrite each other.
+        const result = await env.falaq.prepare(`UPDATE group_coordinators SET user_id=?, appointed=?
+          WHERE group_id=? AND user_id=?
+          AND EXISTS (SELECT 1 FROM memberships WHERE group_id=? AND user_id=?)
+          AND EXISTS (SELECT 1 FROM memberships WHERE group_id=? AND user_id=?)`)
+          .bind(target, new Date().toISOString(), groupId, profile.id, groupId, profile.id, groupId, target).run();
+        if (!result.meta?.changes) return fail(403, 'Hanya koordinator saat ini yang dapat menunjuk anggota kelompok lain.');
+        return json({ ok: true, group: groupId, coordinator: target });
       }
 
       if (url.pathname === '/api/agendas' && request.method === 'GET') {

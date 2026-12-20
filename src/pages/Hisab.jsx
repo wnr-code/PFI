@@ -96,18 +96,17 @@ export default function Hisab() {
       const r = calculateHisab(period, site, metode);
       setResult(r);
       try {
-        await api('/api/hisab', 'POST', {
+        const saved = await api('/api/hisab', 'POST', {
           site: siteId,
           location: siteId === 'custom' ? site : undefined,
           start: period.start,
           method: metode,
           result: r,
         });
+        tell(saved?.saved ? t('Perhitungan selesai dan tersimpan.', 'Calculation completed and saved.') : t('Perhitungan selesai, tetapi tidak tersimpan. Masuk untuk menyimpan.', 'Calculation completed, but was not saved. Sign in to save it.'));
       } catch (e) {
-        // offline: store locally
-        console.warn('API hisab gagal, simpan lokal:', e.message);
+        tell(t('Perhitungan selesai, tetapi gagal disimpan. Unduh hasil sebelum meninggalkan halaman.', 'Calculation completed but could not be saved. Download the result before leaving this page.'));
       }
-      tell(t('Perhitungan selesai.', 'Calculation complete.'));
     } catch (e) {
       tell(e.message || 'Perhitungan gagal.');
     } finally {

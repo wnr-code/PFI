@@ -7,6 +7,8 @@
  */
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 
 vi.mock('../src/lib/supabase.js', () => ({
   clearPersistedIdentity: vi.fn(),
@@ -95,5 +97,40 @@ describe('Cloudflare API identity boundary', () => {
   it('surfaces a Cloudflare API error', async () => {
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'Data D1 tidak tersedia.' }), { status: 503, headers: { 'content-type': 'application/json' } }));
     await expect(api('/api/posts')).rejects.toThrow('Data D1 tidak tersedia.');
+  });
+});
+
+describe('offline privacy', () => {
+  beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
+
+  it('removes the old posts store when upgrading from the unsafe cache', async () => {
+    const request = indexedDB.open('pfi_offline', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('posts', { keyPath: 'id' });
+    const db = await new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    const tx = db.transaction('posts', 'readwrite');
+    tx.objectStore('posts').put({ id: 'legacy-private', type: 'rukyat', status: 'pending' });
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = reject; });
+    db.close();
+    const { offlineGet } = await import('../src/lib/api.js');
+    expect(await offlineGet('posts')).toEqual([]);
+  });
+  it('stores only public posts and strips private review information', async () => {
+    const { publicOfflinePosts } = await import('../src/lib/api.js');
+    const posts = publicOfflinePosts([
+      { id: 'public', type: 'diskusi', group: '', reviewNote: 'private', liked: true },
+      { id: 'pending', type: 'rukyat', status: 'pending' },
+      { id: 'group', type: 'diskusi', group: 'private-group' },
+      { id: 'verified', type: 'rukyat', status: 'verified', group: '' },
+    ]);
+    expect(posts.map((p) => p.id)).toEqual(['public', 'verified']);
+    expect(posts[0].reviewNote).toBe('');
+    expect(posts[0].liked).toBe(false);
+  });
+
+  it('replaces the offline cache without leaving previous private records', async () => {
+    const { offlineStore, offlineGet } = await import('../src/lib/api.js');
+    await offlineStore('posts', [{ id: 'old', type: 'diskusi' }]);
+    await offlineStore('posts', [{ id: 'new', type: 'rukyat', status: 'verified' }, { id: 'private', group: 'x', type: 'diskusi' }]);
+    expect((await offlineGet('posts')).map((p) => p.id)).toEqual(['new']);
   });
 });

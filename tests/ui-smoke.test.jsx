@@ -41,6 +41,7 @@ vi.mock('../src/state.jsx', () => ({
 vi.mock('../src/lib/api.js', () => ({ api: vi.fn(async () => []), offlineStore: vi.fn(), offlineGet: vi.fn(async () => []) }));
 
 import Dashboard from '../src/pages/Dashboard.jsx';
+import Kalender from '../src/pages/Kalender.jsx';
 import Hisab from '../src/pages/Hisab.jsx';
 import Astronomi from '../src/pages/Astronomi.jsx';
 import Komunitas from '../src/pages/Komunitas.jsx';
@@ -61,6 +62,39 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/ilmu falaq/i);
     expect(screen.getByText(/Fase Bulan/i)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Kamus istilah Falaq/i })).toBeFalsy();
+  });
+
+  it('selects the conjunction rather than an earlier full moon', () => {
+    const previous = context.events;
+    context.events = [
+      { id: 'full', type: 'full', date: '2026-01-01T12:00:00Z', title: 'Purnama' },
+      { id: 'new', type: 'new', date: '2026-01-10T12:00:00Z', title: 'Ijtimak' },
+    ];
+    render(<Dashboard />);
+    expect(screen.getByText('Ijtimak berikutnya').parentElement.textContent).toContain('10 Januari 2026');
+    context.events = previous;
+  });
+
+  it('shows in-app reminders without claiming background push delivery', () => {
+    const previousData = context.data;
+    const previousReminders = context.reminders;
+    context.data = { ...previousData, account: { id: 'u', name: 'Anggota' }, notify: true };
+    context.reminders = [{ id: 'group-a', title: 'Rukyat hari ini', kind: 'group', date: '2026-11-20' }];
+    render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pengingat agenda' }));
+    expect(screen.getByText('Rukyat hari ini')).toBeTruthy();
+    expect(screen.getByText(/Tidak ada pemberitahuan saat aplikasi ditutup/)).toBeTruthy();
+    context.data = previousData;
+    context.reminders = previousReminders;
+  });
+
+  it('exposes the calendar and renders group agendas', () => {
+    const previous = context.data;
+    context.data = { ...previous, agendas: [{ id: 'a', title: 'Agenda Rukyat', date: new Date(Date.now() + 7 * 3600000).toISOString().slice(0,10), body: 'Pengamatan', group: 'g' }] };
+    render(<Kalender />);
+    expect(screen.getByRole('heading', {name: 'Kalender Hijriah'})).toBeTruthy();
+    expect(screen.getByText('Agenda Rukyat')).toBeTruthy();
+    context.data = previous;
   });
 
   it('keeps the glossary on its own searchable page', () => {
@@ -256,7 +290,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByText(/^Animasi sampul$/i)).toBeTruthy();
     expect(screen.getByText(/^Ganti avatar$/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Orbit satelit/i }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('switch', { name: /Aktifkan peringatan agenda/i })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: /Aktifkan pengingat dalam aplikasi/i })).toBeTruthy();
     expect(screen.getByText(/Identitas Google terhubung/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Tutup pengaturan/i }));
     expect(screen.queryByRole('dialog', { name: /Pengaturan profil/i })).toBeFalsy();

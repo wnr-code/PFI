@@ -9,15 +9,16 @@ import React, { useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
-  Bell, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
+  Bell, CalendarDays, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
   ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X,
 } from 'lucide-react';
-import { SITES } from '../lib/astro.js';
+import { SITES, zone } from '../lib/astro.js';
 import { routePath } from '../lib/router.js';
 
 export const navMain = [
   ['beranda', 'Beranda', 'Home', House],
   ['hisab', 'Hisab', 'Hisab', Calculator],
+  ['kalender', 'Kalender', 'Calendar', CalendarDays],
   ['astronomi', 'Astronomi', 'Astronomy', Orbit],
   ['peta', 'Peta', 'Map', MapPinned],
   ['komunitas', 'Komunitas', 'Community', UsersRound],
@@ -145,9 +146,10 @@ export function Sidebar() {
 }
 
 export function Topbar() {
-  const { page, t, data, site, setSite, setNotify, open, logout } = usePFI();
+  const { page, t, data, site, setSite, loc, reminders = [], open, logout } = usePFI();
   const [locationOpen, setLocationOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const openProfileEditor = () => {
     sessionStorage.setItem('pfi:open-profile-editor', '1');
     setAccountOpen(false);
@@ -185,14 +187,16 @@ export function Topbar() {
         >
           <BookOpen size={17}/>
         </button>
-        {data.account && <button
-          className="bell-button"
-          aria-label={t('Notifikasi', 'Notifications')}
-          onClick={() => setNotify(!data.notify)}
-        >
-          <Bell size={17} />
-          {data.notify && <i className="bell-dot" />}
-        </button>}
+        {data.account && <div className="reminder-menu-wrap">
+          <button className="bell-button" aria-label={t('Pengingat agenda', 'Event reminders')} aria-expanded={remindersOpen} onClick={() => setRemindersOpen(!remindersOpen)}>
+            <Bell size={17} />{reminders.length > 0 && <i className="bell-dot" />}
+          </button>
+          {remindersOpen && <section className="reminder-menu" aria-label={t('Daftar pengingat', 'Reminders')}>
+            <strong>{t('Pengingat dalam aplikasi', 'In-app reminders')}</strong>
+            <small>{t('Agenda kelompok hari ini dan peristiwa langit dalam 24 jam. Tidak ada pemberitahuan saat aplikasi ditutup.', 'Group events today and sky events within 24 hours. No alerts when the app is closed.')}</small>
+            {!data.notify ? <p>{t('Pengingat dinonaktifkan di pengaturan profil.', 'Reminders are disabled in profile settings.')}</p> : reminders.length === 0 ? <p>{t('Tidak ada pengingat saat ini.', 'No reminders right now.')}</p> : <ul>{reminders.map((item) => <li key={item.id}><b>{item.title}</b><small>{item.kind === 'group' ? t('Agenda kelompok hari ini', 'Group event today') : new Date(item.date).toLocaleString(data.lang === 'en' ? 'en-GB' : 'id-ID', { timeZone: zone(loc) })}</small></li>)}</ul>}
+          </section>}
+        </div>}
         <div className="account-menu-wrap">
           <button
             className={`account-control ${data.account ? '' : 'signed-out'}`}

@@ -430,3 +430,18 @@ test('institution application endpoint requires an authenticated account', async
   const response = await worker.fetch(new Request('https://pfi.test/api/institution-applications', { method: 'GET' }), {}, {});
   assert.equal(response.status, 401);
 });
+
+test('public rukyat map filters verified non-group reports before applying its limit', async () => {
+  let query = '', bound;
+  const env = { falaq: { prepare(sql) {
+    query = sql;
+    return { bind(value) { bound = value; return { all: async () => ({ results: [] }) }; } };
+  } } };
+  const response = await worker.fetch(new Request('https://pfi.test/api/rukyat-map?limit=9999'), env, {});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+  assert.match(query, /type = 'rukyat'/);
+  assert.match(query, /status = 'verified'/);
+  assert.match(query, /group_id IS NULL/);
+  assert.equal(bound, 500);
+});

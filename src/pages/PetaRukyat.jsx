@@ -75,6 +75,7 @@ export default function PetaRukyat() {
   const [mode, setMode] = useState('globe');
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [offlineReports, setOfflineReports] = useState(false);
   const [libraryError, setLibraryError] = useState('');
   const [selected, setSelected] = useState(null);
   const [detailSheet, setDetailSheet] = useState('peek');
@@ -108,11 +109,13 @@ export default function PetaRukyat() {
   const loadReports = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      const rows = await api('/api/posts?limit=100');
+      const rows = await api('/api/rukyat-map?limit=500');
       const safe = (Array.isArray(rows) ? rows : []).filter((row) => row.type === 'rukyat' && row.status === 'verified' && validCoordinates(row));
       setReports(safe);
       setLastUpdated(new Date());
+      setOfflineReports(false);
     } catch {
+      setOfflineReports(true);
       try {
         const cached = await offlineGet('posts');
         setReports((Array.isArray(cached) ? cached : []).filter((row) => row.type === 'rukyat' && row.status === 'verified' && validCoordinates(row)));
@@ -151,6 +154,7 @@ export default function PetaRukyat() {
         }
         if (!cancelled) {
           setIssTrack({ omm: payload[0], fetchedAt: new Date() });
+          setIssLivePosition(null);
           setIssError('');
         }
       } catch (error) {
@@ -160,11 +164,16 @@ export default function PetaRukyat() {
           const live = await response.json();
           if (!Number.isFinite(Number(live.latitude)) || !Number.isFinite(Number(live.longitude))) throw new Error('Format posisi ISS tidak valid.');
           if (!cancelled) {
+            setIssTrack(null);
             setIssLivePosition({ lat: Number(live.latitude), lng: Number(live.longitude), altitudeKm: Number(live.altitude), name: 'ISS (ZARYA)' });
             setIssError('');
           }
         } catch (fallbackError) {
-          if (!cancelled) setIssError(fallbackError?.message || error?.message || 'Data orbit ISS tidak dapat dimuat.');
+          if (!cancelled) {
+            setIssTrack(null);
+            setIssLivePosition(null);
+            setIssError(fallbackError?.message || error?.message || 'Data orbit ISS tidak dapat dimuat.');
+          }
         }
       }
     };
@@ -480,7 +489,7 @@ export default function PetaRukyat() {
       <div className="page-head">
         <div className="eyebrow"><i /> {t('PUSAT PEMANTAUAN RUKYAT', 'RUKYAT MONITORING CENTRE')}</div>
         <h1>{t('Jaringan Pengamatan Hilal', 'Crescent Observation Network')}</h1>
-        <p>{t('Pantau lokasi rukyat terverifikasi di atas permukaan bumi dan peta geografis. Data diperbarui otomatis setiap 30 detik.', 'Explore verified rukyat sites on a real 3D globe and geographic map. Data refreshes every 30 seconds.')}</p>
+        <p>{t('Pantau hingga 500 laporan rukyat publik terverifikasi terbaru di peta. Data diperbarui otomatis setiap 30 detik saat online.', 'Explore up to 500 recent verified public rukyat reports. Data refreshes every 30 seconds while online.')}</p>
       </div>
 
       <section className="pfi-live-panel">
@@ -497,7 +506,7 @@ export default function PetaRukyat() {
         </header>
 
         <div className="pfi-live-toolbar">
-          <span className="pfi-live-status"><i/> {t('DATA PFI', 'PFI DATA')} · {t('TERVERIFIKASI', 'VERIFIED')}</span>{mode === 'globe' && issPosition && <span className="pfi-live-updated"><Satellite size={13}/> ISS · {issPosition.altitudeKm.toFixed(0)} km</span>}
+          {offlineReports && <span role="status">{t('Data offline mungkin tidak terbaru.', 'Offline data may be out of date.')}</span>}<span className="pfi-live-status"><i/> {t('DATA PFI', 'PFI DATA')} · {t('TERVERIFIKASI', 'VERIFIED')}</span>{mode === 'globe' && issPosition && <span className="pfi-live-updated"><Satellite size={13}/> ISS · {issPosition.altitudeKm.toFixed(0)} km</span>}
           <span className="pfi-live-updated"><Clock3 size={13}/>{lastUpdated ? t('Diperbarui ', 'Updated ') + formatDate(lastUpdated) : t('Menunggu data', 'Waiting for data')}</span>
         </div>
 

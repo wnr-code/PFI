@@ -20,11 +20,24 @@ Ruang observasi digital untuk hisab awal bulan, simulasi hilal, peta rukyat, dan
 ## Pengembangan lokal
 
 ```bash
-npm install
-npm run build
+npm ci
 npm run test:all
 npm run dev
 ```
+
+`npm run dev` membangun aset lalu menjalankan Worker yang sama dengan produksi
+melalui Wrangler, memakai D1 dan R2 **lokal** di `.wrangler/`. Migrasi lokal
+aplikasi dijalankan otomatis. Hentikan proses dan jalankan ulang setelah perubahan
+kode. Jangan gunakan `--remote` dengan `wrangler.local.toml`.
+
+Login Google tetap memerlukan jaringan ke Supabase dan Google serta URL callback
+pengembangan yang diizinkan pada konfigurasi Supabase Auth. Pemeriksaan `/api/health`
+hanya memeriksa konfigurasi, bukan membuktikan OAuth end-to-end. Database lokal
+tidak berisi data produksi. `npm run dev:legacy` tersedia untuk backend Express
+lama, tetapi tidak kompatibel dengan login Google dan bukan acuan pengujian akun.
+
+Pengingat saat ini hanya tampil pada menu lonceng selama aplikasi dibuka: agenda
+kelompok hari ini dan peristiwa langit dalam 24 jam. Belum ada push atau email.
 
 ## Lisensi dan kontribusi
 

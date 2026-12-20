@@ -12,6 +12,7 @@ import { Sidebar, Topbar, BottomNav } from './components/Shell.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Hisab from './pages/Hisab.jsx';
+import Kalender from './pages/Kalender.jsx';
 import Astronomi from './pages/Astronomi.jsx';
 import Komunitas from './pages/Komunitas.jsx';
 import Profil from './pages/Profil.jsx';
@@ -26,6 +27,7 @@ import { PedomanKeanggotaan, PedomanLembaga, PedomanVerifikasi, PedomanKeahlian,
 const routes = {
   beranda: Dashboard,
   hisab: Hisab,
+  kalender: Kalender,
   astronomi: Astronomi,
   komunitas: Komunitas,
   profil: Profil,
