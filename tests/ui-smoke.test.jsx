@@ -879,3 +879,33 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(document.querySelector(headingSelector)).toBeTruthy();
   });
 });
+
+describe('Cirebon observation site', () => {
+  it('allows selecting the Cirebon preset from mobile and Hisab', () => {
+    context.setSite.mockClear();
+    const first = render(<Topbar />);
+    fireEvent.click(screen.getByRole('button', {name: /Informasi lokasi pengamatan/i}));
+    fireEvent.change(screen.getByLabelText('Ganti lokasi'), {target: {value: 'cirebon-baro-gebang'}});
+    expect(context.setSite).toHaveBeenCalledWith('cirebon-baro-gebang');
+    first.unmount();
+    render(<Hisab />);
+    fireEvent.change(document.querySelector('#hisab-site'), {target: {value: 'cirebon-baro-gebang'}});
+    expect(screen.getByText(/Data BHR Kabupaten Cirebon yang dilaporkan pada 2023/)).toBeTruthy();
+  });
+
+  it('offers Baro Gebang and displays its reported source and elevation', () => {
+    const previous = context.site;
+    context.site = 'cirebon-baro-gebang';
+    try {
+      render(<Topbar />);
+      fireEvent.click(screen.getByRole('button', {name: /Informasi lokasi pengamatan/i}));
+      const dialog=screen.getByRole('dialog', {name:/Lokasi pengamatan/i});
+      expect(dialog.textContent).toContain('Pantai Baro, Gebang Mekar');
+      expect(dialog.textContent).toContain('-6.80627°');
+      expect(dialog.textContent).toContain('108.73082°');
+      expect(dialog.textContent).toContain('2 m');
+      expect(dialog.querySelector('a').getAttribute('href')).toBe('https://repository.syekhnurjati.ac.id/11725/');
+      expect(dialog.textContent).toMatch(/verifikasi titik alat dan elevasi/i);
+    } finally { context.site = previous; }
+  });
+});
