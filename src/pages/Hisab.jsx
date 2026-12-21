@@ -15,6 +15,7 @@ import { exportReport } from '../lib/export.js';
 import { InfoTip } from '../components/InfoTip.jsx';
 import { NurulHilalManual } from '../components/NurulHilalManual.jsx';
 import { HilalTableManual } from '../components/HilalTableManual.jsx';
+import { HilalChain } from '../components/HilalChain.jsx';
 import { LunarEclipseBookManual } from '../components/LunarEclipseBookManual.jsx';
 import { SolarEclipseBookManual } from '../components/SolarEclipseBookManual.jsx';
 import {
@@ -168,6 +169,7 @@ export default function Hisab() {
         </details>
       </aside>
 
+      <HilalChain t={t} />
       <HilalTableManual t={t} />
       <NurulHilalManual t={t} />
       <SolarEclipseBookManual t={t} />
