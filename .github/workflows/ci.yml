@@ -25,4 +25,4 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Validate Cloudflare Worker configuration (dry run only)
-        run: npx --yes wrangler@4.165.0 deploy --dry-run
+        run: npx --yes wrangler@4.176.1 deploy --dry-run

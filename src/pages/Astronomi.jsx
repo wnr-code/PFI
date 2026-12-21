@@ -13,7 +13,8 @@ import { Moon, Sun, Play, Compass, Crosshair, Orbit, Telescope, Eclipse, Timer, 
 
 export default function Astronomi() {
   const { data, t, tell } = usePFI();
-  const [siteId, setSiteId] = useState(data.site || 'tasik');
+  const [simulationSite, setSimulationSite] = useState(null);
+  const siteId = simulationSite ?? data.site ?? 'tasik';
   const [tanggal, setTanggal] = useState(() => isoDay(new Date(), SITES.find(item => item.id === data.site) || SITES[0]));
   const [waktu, setWaktu] = useState('18:00');
   const [liveNow, setLiveNow] = useState(() => new Date());
@@ -67,7 +68,8 @@ export default function Astronomi() {
           <div className="card-body simulation-form">
             <div className="field"><label htmlFor="astronomi-date">{t('Tanggal', 'Date')}</label><input id="astronomi-date" type="date" value={tanggal} onChange={(event) => setTanggal(event.target.value)} /></div>
             <div className="field"><label htmlFor="astronomi-time">{t('Waktu lokal', 'Local time')}</label><select id="astronomi-time" value={waktu} onChange={(event) => setWaktu(event.target.value)}>{[17, 18, 19, 20, 21].map((hour) => <option key={hour} value={`${hour}:00`}>{String(hour).padStart(2, '0')}:00 {zlabel(site)}</option>)}</select></div>
-            <div className="field"><label htmlFor="astronomi-site">{t('Lokasi observasi', 'Observation site')}</label><select id="astronomi-site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>{SITES.map((item) => <option key={item.id} value={item.id}>{item.city}, {item.region}</option>)}</select></div>
+            <div className="field"><label htmlFor="astronomi-site">{t('Lokasi observasi', 'Observation site')}</label><select id="astronomi-site" value={siteId} onChange={(event) => setSimulationSite(event.target.value === (data.site || 'tasik') ? null : event.target.value)}>{SITES.map((item) => <option key={item.id} value={item.id}>{item.city}, {item.region}</option>)}</select></div>
+            <div className="astronomy-site-sync" role="status">{simulationSite === null ? <span>{t('Mengikuti lokasi utama.','Following the main location.')}</span> : <><span>{t('Lokasi simulasi dipilih terpisah dari lokasi utama.','The simulation location is selected separately from the main location.')}</span><button type="button" onClick={()=>setSimulationSite(null)}>{t('Ikuti lokasi utama','Follow main location')}</button></>}</div>
             <button className="btn primary full" disabled={!observation} onClick={() => tell(t('Simulasi diperbarui.', 'Simulation updated.'))}><Play size={17} />{t('Perbarui simulasi', 'Update simulation')}</button>
             {!observation && <p className="simulation-error" role="alert">{t('Tanggal atau data posisi tidak tersedia. Periksa tanggal dan coba lagi.', 'Date or position data is unavailable. Check the date and try again.')}</p>}
           </div>

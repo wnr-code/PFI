@@ -207,6 +207,15 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(document.querySelector('.pfi-leaflet-map')).toBeTruthy();
   });
 
+  it('initializes the bundled 2D renderer with accessible map controls', async () => {
+    render(<PetaRukyat />);
+    fireEvent.click(screen.getByRole('button',{name:'Peta 2D'}));
+    await waitFor(() => expect(document.querySelector('.pfi-leaflet-map.leaflet-container')).toBeTruthy());
+    expect(screen.getByLabelText('Tampilan peta').value).toBe('street');
+    expect(screen.getByRole('button',{name:'Lihat Indonesia'}).disabled).toBe(false);
+    expect(document.querySelector('.leaflet-control-attribution')).toBeTruthy();
+  });
+
   it('shows a branded orbit animation while refreshing map reports', async () => {
     let finish;
     api.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
@@ -605,6 +614,27 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByText('3.33 h')).toBeTruthy();
     expect(screen.queryByRole('img', {name: /Posisi Bulan dalam bidang barat/})).toBeNull();
     expect(screen.getByText(/Bulan di luar bidang atau di bawah ufuk/)).toBeTruthy();
+  });
+
+  it('follows the main site until a separate simulation site is chosen', () => {
+    const previous=context.data;
+    try {
+      context.data={...previous,site:'tasik'};
+      const view=render(<Astronomi />);
+      const select=screen.getByLabelText('Lokasi observasi');
+      expect(select.value).toBe('tasik');
+      expect(screen.getByText('Mengikuti lokasi utama.')).toBeTruthy();
+      context.data={...context.data,site:'makassar'};view.rerender(<Astronomi />);
+      expect(select.value).toBe('makassar');
+      expect(screen.getByLabelText('Waktu lokal').selectedOptions[0].textContent).toContain('WITA');
+      fireEvent.change(select,{target:{value:'tasik'}});
+      expect(screen.getByText(/Lokasi simulasi dipilih terpisah/)).toBeTruthy();
+      context.data={...context.data,site:'biak'};view.rerender(<Astronomi />);
+      expect(select.value).toBe('tasik');
+      fireEvent.click(screen.getByRole('button',{name:'Ikuti lokasi utama'}));
+      expect(select.value).toBe('biak');
+      expect(screen.getByLabelText('Waktu lokal').selectedOptions[0].textContent).toContain('WIT');
+    } finally { context.data=previous; }
   });
 
   it('places a western moon at the computed azimuth and altitude', () => {
