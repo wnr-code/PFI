@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { canReviewEntity, canViewGroup, canViewPost, ensureUserSchema, groupSlug, usernameBase, HISAB_METHODS, normalizeHisabSite, normalizeRukyatDetails, uploadContentLengthStatus } from '../worker/index.js';
-import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, lunar, meetsMabims, sunsetTime } from '../src/lib/astro.js';
+import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, lunar, meetsMabims, sunsetTime, agenda, monthEvents, prayers, isoDay } from '../src/lib/astro.js';
 
 test('Worker health endpoint verifies D1 schema and authentication configuration', async () => {
   const requiredTables = [
@@ -457,4 +457,47 @@ test('public rukyat map filters verified non-group reports before applying its l
   assert.match(query, /status = 'verified'/);
   assert.match(query, /group_id IS NULL/);
   assert.equal(bound, 500);
+});
+
+test('solar eclipse LIVE uses apparent centre above the horizon, without applying refraction twice', () => {
+  // The apparent solar centre is below 0° during this partial eclipse near sunrise.
+  const site={id:'audit-horizon',city:'Test',lat:-30,lon:-160,elev:0,offset:0};
+  const event=eclipseTimeline(new Date('2024-04-08T16:53:22.321Z'),site).find(item=>item.body==='Sun');
+  assert.equal(event.withinContacts,true);
+  assert.ok(event.contacts.currentAltitude < 0 && event.contacts.currentAltitude > -0.833);
+  assert.equal(event.currentVisible,false);
+  assert.equal(event.active,false);
+  assert.equal(event.phase,'below-horizon');
+});
+
+
+test('polar day agenda retains conjunction and does not invent a sunset or crash', () => {
+  const polar={id:'polar',city:'Polar',lat:78.2,lon:15.6,elev:0,offset:1};
+  const upcoming=agenda(new Date('2026-06-01T00:00:00Z'),polar);
+  assert.ok(upcoming.some(e=>e.type==='new'));
+  assert.equal(upcoming.some(e=>e.type==='rukyat'),false);
+  const month=monthEvents(2026,5,polar);
+  assert.ok(month.some(e=>e.type==='new'));
+  assert.equal(month.some(e=>e.type==='rukyat'),false);
+});
+
+
+test('prayer calculation avoids false daylight and keeps results on the selected local day', () => {
+  const polar={lat:78.2,lon:15.6,elev:0,offset:1};
+  const byName=Object.fromEntries(prayers('2026-12-15',polar).map(([name,,date])=>[name,date]));
+  assert.equal(byName.Zuhur,undefined);
+  assert.equal(byName.Asar,undefined);
+  const distantZone={lat:0,lon:-180,elev:0,offset:0};
+  const rows=prayers('2026-12-15',distantZone);
+  assert.ok(rows.every(([, ,date])=>!date || isoDay(date,distantZone)==='2026-12-15'));
+  assert.equal(rows.find(([name])=>name==='Asar')[2].toISOString().slice(0,10),'2026-12-15');
+  assert.equal(isoDay(rows.find(([name])=>name==='Zuhur')[2],distantZone),'2026-12-15');
+});
+
+
+test('meridian-based midday and shadow times are unavailable at the geographic poles',()=>{
+ for(const lat of [-90,90]) {
+  const values=Object.fromEntries(prayers('2026-03-20',{lat,lon:0,elev:0,offset:0}).map(([name,,d])=>[name,d]));
+  assert.equal(values.Zuhur,undefined);assert.equal(values.Asar,undefined);
+ }
 });

@@ -3,6 +3,7 @@ import { puncakGerhanaMatahariKitab } from '../lib/adDurrulSolarPeak.js';
 import { SolarEclipseBookPath } from './SolarEclipseBookPath.jsx';
 import { SolarEclipseBookPenumbral } from './SolarEclipseBookPenumbral.jsx';
 import { SolarEclipseBookContacts } from './SolarEclipseBookContacts.jsx';
+import { SolarEclipseBookLocal } from './SolarEclipseBookLocal.jsx';
 import table from '../lib/data/ad-durrul-solar-eclipses.json' with {type:'json'};
 import historical from '../lib/data/ad-durrul-solar-eclipses-historical.json' with {type:'json'};
 
@@ -47,6 +48,6 @@ export function SolarEclipseBookManual({t}) {
     {error && <p role="alert" className="nurul-manual-error">{error}</p>}
     {result && <div className="nurul-manual-result" role="status"><strong>{t('Hasil langkah puncak global','Global peak step result')}</strong><dl className="hilal-manual-results">{[
       ['M',result.M===null?'—':`${result.M.toFixed(6)}°`],['m',result.m.toFixed(8)],['N',`${result.N.toFixed(6)}°`],['n',result.n.toFixed(8)],['tm',`${result.tm.toFixed(8)} ${t('jam','hours')}`],['SWK UT',`${utDate ? utDate + ' · ' : ''}${result.time} · ${t('hari relatif TD','day relative to TD')} ${result.dayOffset>=0?'+':''}${result.dayOffset}`],['R',result.R.toFixed(8)],['S',result.S.toFixed(8)],
-    ].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl><small>{t('Jangan gunakan sendiri untuk mengamati Matahari; gunakan sumber resmi dan perlindungan mata yang sesuai.', 'Do not use this alone for solar observing; consult authoritative sources and use appropriate eye protection.')}</small><SolarEclipseBookPenumbral t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookContacts t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookPath t={t} peakValues={values} tableRow={selected}/></div>}
+    ].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl><small>{t('Jangan gunakan sendiri untuk mengamati Matahari; gunakan sumber resmi dan perlindungan mata yang sesuai.', 'Do not use this alone for solar observing; consult authoritative sources and use appropriate eye protection.')}</small><SolarEclipseBookPenumbral t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookContacts t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookPath t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookLocal t={t} peakValues={values} tableRow={selected}/></div>}
   </details>;
 }
