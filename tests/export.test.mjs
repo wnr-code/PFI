@@ -21,6 +21,7 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
   const site = SITES.find((item) => item.id === 'tasik');
   const result = calculateHisab({ start: '2013-08-08', day: 1, month: 10, year: 1434 }, site);
   const rows = Object.fromEntries(resultRows(result, 'id'));
+  assert.match(rows['Ijtimak tabel kitab'], /\b\d{2}[:.]\d{2}[:.]\d{2}\b/);
   assert.match(rows['Waktu ijtimak'], /\b\d{2}[:.]\d{2}[:.]\d{2}\b/);
   assert.match(rows['Matahari terbenam'], /\b\d{2}[:.]\d{2}[:.]\d{2}\b/);
   for (const label of ['Tinggi Bulan modern', 'Tinggi Ad-Durrul Aniq', 'Tinggi geosentris (kitab)', 'Elongasi geosentris', 'Azimut Bulan', 'Azimut Matahari']) {
@@ -32,6 +33,8 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
   for (const label of ['Tinggi Matahari (hm)', 'Azimut Bulan (azc)', 'Azimut Matahari (azm)', 'Paralaks horizontal (HP)', 'Paralaks Bulan (P)', 'Setelah paralaks (hc−P)', 'Refraksi', 'Kerendahan ufuk', 'Semidiameter Bulan', 'Tinggi terkoreksi', 'Elongasi geosentris', 'Elongasi toposentris', 'Beda azimut (z)', 'Beda tinggi (Y)', 'Jarak sudut (C)']) {
     assert.match(kitabRows[label], /^−?\d+° \d{2}′ \d{2}\.\d{2}″$/, label);
   }
+  assert.match(kitabRows['Ijtimak kitab UTC (ΔT Astronomy Engine)'], /2013-08-06T/);
+  assert.match(kitabRows['T1 (212.2495°)'], /hari/);
   assert.match(kitabRows['Jarak Bumi–Bulan (r)'], /^[\d.]+ km$/);
   assert.match(kitabRows['Perkiraan Bulan terbenam'], /\b\d{2}[:.]\d{2}[:.]\d{2}\b/);
   assert.match(kitabRows['Nurul Hilal (ephemeris hibrida)'], /^\d+\.\d{3}%$/);
