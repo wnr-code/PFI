@@ -1,30 +1,25 @@
 # PFI UI/UX Design System
 
-## Acuan visual
-The uploaded PFI concept board is the visual north star: premium Islamic astronomy, night-sky atmosphere, crescent moon and observatory imagery, deep navy surfaces, restrained gold accents, and compact mobile-first cards.
+## Arah visual: observatorium falak
 
-## Brand tokens
-- Night navy: `#08162B` (hero/background)
-- PFI navy: `#101D36` (app shell)
-- Raised navy: `#1B2A47` (cards and controls)
-- Gold: `#D6AE62` (primary action, active navigation, key data)
-- Warm gold: `#E6C182` (hover/highlight)
-- Text: `#F4F6FA`
-- Muted text: `#9FB0C4`
-- Border: `#2C3E5A`
-- Verified: green used only for verified states; pending: muted gold.
+Identitas visual mengambil inspirasi dari instrumen observasi, peta langit, dan catatan pengamatan: tenang, presisi, dan mudah dibaca. Gunakan aksen garis orbit dan warna kuningan secukupnya; data dan tindakan tetap menjadi pusat perhatian. Ilustrasi fase bulan harus disebut sebagai ilustrasi, bukan representasi posisi yang presisi.
 
-## Layout rules
-1. Mobile-first. Primary content should fit a 360px-wide viewport without horizontal scrolling.
-2. Keep a persistent five-item bottom navigation on mobile: Beranda, Hisab, Astronomi, Komunitas, Profil. Secondary tools (Kalender, Peta, Laporan) live in the home quick actions and secondary navigation.
-3. Use a clear page hierarchy: small uppercase gold eyebrow, concise title, one-sentence description, then content.
-4. Cards use 12–16px radius, subtle navy gradient, thin blue-grey border, and restrained shadow. Avoid excessive nested cards.
-5. Gold is an accent, not a large background everywhere. Use it for primary actions, selected tabs, active icons, and important numerical highlights.
-6. Data screens prioritize legibility and trust: show units, timezone, location, method, data timestamp, and verification state where relevant.
-7. Use real API data for reports and community. Never render fabricated field observations or fake engagement counts.
-8. Use loading, empty, offline, and error states. Empty states explain the next action.
-9. Astronomy visuals must be labelled as simulation/illustration unless they are generated from the actual calculation output.
-10. Keep touch targets at least 44px high and controls keyboard accessible.
+## Warna dan tema
+- Malam: latar biru-hijau pekat `#091722`, panel `#122533`, garis `#304651`.
+- Aksen kuningan lembut `#DEC184`, hijau langit `#9DCBBD`, dan teks terang `#EDF3F1`.
+- Siang: kanvas hangat `#F2F1E9` dengan teks gelap, sementara panel instrumen dan visual langit tetap gelap agar label dan simulasi tetap terbaca.
+- Status sukses, peringatan, dan kesalahan tidak boleh mengandalkan warna saja.
+- Preferensi tema adalah pilihan lokal perangkat dan dapat diubah dari bilah atas atau Pengaturan.
+
+## Aturan tata letak
+1. Utamakan ponsel: konten muat dalam lebar 320–390px, target sentuh minimal 44px, dan ruang aman untuk navigasi bawah.
+2. Navigasi bawah mengikuti akses yang tersedia: Beranda, Hisab, Kalender, Astronomi, Peta, serta Komunitas bagi pengguna yang masuk.
+3. Judul singkat, deskripsi jelas, kemudian tindakan atau data utama; jangan menumpuk panel dekoratif.
+4. Kartu dan kontrol menggunakan batas halus, radius konsisten, serta bayangan tipis; hindari efek 3D atau cahaya berlebihan.
+5. Aksen kuningan dipakai untuk tindakan utama, pilihan aktif, dan penanda penting, bukan untuk seluruh teks.
+6. Tampilkan satuan, zona waktu, lokasi, metode, waktu data, dan status verifikasi yang relevan pada layar data.
+7. Gunakan data API sebenarnya dan tampilkan kondisi memuat, kosong, offline, serta kesalahan; jangan membuat observasi fiktif.
+8. Pertahankan fokus keyboard yang terlihat, kontras teks, label kontrol, dan dukungan reduced motion.
 
 ## Screen patterns
 - Dashboard: welcome header, lunar phase hero, next astronomy event, quick-action grid, latest verified field activity.

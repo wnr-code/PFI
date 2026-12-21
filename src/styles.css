@@ -1002,3 +1002,86 @@ input:disabled,select:disabled,textarea:disabled,button:disabled{cursor:not-allo
 :root[data-theme="day"] .hisab-method-info p{color:#d1dce6}
 :root[data-theme="day"] .calendar-note{color:#39576a}:root[data-theme="day"] .calendar-note svg{color:#87601b}
 @media(max-width:600px){.calendar-hero{padding:18px;gap:12px}.calendar-hero-orbit{width:48px;height:48px;border-radius:15px}.calendar-hero-copy strong{font-size:20px}.calendar-hero-copy>span{font-size:10px}.calendar-card{padding:14px}.calendar-day{min-height:49px;border-radius:9px}.calendar-day b{font-size:14px}.calendar-day small{font-size:9px}.calendar-weekday{font-size:11px}.calendar-legend{font-size:11px}.calendar-empty{padding:4px 0}}
+
+/* Observatory design system: quiet, legible, instrument-inspired. */
+:root{--obs-deep:#091722;--obs-panel:#122533;--obs-line:#2c4450;--obs-gold:#dec184;--obs-mint:#9dcbbd;--gold:#dec184;--radius:18px}
+body{background:#091722;color:#edf3f1}
+body:before,body:after{display:none}
+.app{background:linear-gradient(180deg,#0c1d29,#091722 70%)}
+:root[data-theme="day"] body{background:#f2f1e9;color:#203c43}
+:root[data-theme="day"] .app{background:linear-gradient(180deg,#f6f4eb,#e8eee9 70%)}
+:focus-visible{outline:3px solid #d9bd7e;outline-offset:3px}
+.page-wrap{gap:22px}.main-content{max-width:1340px}
+.card,.hisab-dual-results{background:#122533;border:1px solid #304651;border-radius:18px;box-shadow:0 8px 24px rgba(0,0,0,.12);color:#edf3f1}
+.card:hover{border-color:#49615e}
+.card-header{gap:12px}.card-header h2{font-size:19px;line-height:1.3;letter-spacing:-.02em}.section-kicker,.eyebrow{color:#dec184;letter-spacing:.13em;font-size:10px}
+.page-head,.science-page-head.page-head{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;max-width:none;overflow:hidden;padding:clamp(22px,3vw,38px);border:1px solid #324d54;border-radius:20px;background:linear-gradient(115deg,#19343b,#102531 75%);box-shadow:none;color:#f0f5f1}
+.page-head:before{width:240px;height:240px;right:-80px;top:-145px;border:1px solid rgba(222,193,132,.2);box-shadow:0 0 0 28px rgba(222,193,132,.025),0 0 0 56px rgba(222,193,132,.018)}
+.page-head:after{display:none}.science-page-head.page-head:before{display:block}
+.page-head h1,.science-page-head h1{margin:7px 0;font-size:clamp(29px,3.5vw,46px);line-height:1.1;letter-spacing:-.04em}.page-head p,.science-page-head p{color:#c2d1d0;font-size:14px;line-height:1.6}
+.btn{border-radius:11px;min-height:46px;font-weight:750;box-shadow:none!important;transition:background .18s,border-color .18s,transform .18s}.btn:hover{transform:translateY(-1px)}.btn:active{transform:translateY(1px)}
+.btn.primary{color:#172b2d;background:#dec184;border:1px solid #e6cea0}.btn.primary:hover{background:#ecd5a5}
+.btn.secondary{color:#e6efec;background:#1b3541;border:1px solid #49616b}.btn.secondary:hover{background:#294752;border-color:#7c9b97}
+.sidebar{background:#0e242c;border-color:#304950;box-shadow:0 10px 35px rgba(0,0,0,.14)}.brand{color:#eddbb4}.brand small{color:#a6beb9}
+.nav-item{color:#b7cac7}.nav-item svg{color:#97b5ae}.nav-item.active{color:#f7ebce;background:#25443f;box-shadow:inset 0 0 0 1px #52736a}.nav-item.active svg{color:#e9ce95}
+.crumb-current{display:flex;flex-direction:column;line-height:1.2;gap:3px}.crumb-current>span{font-size:9px;letter-spacing:.12em;color:#9bb6b1}.crumb-current strong{font-size:13px;color:#e7f0ec}
+.topbar .crumb{gap:10px}.theme-toggle{color:#e4ca91;background:#193740;border-color:#45645e;box-shadow:none;border-radius:11px}
+.topbar .bell-button,.topbar .account-control{border-radius:11px}
+:root[data-theme="day"] .crumb-current>span{color:#56746d}:root[data-theme="day"] .crumb-current strong{color:#173a3b}
+:root[data-theme="day"] .theme-toggle{background:#e6eee6;border-color:#b3c9bc;color:#38584b;box-shadow:none}
+/* Main dashboard: hierarchy comes from useful observation data, not decoration. */
+.observatory-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,.42fr);gap:24px;min-height:0;padding:clamp(25px,4vw,46px);border-radius:22px;border-color:#385652;color:#edf4ef;background:radial-gradient(circle at 85% 35%,rgba(115,166,143,.19),transparent 30%),linear-gradient(115deg,#1d403e,#102d36 60%,#10212d);box-shadow:none}
+.observatory-hero:before{opacity:.17;animation:none}.observatory-hero .eyebrow{color:#d8c699}
+.observatory-hero h1{max-width:680px;margin:12px 0;font-size:clamp(35px,4.4vw,57px);line-height:1.08;letter-spacing:-.045em;color:#f6f7eb}
+.observatory-hero-copy>p{max-width:570px;color:#c6d8d1;font-size:15px;line-height:1.65}
+.hero-location{display:flex;align-items:center;gap:7px;margin-top:20px;color:#b8d8cd;font-size:12px}.hero-location svg{color:#b3d2bd}.hero-location b{color:#eef6ed}
+.hero-date{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:11px;padding:0;border:0;background:none;color:#c0d0cd;font-size:12px}.hero-date svg{color:#dec184}.hero-date b{color:#e8d5aa}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.hero-actions .btn{min-height:46px}
+.lunar-instrument{width:min(260px,100%);min-height:240px}.lunar-body{width:110px;background:radial-gradient(circle at 32% 25%,#e7d9ac,#9f9b7c 47%,#555c57 76%,#293e3d);box-shadow:inset -15px -13px 25px rgba(5,19,20,.6);border-color:#c7ceb8}.lunar-body svg{color:#fff4ce;opacity:.3}
+.lunar-instrument .orbit-one,.lunar-instrument .orbit-two{animation:none}.lunar-caption{bottom:1px}.lunar-caption small{color:#d9c69b;font-size:10px}.lunar-caption b{font-size:16px;color:#f1f4e9}.lunar-caption span{font-size:11px;color:#c3d4cf}
+.dashboard-telemetry,:root[data-theme="day"] .dashboard-telemetry{background:#142e36;border:1px solid #38524f;border-radius:16px;color:#edf4ef}.dashboard-telemetry>div{border-color:#38524f}.dashboard-telemetry small{color:#b1c9c2;font-size:10px;letter-spacing:.05em}.dashboard-telemetry b{font-size:13px}.dashboard-telemetry svg{color:#d7be87}
+.quick-action{border-color:#39505a;background:#192f3a;border-radius:12px}.quick-action:hover{border-color:#83a89a;background:#213e45}.quick-action b{font-size:13px}.quick-action small{font-size:11px;color:#b1c6c2}.quick-action>span,.schedule-icon{color:#d9c28e;background:#29463e;border-color:#45675b}.schedule-row small{font-size:11px;color:#b0c6c2}.schedule-row b{font-size:14px}
+.calendar-hero{background:#1b3c3d;border-color:#3d605a}.calendar-card{background:#122533}.calendar-toolbar .btn{background:#213d45;border-color:#47625e}.calendar-day{background:#1c3440}.calendar-day.selected{background:#dec184;color:#142e2f;box-shadow:none}.calendar-day.selected small{color:#3e382b}
+.hisab-method-info,.nurul-manual,:root[data-theme="day"] .hisab-method-info,:root[data-theme="day"] .nurul-manual{margin-bottom:0;color:#e6efeb;background:#1a3037;border-color:#3b5654}.hisab-method-info p,:root[data-theme="day"] .hisab-method-info p{color:#c4d4d0}.hisab-method-info strong,.hisab-method-info summary,.nurul-manual summary{color:#ead5a5}
+:root[data-theme="day"] .calendar-note{color:#3d5e59}
+:root[data-theme="day"] .page-head,:root[data-theme="day"] .observatory-hero,:root[data-theme="day"] .card,:root[data-theme="day"] .calendar-hero{color:#edf3f1}
+:root[data-theme="day"] .topbar .account-control{color:#244c45}
+@media(max-width:900px){
+ .topbar{height:68px;padding:0 15px;background:rgba(10,27,34,.97);border-color:#2d4848;backdrop-filter:blur(16px)}
+ :root[data-theme="day"] .topbar{background:rgba(243,246,235,.97);border-color:#c8d7cb}
+ .crumb>svg,.crumb>button{display:none}.crumb-current>span{display:block}.top-actions{gap:6px}.theme-toggle,.topbar .bell-button,.topbar .account-control{min-height:42px;min-width:42px}
+ .bottom-nav{left:0;right:0;bottom:0;width:100%;height:calc(66px + env(safe-area-inset-bottom));padding:5px 8px calc(5px + env(safe-area-inset-bottom));border:0;border-top:1px solid #36514f;border-radius:0;background:#0d252d;box-shadow:0 -6px 20px rgba(0,0,0,.12)}
+ .bottom-item{height:54px;min-width:0;flex:1;border-radius:10px;color:#a6c0bb}.bottom-item.active{color:#ecd49f;background:#25463f}.bottom-item.active:after{background:#dec184}.bottom-item span{font-size:10px}
+ .main-content{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+}
+@media(max-width:700px){
+ .page-wrap{gap:16px}.dashboard-page{gap:14px!important}
+ .page-head,.science-page-head.page-head{align-items:flex-start;flex-direction:column;padding:22px 20px;border-radius:18px}.page-head h1,.science-page-head h1{font-size:30px}.page-head p,.science-page-head p{font-size:13px}
+ .observatory-hero{display:flex;flex-direction:column;align-items:stretch;gap:15px;padding:24px 20px;border-radius:20px}
+ .observatory-hero h1{font-size:clamp(30px,8.5vw,36px);line-height:1.1}.observatory-hero-copy>p{font-size:14px}.hero-location{margin-top:16px}.hero-date{margin-top:10px;padding:0}.hero-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:18px}.hero-actions .btn{font-size:12px;padding:9px 8px}
+ .lunar-instrument{width:100%;min-height:82px;aspect-ratio:auto;display:flex;justify-content:flex-start;gap:16px;margin:0;padding:14px;border:1px solid #45655d;border-radius:14px;background:rgba(8,32,36,.38)}
+ .lunar-instrument .lunar-orbit,.lunar-instrument .lunar-marker{display:none}.lunar-body{width:52px;flex:none}.lunar-body svg{width:27px}.lunar-caption{position:static;transform:none;align-items:flex-start;width:auto;max-width:none}.lunar-caption small{font-size:10px}.lunar-caption b{font-size:14px}.lunar-caption span{font-size:11px}
+ .dashboard-telemetry small{font-size:10px}.dashboard-telemetry b{font-size:12px}.dashboard-telemetry>div{padding:13px 12px}.dashboard-primary-grid .card-header h2,.sky-agenda-card .card-header h2{font-size:18px}
+ .quick-action{min-height:112px}.quick-action b{font-size:12px}.quick-action small{font-size:11px;line-height:1.45}.schedule-row small{font-size:10px}.schedule-row b{font-size:12px}.schedule-row time{font-size:10px}
+}
+@media(max-width:340px){.hero-actions{grid-template-columns:1fr}.crumb-current>span{font-size:8px}.topbar{padding:0 9px}.top-actions{gap:3px}}
+@media(prefers-reduced-motion:reduce){.page-enter,.observatory-hero:before{animation:none}.btn{transition:none}}
+/* Standard page headers stack; technical headers may place status at the side. */
+.page-head{flex-direction:column;align-items:flex-start;justify-content:flex-start}
+.science-page-head.page-head{flex-direction:row;align-items:flex-end;justify-content:space-between}
+:root[data-theme="day"] :is(.report-summary,.science-metrics article,.profile-cover,.profile-panel,.profile-stat-strip,.profile-settings-card,.profile-verify-action){color:#edf3f1;--muted:#b1c6c2;--white:#f4f6fa;--line:#38524f}
+.theme-toggle:active,.theme-option:active{transform:translateY(1px);box-shadow:none}
+@media(max-width:700px){.science-page-head.page-head{flex-direction:column;align-items:flex-start}}
+/* The theme selector uses the same understated instrument controls. */
+.theme-settings{color:#edf3f1;background:#142f35;border-color:#3e5c56;box-shadow:none}
+.theme-settings-icon,.theme-option-icon{color:#e2c894;background:#29483e}
+.theme-settings-kicker{color:#e2c894}.theme-settings p{color:#bfd1cb}
+.theme-option{color:#edf3f1;background:#203d42;border-color:#4a6760;box-shadow:none;border-radius:12px}
+.theme-option.selected{border-color:#e1c485;background:#29483f;box-shadow:inset 0 0 0 1px #e1c485}
+.theme-option small{color:#bfd1cb}.theme-option-check{color:#e5cd9d}
+:root[data-theme="day"] .theme-settings{color:#24483f;background:#f8f7ef;border-color:#cad9c9;box-shadow:0 8px 24px rgba(35,65,51,.08)}
+:root[data-theme="day"] .theme-settings p{color:#506c62}:root[data-theme="day"] .theme-settings-kicker{color:#6f5a31}
+:root[data-theme="day"] .theme-settings-icon,:root[data-theme="day"] .theme-option-icon{color:#4d6a58;background:#dceadd}
+:root[data-theme="day"] .theme-option{color:#24483f;background:#edf3e9;border-color:#becfbd;box-shadow:none}
+:root[data-theme="day"] .theme-option.selected{border-color:#547d67;background:#e0eddf;box-shadow:inset 0 0 0 1px #547d67}
+:root[data-theme="day"] .theme-option small{color:#536d61}:root[data-theme="day"] .theme-option-check{color:#426952}
