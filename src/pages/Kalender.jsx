@@ -11,19 +11,19 @@ const MONTHS = [
 const DAYS = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
 
 function localISO(date = new Date(), loc) {
-  const local = new Date(date.getTime() + (loc?.offset || 7) * 3600000);
+  const local = new Date(date.getTime() + (loc?.offset ?? 7) * 3600000);
   return local.toISOString().slice(0, 10);
 }
 
-function hijriLabel(date, locale = 'id-ID', loc) {
+function hijriLabel(date, locale = 'id-ID', loc, month = 'long') {
   try {
     return new Intl.DateTimeFormat(locale + '-u-ca-islamic-umalqura', {
-      timeZone: zone(loc), day: 'numeric', month: 'short',
+      timeZone: zone(loc), day: 'numeric', month, year: 'numeric',
     }).format(date);
   } catch {
     try {
       return new Intl.DateTimeFormat('en-u-ca-islamic', {
-        timeZone: zone(loc), day: 'numeric', month: 'short',
+        timeZone: zone(loc), day: 'numeric', month, year: 'numeric',
       }).format(date);
     } catch {
       return '';
@@ -61,6 +61,7 @@ export default function Kalender() {
         day,
         iso,
         hijri: hijriLabel(date, lang === 'en' ? 'en' : 'id-ID', loc),
+        hijriDay: new Intl.DateTimeFormat((lang === 'en' ? 'en' : 'id-ID') + '-u-ca-islamic-umalqura', { timeZone: zone(loc), day: 'numeric' }).format(date),
         today: iso === todayISO,
       };
     });
@@ -136,7 +137,7 @@ export default function Kalender() {
     }
   };
 
-  const selectedDate = new Date(`${selected}T12:00:00Z`);
+  const selectedDate = new Date(new Date(`${selected}T12:00:00Z`).getTime() - (loc?.offset ?? 7) * 3600000);
   const moveMonth = (delta) => setMonth((current) => new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + delta, 1, 12)));
   const monthTitle = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'id-ID', { timeZone: zone(loc), month: 'long', year: 'numeric' }).format(month);
 
@@ -168,12 +169,13 @@ export default function Kalender() {
           {cells.map((cell, index) => cell ? (
             <button
               key={cell.iso}
+              aria-label={`${cell.day} ${monthTitle} · ${cell.hijri} ${t('Hijriah', 'Hijri')}`}
               className={`calendar-day ${selected === cell.iso ? 'selected' : ''} ${cell.today ? 'today' : ''}`}
               onClick={() => setSelected(cell.iso)}
               aria-pressed={selected === cell.iso}
             >
               <b>{cell.day}</b>
-              <small>{cell.hijri}</small>
+              <small>{cell.hijriDay} H</small>
               {cell.today && <i />}
             </button>
           ) : <div className="calendar-day empty" key={'empty-' + index} />)}
@@ -181,6 +183,7 @@ export default function Kalender() {
         <div className="calendar-legend">
           <span><i className="legend-today" /> {t('Hari ini','Today')}</span>
           <span><i className="legend-selected" /> {t('Dipilih','Selected')}</span>
+          <span>{t('Angka kecil: tanggal Hijriah','Small number: Hijri date')}</span>
         </div>
       </section>
 

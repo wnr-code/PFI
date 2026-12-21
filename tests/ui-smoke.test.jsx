@@ -97,6 +97,51 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     context.data = previous;
   });
 
+  it('lays out a complete month and keeps Gregorian and Hijri dates distinct when navigating', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T09:49:00Z'));
+    try {
+      render(<Kalender />);
+      expect(screen.getByText(/12 Rajab 1448/)).toBeTruthy();
+      const grid = document.querySelector('.calendar-grid');
+      expect(grid.querySelectorAll('.calendar-weekday')).toHaveLength(7);
+      expect(grid.querySelectorAll('button.calendar-day')).toHaveLength(31);
+      const today = screen.getByRole('button', { name: /21 Desember 2026.*12 Rajab 1448/ });
+      expect(today.getAttribute('aria-pressed')).toBe('true');
+      expect(today.querySelector('small').textContent).toBe('12 H');
+      fireEvent.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
+      expect(screen.getByRole('heading', { name: 'Januari 2027' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /^1 Januari 2027.*Hijriah$/ }));
+      expect(screen.getByText('1 Januari 2027')).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('uses the selected date correctly at the UTC+14 boundary', () => {
+    const previous = context.loc;
+    context.loc = { ...loc, offset: 14 };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T09:49:00Z'));
+    try {
+      render(<Kalender />);
+      expect(screen.getByText('21 Desember 2026')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /22 Desember 2026.*Hijriah/ }));
+      expect(screen.getByText('22 Desember 2026')).toBeTruthy();
+    } finally { context.loc = previous; vi.useRealTimers(); }
+  });
+
+  it('does not substitute UTC+7 for a location at UTC+0', () => {
+    const previous = context.loc;
+    context.loc = { ...loc, offset: 0 };
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-20T22:00:00Z'));
+    try {
+      render(<Kalender />);
+      const today = screen.getByRole('button', { name: /^20 Desember 2026.*Hijriah/ });
+      expect(today.getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByText('20 Desember 2026')).toBeTruthy();
+    } finally { context.loc = previous; vi.useRealTimers(); }
+  });
+
   it('keeps the glossary on its own searchable page', () => {
     render(<Kamus />);
     expect(screen.getByRole('heading', { level: 1, name: /Kamus Falaq/i })).toBeTruthy();
