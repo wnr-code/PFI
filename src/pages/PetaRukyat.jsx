@@ -19,8 +19,6 @@ const GLOBE_SCRIPT = 'https://unpkg.com/globe.gl';
 const SATELLITE_SCRIPT = 'https://cdn.jsdelivr.net/npm/satellite.js@6.0.2/dist/satellite.min.js';
 const ISS_GP_URL = 'https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON';
 const ISS_LIVE_URL = 'https://api.wheretheiss.at/v1/satellites/25544';
-const LEAFLET_SCRIPT = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
 const EARTH_TEXTURE = 'https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg';
 const EARTH_BUMP = 'https://unpkg.com/three-globe/example/img/earth-topology.png';
 const NIGHT_SKY = 'https://unpkg.com/three-globe/example/img/night-sky.png';
@@ -45,30 +43,14 @@ function loadScript(src, globalName) {
   });
 }
 
-function loadLeafletCss() {
-  if (navigator.userAgent?.includes('HappyDOM')) return Promise.reject(new Error('External stylesheet disabled in DOM test.'));
-  return new Promise((resolve, reject) => {
-    let link = document.querySelector('link[data-pfi-leaflet]');
-    if (link?.dataset.loaded === 'true' || link?.sheet) return resolve();
-    if (!link) {
-      link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = LEAFLET_CSS;
-      link.dataset.pfiLeaflet = 'true';
-    }
-    link.addEventListener('load', () => {
-      link.dataset.loaded = 'true';
-      resolve();
-    }, { once: true });
-    link.addEventListener('error', () => reject(new Error('CSS Leaflet gagal dimuat. Periksa koneksi internet lalu muat ulang peta.')), { once: true });
-    if (!link.isConnected) document.head.appendChild(link);
-  });
-}
-
+// Cached posts can include private group entries; never plot them publicly.
 const validCoordinates = (item) => {
+  const valid = (value) => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value));
+  if (!valid(item.latitude) || !valid(item.longitude)) return false;
   const lat = Number(item.latitude), lng = Number(item.longitude);
-  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 };
+const publicVerifiedReport = (row) => row && row.type === 'rukyat' && row.status === 'verified' && !row.group && !row.groupId && !row.group_id && validCoordinates(row);
 
 export default function PetaRukyat() {
   const { data, t, lang } = usePFI();
@@ -88,6 +70,7 @@ export default function PetaRukyat() {
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [mapReady, setMapReady] = useState(false);
+  const [mapRevision, setMapRevision] = useState(0);
   const [mapTheme, setMapTheme] = useState('street');
   const [skySiteId, setSkySiteId] = useState('tasik');
   const [skyNow, setSkyNow] = useState(() => new Date());
@@ -98,6 +81,7 @@ export default function PetaRukyat() {
   const mapHost = useRef(null);
   const globeInstance = useRef(null);
   const mapInstance = useRef(null);
+  const leafletRef = useRef(null);
   const markersLayer = useRef(null);
   const userMarkerRef = useRef(null);
   const userAccuracyRef = useRef(null);
@@ -110,7 +94,7 @@ export default function PetaRukyat() {
     if (!quiet) setLoading(true);
     try {
       const rows = await api('/api/rukyat-map?limit=500');
-      const safe = (Array.isArray(rows) ? rows : []).filter((row) => row.type === 'rukyat' && row.status === 'verified' && validCoordinates(row));
+      const safe = (Array.isArray(rows) ? rows : []).filter(publicVerifiedReport);
       setReports(safe);
       setLastUpdated(new Date());
       setOfflineReports(false);
@@ -118,8 +102,8 @@ export default function PetaRukyat() {
       setOfflineReports(true);
       try {
         const cached = await offlineGet('posts');
-        setReports((Array.isArray(cached) ? cached : []).filter((row) => row.type === 'rukyat' && row.status === 'verified' && validCoordinates(row)));
-      } catch { /* Tampilkan keadaan kosong tanpa membuat data pengamatan palsu. */ }
+        setReports((Array.isArray(cached) ? cached : []).filter(publicVerifiedReport));
+      } catch { setReports([]); /* Jangan tampilkan data sesi sebelumnya. */ }
     } finally {
       setLoading(false);
     }
@@ -236,8 +220,9 @@ export default function PetaRukyat() {
       const next = {
         latitude: result.coords.latitude,
         longitude: result.coords.longitude,
-        accuracy: Number.isFinite(result.coords.accuracy) ? result.coords.accuracy : null,
+        accuracy: Number.isFinite(result.coords.accuracy) && result.coords.accuracy >= 0 ? result.coords.accuracy : null,
       };
+      if (!validCoordinates(next)) { setLocationError(t('Koordinat GPS tidak valid. Coba lagi.', 'Invalid GPS coordinates. Please try again.')); setLocating(false); return; }
       setCurrentLocation(next);
       setLocating(false);
       if (mapInstance.current) mapInstance.current.setView([next.latitude, next.longitude], 15, { animate: true });
@@ -367,8 +352,10 @@ export default function PetaRukyat() {
   useEffect(() => {
     if (mode !== 'map' || !mapHost.current) return undefined;
     let cancelled = false;
-    Promise.resolve().then(() => loadLeafletCss()).then(() => loadScript(LEAFLET_SCRIPT, 'L')).then((L) => {
+    import('leaflet').then((module) => {
+      const L = module.default || module;
       if (cancelled || !mapHost.current || mapInstance.current) return;
+      leafletRef.current = L;
       const map = L.map(mapHost.current, { zoomControl: true, scrollWheelZoom: true }).setView([-2.5, 118], 4.5);
       const esriAttribution = 'Tiles &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> — Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
       const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>';
@@ -382,9 +369,11 @@ export default function PetaRukyat() {
       baseLayerRef.current = themeLayers;
       hybridLabelsRef.current = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { ...tileOptions, attribution: esriAttribution, pane: 'overlayPane' });
       themeLayers.street.addTo(map);
-      themeLayers.street.on('tileerror', () => {
-        if (!cancelled) setLibraryError(t('Sebagian ubin peta gagal dimuat. Periksa koneksi internet atau coba segarkan.', 'Some map tiles failed to load. Check your internet connection or refresh.'));
-      });
+      for (const layer of [...Object.values(themeLayers), hybridLabelsRef.current]) {
+        layer.on('tileerror', () => {
+          if (!cancelled && map.hasLayer(layer)) setLibraryError(t('Sebagian ubin peta gagal dimuat. Periksa koneksi internet atau coba tampilan lain.', 'Some map tiles failed to load. Check your internet connection or try another map style.'));
+        });
+      }
       markersLayer.current = L.layerGroup().addTo(map);
       mapInstance.current = map;
       setMapReady(true);
@@ -404,18 +393,21 @@ export default function PetaRukyat() {
         userAccuracyRef.current = null;
         baseLayerRef.current = null;
         hybridLabelsRef.current = null;
+        leafletRef.current = null;
       }
     };
-  }, [mode, t]);
+  }, [mode, lang, mapRevision]);
 
   // Perbarui marker tanpa membongkar dan membuat ulang instance Leaflet.
   useEffect(() => {
-    const L = window.L;
+    const L = leafletRef.current;
     const layer = markersLayer.current;
     if (mode !== 'map' || !mapReady || !L || !layer) return;
     layer.clearLayers();
     located.forEach((report) => {
       const marker = L.marker([Number(report.latitude), Number(report.longitude)], {
+        title: String(report.city || report.title || t('Titik rukyat','Observation point')),
+        alt: String(report.city || report.title || t('Titik rukyat','Observation point')),
         icon: L.divIcon({
           className: 'pfi-map-pulse-marker',
           html: '<span class="pfi-map-pulse-ring"></span><span class="pfi-map-pulse-core"></span>',
@@ -423,7 +415,10 @@ export default function PetaRukyat() {
           iconAnchor: [13, 13],
         }),
       }).addTo(layer);
-      marker.bindTooltip(String(report.city || report.title || 'Titik rukyat'), { direction: 'top' });
+      // Leaflet treats strings as HTML; DOM text avoids interpreting report content.
+      const tooltip = document.createElement('span');
+      tooltip.textContent = String(report.city || report.title || 'Titik rukyat');
+      marker.bindTooltip(tooltip, { direction: 'top' });
       marker.on('click', () => setSelected(report));
     });
   }, [mode, located, mapReady]);
@@ -432,7 +427,7 @@ export default function PetaRukyat() {
   useEffect(() => {
     const map = mapInstance.current;
     const layers = baseLayerRef.current;
-    const L = window.L;
+    const L = leafletRef.current;
     if (!map || !layers || !L || mode !== 'map') return;
     Object.values(layers).forEach((layer) => { if (map.hasLayer(layer)) map.removeLayer(layer); });
     if (hybridLabelsRef.current && map.hasLayer(hybridLabelsRef.current)) map.removeLayer(hybridLabelsRef.current);
@@ -445,7 +440,7 @@ export default function PetaRukyat() {
   // Marker posisi pengguna dipisahkan dari layer laporan rukyat.
   useEffect(() => {
     const map = mapInstance.current;
-    const L = window.L;
+    const L = leafletRef.current;
     if (!map || !L || mode !== 'map') return;
     if (userMarkerRef.current) map.removeLayer(userMarkerRef.current);
     if (userAccuracyRef.current) map.removeLayer(userAccuracyRef.current);
@@ -453,8 +448,8 @@ export default function PetaRukyat() {
     userAccuracyRef.current = null;
     if (!currentLocation) return;
     const point = [currentLocation.latitude, currentLocation.longitude];
-    userAccuracyRef.current = L.circle(point, {
-      radius: Math.max(1, currentLocation.accuracy || 1),
+    if (currentLocation.accuracy !== null && currentLocation.accuracy > 0) userAccuracyRef.current = L.circle(point, {
+      radius: currentLocation.accuracy,
       color: '#60a5fa', weight: 1, opacity: .8,
       fillColor: '#3b82f6', fillOpacity: .12,
     }).addTo(map);
@@ -467,7 +462,7 @@ export default function PetaRukyat() {
       }),
     }).addTo(map);
     userMarkerRef.current.bindTooltip(t('Posisi saya · GPS', 'My location · GPS'), { direction: 'top' });
-  }, [mode, currentLocation, mapReady, t]);
+  }, [mode, currentLocation, mapReady, lang]);
 
   const startDetailDrag = (event) => { detailDragStart.current = event.touches[0].clientY; detailDragDistance.current = 0; setDetailDragY(0); };
   const moveDetailDrag = (event) => { if (detailDragStart.current === null) return; const distance = event.touches[0].clientY - detailDragStart.current; detailDragDistance.current = distance; setDetailDragY(Math.max(-120, distance)); };
@@ -512,10 +507,18 @@ export default function PetaRukyat() {
 
         {loading && <div className="pfi-refresh-orbit" role="status" aria-live="polite"><div className="pfi-refresh-system" aria-hidden="true"><i className="orbit orbit-a"><b/></i><i className="orbit orbit-b"><b/></i><span className="pfi-refresh-logo"><img src="/images/pfi-brand.png" alt=""/></span></div><strong>{t('Memperbarui jaringan rukyat…','Refreshing the rukyat network…')}</strong><small>{t('Mengambil laporan terbaru dan memperbarui titik peta','Fetching the latest reports and updating map markers')}</small></div>}
 
-        {mode === 'globe' ? <div key="globe-view" className="pfi-globe-wrap pfi-observatory-scene"><div className="pfi-cosmos-stars" aria-hidden="true"/><div ref={globeHost} className="pfi-globe-canvas"/><div className="pfi-observatory-hud"><div className="pfi-hud-heading"><span><i/> {t('OBSERVATORIUM LANGIT', 'SKY OBSERVATORY')}</span><small>{skyNow.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: skySite.offset === 9 ? 'Asia/Jayapura' : skySite.offset === 8 ? 'Asia/Makassar' : 'Asia/Jakarta' })} {skySite.offset === 9 ? 'WIT' : skySite.offset === 8 ? 'WITA' : 'WIB'}</small></div><label className="pfi-sky-site">{t('Lokasi acuan', 'Reference site')}<select value={skySiteId} onChange={(event) => setSkySiteId(event.target.value)} aria-label={t('Pilih lokasi acuan astronomi', 'Choose astronomical reference site')}>{SITES.map((site) => <option key={site.id} value={site.id}>{site.city} · {site.region}</option>)}</select></label><div className="pfi-sky-readouts"><div><span>☀ {t('MATAHARI', 'SUN')}</span><b>{skyData.valid ? skyNumber(skyData.sun.alt) : '—'}</b><small>Alt {skyData.valid ? skyNumber(skyData.sun.alt) : '—'} · Az {skyData.valid ? skyNumber(skyData.sun.az) : '—'}</small></div><div><span>☾ {t('BULAN', 'MOON')}</span><b>{skyData.valid ? skyNumber(skyData.moon.alt) : '—'}</b><small>Alt {skyData.valid ? skyNumber(skyData.moon.alt) : '—'} · Az {skyData.valid ? skyNumber(skyData.moon.az) : '—'}</small></div><div><span>{t('FASE BULAN', 'MOON PHASE')}</span><b>{phaseLabel}</b><small>{skyData.valid ? skyData.phase.illumination.toFixed(1) + '% ' + t('terang', 'illuminated') : '—'}</small></div></div><div className="pfi-horizon"><svg viewBox="0 0 200 200" role="img" aria-label={t('Diagram posisi Matahari dan Bulan di kubah langit', 'Sun and Moon positions on the sky dome')}><circle cx="100" cy="100" r="72" fill="rgba(98,157,216,.08)" stroke="rgba(174,211,247,.55)" strokeWidth="1.2"/><circle cx="100" cy="100" r="48" fill="none" stroke="rgba(174,211,247,.22)" strokeDasharray="3 4"/><circle cx="100" cy="100" r="24" fill="none" stroke="rgba(174,211,247,.18)" strokeDasharray="2 4"/><path d="M100 20V180 M20 100H180" stroke="rgba(174,211,247,.18)" strokeWidth="1"/><path d="M100 28 L96 36 L104 36 Z" fill="#d8eaff"/><text x="100" y="13" fill="#d8eaff" fontSize="9" textAnchor="middle">U</text><text x="188" y="103" fill="#d8eaff" fontSize="9" textAnchor="middle">T</text><text x="100" y="194" fill="#d8eaff" fontSize="9" textAnchor="middle">S</text><text x="12" y="103" fill="#d8eaff" fontSize="9" textAnchor="middle">B</text>{sunPoint && <g><circle cx={sunPoint.x} cy={sunPoint.y} r="7" fill="#ffc857" stroke="#fff0b3" strokeWidth="1.5"/><circle cx={sunPoint.x} cy={sunPoint.y} r="12" fill="none" stroke="rgba(255,200,87,.4)"/></g>}{moonPoint && <g><circle cx={moonPoint.x} cy={moonPoint.y} r="6" fill="#a9d7ff" stroke="#e4f4ff" strokeWidth="1.5"/></g>}</svg><div className="pfi-horizon-legend"><span><i style={{background:'#ffc857'}}/>☀ {t('Matahari', 'Sun')} <b>{skyData.valid ? skyNumber(skyData.sun.az) : '—'}</b></span><span><i style={{background:'#a9d7ff'}}/>☾ {t('Bulan', 'Moon')} <b>{skyData.valid ? skyNumber(skyData.moon.az) : '—'}</b></span><small>{t('Titik di dalam lingkaran menunjukkan benda langit di atas ufuk.', 'Points inside the circle indicate objects above the horizon.')}</small></div></div><small className="pfi-sky-source">{t('Posisi dihitung secara astronomis untuk lokasi acuan terpilih; bukan data teleskop live.', 'Positions are astronomically calculated for the selected reference site; not live telescope data.')}</small></div><div className="pfi-globe-hint"><span>{t('GESER UNTUK MEMUTAR', 'DRAG TO ROTATE')}</span><span>{t('SCROLL / CUBIT UNTUK ZOOM', 'SCROLL / PINCH TO ZOOM')}</span></div></div> : <div key="map-view" className="pfi-map-wrap"><div ref={mapHost} className="pfi-leaflet-map"/><div className="pfi-map-theme-tools"><label htmlFor="pfi-map-theme">{t("Tampilan peta", "Map style")}</label><select id="pfi-map-theme" value={mapTheme} onChange={(event) => setMapTheme(event.target.value)}><option value="street">{t("Peta jalan", "Street map")}</option><option value="satellite">{t("Satelit", "Satellite")}</option><option value="hybrid">{t("Satelit + label", "Satellite + labels")}</option><option value="topo">{t("Topografi", "Topographic")}</option><option value="terrain">{t("Relief medan", "Terrain")}</option></select></div><div className="pfi-map-location-tools"><button type="button" className="pfi-locate-button" onClick={locateMe} disabled={locating}><LocateFixed size={17}/>{locating ? t('Mencari GPS…', 'Locating…') : t('Lokasi saya', 'My location')}</button>{currentLocation && <span className="pfi-location-accuracy">{t('Akurasi', 'Accuracy')} ±{Math.round(currentLocation.accuracy || 0)} m</span>}{locationError && <span className="pfi-location-error" role="status">{locationError}</span>}</div></div>}
+        {mode === 'globe' ? <div key="globe-view" className="pfi-globe-wrap pfi-observatory-scene"><div className="pfi-cosmos-stars" aria-hidden="true"/><div ref={globeHost} className="pfi-globe-canvas"/><div className="pfi-observatory-hud"><div className="pfi-hud-heading"><span><i/> {t('OBSERVATORIUM LANGIT', 'SKY OBSERVATORY')}</span><small>{skyNow.toLocaleTimeString(lang === 'en' ? 'en-GB' : 'id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: skySite.offset === 9 ? 'Asia/Jayapura' : skySite.offset === 8 ? 'Asia/Makassar' : 'Asia/Jakarta' })} {skySite.offset === 9 ? 'WIT' : skySite.offset === 8 ? 'WITA' : 'WIB'}</small></div><label className="pfi-sky-site">{t('Lokasi acuan', 'Reference site')}<select value={skySiteId} onChange={(event) => setSkySiteId(event.target.value)} aria-label={t('Pilih lokasi acuan astronomi', 'Choose astronomical reference site')}>{SITES.map((site) => <option key={site.id} value={site.id}>{site.city} · {site.region}</option>)}</select></label><div className="pfi-sky-readouts"><div><span>☀ {t('MATAHARI', 'SUN')}</span><b>{skyData.valid ? skyNumber(skyData.sun.alt) : '—'}</b><small>Alt {skyData.valid ? skyNumber(skyData.sun.alt) : '—'} · Az {skyData.valid ? skyNumber(skyData.sun.az) : '—'}</small></div><div><span>☾ {t('BULAN', 'MOON')}</span><b>{skyData.valid ? skyNumber(skyData.moon.alt) : '—'}</b><small>Alt {skyData.valid ? skyNumber(skyData.moon.alt) : '—'} · Az {skyData.valid ? skyNumber(skyData.moon.az) : '—'}</small></div><div><span>{t('FASE BULAN', 'MOON PHASE')}</span><b>{phaseLabel}</b><small>{skyData.valid ? skyData.phase.illumination.toFixed(1) + '% ' + t('terang', 'illuminated') : '—'}</small></div></div><div className="pfi-horizon"><svg viewBox="0 0 200 200" role="img" aria-label={t('Diagram posisi Matahari dan Bulan di kubah langit', 'Sun and Moon positions on the sky dome')}><circle cx="100" cy="100" r="72" fill="rgba(98,157,216,.08)" stroke="rgba(174,211,247,.55)" strokeWidth="1.2"/><circle cx="100" cy="100" r="48" fill="none" stroke="rgba(174,211,247,.22)" strokeDasharray="3 4"/><circle cx="100" cy="100" r="24" fill="none" stroke="rgba(174,211,247,.18)" strokeDasharray="2 4"/><path d="M100 20V180 M20 100H180" stroke="rgba(174,211,247,.18)" strokeWidth="1"/><path d="M100 28 L96 36 L104 36 Z" fill="#d8eaff"/><text x="100" y="13" fill="#d8eaff" fontSize="9" textAnchor="middle">U</text><text x="188" y="103" fill="#d8eaff" fontSize="9" textAnchor="middle">T</text><text x="100" y="194" fill="#d8eaff" fontSize="9" textAnchor="middle">S</text><text x="12" y="103" fill="#d8eaff" fontSize="9" textAnchor="middle">B</text>{sunPoint && <g><circle cx={sunPoint.x} cy={sunPoint.y} r="7" fill="#ffc857" stroke="#fff0b3" strokeWidth="1.5"/><circle cx={sunPoint.x} cy={sunPoint.y} r="12" fill="none" stroke="rgba(255,200,87,.4)"/></g>}{moonPoint && <g><circle cx={moonPoint.x} cy={moonPoint.y} r="6" fill="#a9d7ff" stroke="#e4f4ff" strokeWidth="1.5"/></g>}</svg><div className="pfi-horizon-legend"><span><i style={{background:'#ffc857'}}/>☀ {t('Matahari', 'Sun')} <b>{skyData.valid ? skyNumber(skyData.sun.az) : '—'}</b></span><span><i style={{background:'#a9d7ff'}}/>☾ {t('Bulan', 'Moon')} <b>{skyData.valid ? skyNumber(skyData.moon.az) : '—'}</b></span><small>{t('Titik di dalam lingkaran menunjukkan benda langit di atas ufuk.', 'Points inside the circle indicate objects above the horizon.')}</small></div></div><small className="pfi-sky-source">{t('Posisi dihitung secara astronomis untuk lokasi acuan terpilih; bukan data teleskop live.', 'Positions are astronomically calculated for the selected reference site; not live telescope data.')}</small></div><div className="pfi-globe-hint"><span>{t('GESER UNTUK MEMUTAR', 'DRAG TO ROTATE')}</span><span>{t('SCROLL / CUBIT UNTUK ZOOM', 'SCROLL / PINCH TO ZOOM')}</span></div></div> : <div key="map-view" className="pfi-map-view">
+          <div className="pfi-map-controls">
+            <label className="pfi-map-theme-tools" htmlFor="pfi-map-theme"><span>{t('Tampilan peta','Map style')}</span><select id="pfi-map-theme" value={mapTheme} onChange={(event) => {setMapTheme(event.target.value);setLibraryError('');}}><option value="street">{t('Peta jalan','Street map')}</option><option value="satellite">{t('Satelit','Satellite')}</option><option value="hybrid">{t('Satelit + label','Satellite + labels')}</option><option value="topo">{t('Topografi','Topographic')}</option><option value="terrain">{t('Relief medan','Terrain')}</option></select></label>
+            <div className="pfi-map-buttons"><button type="button" className="pfi-locate-button" onClick={locateMe} disabled={locating}><LocateFixed size={17}/>{locating ? t('Mencari GPS…','Locating…') : t('Lokasi saya','My location')}</button><button type="button" className="pfi-locate-button" disabled={!mapReady} onClick={()=>mapInstance.current?.setView([-2.5,118],4.5)}>{t('Lihat Indonesia','Show Indonesia')}</button></div>
+          </div>
+          {(currentLocation || locationError) && <div className="pfi-map-location-status" role="status">{locationError || (currentLocation.accuracy !== null ? `${t('Akurasi GPS','GPS accuracy')} ±${Math.round(currentLocation.accuracy)} m` : t('Akurasi GPS tidak tersedia','GPS accuracy unavailable'))}</div>}
+          <div className="pfi-map-wrap"><div ref={mapHost} className="pfi-leaflet-map" role="region" aria-label={t('Peta laporan rukyat 2D','2D rukyat report map')}/></div>
+          <p className="pfi-map-hint">{t('Geser peta dan gunakan tombol + / − atau cubit untuk memperbesar. Titik biru menunjukkan GPS Anda; titik kuning menunjukkan laporan terverifikasi. Peta dasar memerlukan internet.','Drag the map and use + / − or pinch to zoom. Blue marks your GPS location; yellow marks verified reports. Basemap tiles require internet.')}</p>
+        </div>}
 
-        {issError && <div className="pfi-map-error"><Satellite size={18}/><span>{t('Data orbit ISS tidak tersedia. Globe tetap menampilkan data rukyat.', 'ISS orbital data unavailable. The globe will still show rukyat data.')} ({issError})</span></div>}
-        {libraryError && <div className="pfi-map-error"><Satellite size={18}/><span>{libraryError} {t('Periksa koneksi internet lalu coba lagi.', 'Check your internet connection and try again.')}</span></div>}
+        {mode === 'globe' && issError && <div className="pfi-map-error"><Satellite size={18}/><span>{t('Data orbit ISS tidak tersedia. Globe tetap menampilkan data rukyat.', 'ISS orbital data unavailable. The globe will still show rukyat data.')} ({issError})</span></div>}
+        {libraryError && <div className="pfi-map-error" role="status"><Satellite size={18}/><span>{libraryError}</span>{mode === 'map' && <button type="button" className="pfi-locate-button" onClick={()=>{setLibraryError('');setMapRevision(value=>value+1);}}>{t('Muat ulang peta','Reload map')}</button>}</div>}
 
         <div className="pfi-live-footer">
           <div className="pfi-live-count"><b>{located.length}</b><span>{t('TITIK RUKYAT TERVERIFIKASI', 'VERIFIED RUKYAT SITES')}</span></div>

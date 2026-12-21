@@ -55,7 +55,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          WRANGLER="npx --yes wrangler@4.165.0 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml"
+          WRANGLER="npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml"
 
           TABLES="$($WRANGLER --command='PRAGMA table_list' --json)"
 
@@ -93,16 +93,16 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.165.0 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml
+        run: npx --yes wrangler@4.176.1 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml
 
       - name: Apply migrations to Production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.165.0 d1 migrations apply PRODUCTION_DB --remote --config wrangler.production-migrations.toml
+        run: npx --yes wrangler@4.176.1 d1 migrations apply PRODUCTION_DB --remote --config wrangler.production-migrations.toml
 
       - name: Verify Production migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.165.0 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml
+        run: npx --yes wrangler@4.176.1 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml

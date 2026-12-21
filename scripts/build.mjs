@@ -13,7 +13,7 @@ async function main(){
   rmSync('dist',{recursive:true,force:true});
   mkdirSync('dist/assets/fonts',{recursive:true});
   mkdirSync('dist/images',{recursive:true});
-  const fileLoader={'.woff2':'file','.webp':'file'};
+  const fileLoader={'.woff2':'file','.webp':'file','.png':'file'};
   const define={
     'import.meta.env.PROD':'true',
     'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(process.env.VITE_SUPABASE_URL||'https://boennhvuoptogvcocbpx.supabase.co'),
