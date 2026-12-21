@@ -5,10 +5,10 @@
  * Maintainer: @wnr-code — https://github.com/wnr-code
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
-import{dateFmt,clock,zlabel,num,HIJRI,HIJRI_EN}from'./astro.js';
+import{dateFmt,clock,formatLocal,zlabel,num,HIJRI,HIJRI_EN}from'./astro.js';
 export function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 export const periodName=(p,lang)=>`${(lang==='en'?HIJRI_EN:HIJRI)[p.month-1]} ${p.year} H`;
-const reportWhen=(r,d,lang='id')=>`${dateFmt(d,r.loc,lang)} · ${new Intl.DateTimeFormat(lang==='en'?'en-GB':'id-ID',{timeZone:(r.loc.offset===7?'Asia/Jakarta':r.loc.offset===8?'Asia/Makassar':r.loc.offset===9?'Asia/Jayapura':`Etc/GMT${r.loc.offset<=0?'+':'-'}${Math.abs(r.loc.offset)}`),hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(d))} ${zlabel(r.loc)}`;
+const reportWhen=(r,d,lang='id')=>`${dateFmt(d,r.loc,lang)} · ${formatLocal(d,r.loc,lang,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})} ${zlabel(r.loc)}`;
 export function resultRows(r,lang='id'){
  const en=lang==='en';
  const when=d=>reportWhen(r,d,lang);

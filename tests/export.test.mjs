@@ -44,3 +44,11 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
   assert.match(auditRows['Cakupan kitab terverifikasi'], /hc′/);
   assert.match(auditRows['Cakupan kitab tertunda'], /tabel anomali Nurul Hilal/i);
 });
+
+test('report supports custom UTC+14 without an invalid IANA time zone', () => {
+  const site = { ...SITES[0], id: 'custom', offset: 14 };
+  const result = calculateHisab({ start: '2013-08-08', day: 1, month: 10, year: 1434 }, site);
+  const rows = Object.fromEntries(resultRows(result, 'id'));
+  assert.match(rows['Waktu ijtimak'], /UTC\+14/);
+  assert.match(rows['Matahari terbenam'], /UTC\+14/);
+});

@@ -64,9 +64,9 @@ export function normalizeHisabSite(siteId, location) {
   const city = typeof location.city === 'string' ? location.city.trim() : '';
   const region = typeof location.region === 'string' ? location.region.trim() : '';
   const lat = Number(location.lat), lon = Number(location.lon), elev = Number(location.elev), offset = Number(location.offset);
-  if (!city || city.length > 80 || region.length > 80 || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180 || !Number.isFinite(elev) || elev < -500 || elev > 9000 || !Number.isInteger(offset) || offset < -12 || offset > 14) return null;
+  if (!city || city.length > 80 || region.length > 80 || [location.lat, location.lon, location.elev, location.offset].some(value => value == null || (typeof value === 'string' && !value.trim()) || !['number', 'string'].includes(typeof value)) || !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180 || !Number.isFinite(elev) || elev < -500 || elev > 9000 || !Number.isInteger(offset) || offset < -12 || offset > 14) return null;
   const source = location.source === 'gps' ? 'gps' : 'manual';
-  const accuracy = source === 'gps' && Number.isFinite(Number(location.accuracy)) && Number(location.accuracy) >= 0 ? Math.min(100000, Number(location.accuracy)) : null;
+  const accuracy = source === 'gps' && location.accuracy != null && location.accuracy !== '' && Number.isFinite(Number(location.accuracy)) && Number(location.accuracy) >= 0 ? Math.min(100000, Number(location.accuracy)) : null;
   return { id: 'custom', site: city, city, region, lat, lon, elev, offset, source, accuracy };
 }
 
@@ -619,7 +619,7 @@ export default {
           return fail(400, 'Tanggal di luar rentang.');
         }
         const date = localTime(start, '12:00', site);
-        if (!Number.isFinite(date.getTime())) return fail(400, 'Tanggal tidak valid.');
+        if (!Number.isFinite(date.getTime()) || new Date(+date + site.offset * 3600000).toISOString().slice(0, 10) !== start) return fail(400, 'Tanggal tidak valid.');
         const period = hijri(date, site);
         if (period.day !== 1) return fail(400, 'Pilih hari pertama bulan Hijriah.');
         const method = body.method;
