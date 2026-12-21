@@ -190,11 +190,90 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(details.open).toBe(false);
     fireEvent.click(details.querySelector('summary'));
     expect(details.open).toBe(true);
-    expect(screen.getByText(/metode gerhana kitab belum diterapkan/i)).toBeTruthy();
+    expect(screen.getByText(/metode gerhana kitab belum otomatis/i)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
     await screen.findByRole('tab', { name: /^Ad-Durrul Aniq$/i });
     expect(document.querySelector('.model-comparison strong[data-label="Astronomi modern"]')).toBeTruthy();
     expect(document.querySelector('.model-comparison strong[data-label="Ad-Durrul Aniq"]')).toBeTruthy();
+  });
+
+  it('selects and fills the book observation day after validating conjunction timing', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Bujur lokasi (°)','113.25']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.click(screen.getByText(/Pilih perkiraan waktu pengamatan dari ijtimak kitab/));
+    for (const [label,value] of [['Lintang pengamatan (°)','-7.2'],['Elevasi pengamatan (m)','5'],['Zona pengamatan UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.click(screen.getByRole('button',{name:'Pilih dan isi waktu kitab'}));
+    expect(screen.getByLabelText('Tanggal tabel (1–31)').value).toBe('29');
+    expect(screen.getByLabelText('Waktu pengamatan LMT').value).toBe('17:57:07');
+    fireEvent.click(screen.getByRole('button',{name:'Isi data awal kitab'}));
+    expect(screen.getByLabelText('Khassah Qamar (A) (°)').value).toBe('195.9644');
+    fireEvent.change(screen.getByLabelText('Lintang pengamatan (°)'),{target:{value:'-6'}});
+    expect(screen.getByLabelText('Tanggal tabel (1–31)').value).toBe('');
+    expect(screen.getByLabelText('Waktu pengamatan LMT').value).toBe('');
+    expect(screen.getByLabelText('Khassah Qamar (A) (°)').value).toBe('');
+  });
+
+  it('calculates book-table sunset and fills the motion-table LMT without hiding source', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Tanggal tabel (1–31)','29'],['Bujur lokasi (°)','113.25']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.click(screen.getByText(/Hitung perkiraan ghurub LMT dari tabel kitab/));
+    for (const [label,value] of [['Bulan Masehi tabel (1–12)','7'],['Tanggal Masehi tabel','8'],['Lintang lokasi (°)','-7.2'],['Elevasi ghurub (m)','5'],['Zona waktu ghurub UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung dan isi ghurub LMT'}));
+    expect(screen.getByLabelText('Waktu pengamatan LMT').value).toBe('17:57:07');
+    expect(screen.getByText(/Ghurub LMT: 17:57:07/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Isi data awal kitab'}));
+    expect(screen.getByLabelText('Wasat Syams (S) (°)').value).toBe('106.542');
+    fireEvent.change(screen.getByLabelText('Lintang lokasi (°)'),{target:{value:'-6'}});
+    expect(screen.getByLabelText('Waktu pengamatan LMT').value).toBe('');
+    expect(screen.getByLabelText('Wasat Syams (S) (°)').value).toBe('');
+  });
+
+  it('fills book ephemeris from motion tables with a Sampang longitude correction', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','9'],['Tanggal tabel (1–31)','30'],['Waktu pengamatan LMT','17:59:14'],['Bujur lokasi (°)','114.3614166667']]) {
+      fireEvent.change(screen.getByLabelText(label),{target:{value}});
+    }
+    fireEvent.click(screen.getByRole('button',{name:'Isi data awal kitab'}));
+    expect(screen.getByLabelText('Wasat Syams (S) (°)').value).toBe('136.1099');
+    expect(screen.getByLabelText('Khassah Qamar (A) (°)').value).toBe('227.8929');
+    fireEvent.click(screen.getByRole('button',{name:'Hitung data tabel kitab'}));
+    expect(screen.getByText('399419.8034 km')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Bujur lokasi (°)'),{target:{value:'113.25'}});
+    expect(screen.getByLabelText('Wasat Syams (S) (°)').value).toBe('');
+    expect(screen.queryByText('399419.8034 km')).toBeNull();
+  });
+
+  it('calculates book-table ephemeris from clearly marked manual inputs', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    fireEvent.click(screen.getByRole('button', { name: /Hitung data tabel kitab/i }));
+    expect(screen.getByRole('alert').textContent).toMatch(/Isi semua data/);
+    for (const [label, value] of [['Wasat Syams (S)', '136.1099'], ['Khassah Syams (m)', '212.9386'], ['Wasat Qamar (M)', '144.5791'], ['Khassah Qamar (A)', '227.8929'], ['Hisshah (N)', '282.5523'], ['Bu’du (D)', '8.4695'], ['Mail Kulli (O)', '23.437522']]) {
+      fireEvent.change(screen.getByLabelText(`${label} (°)`), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Hitung data tabel kitab/i }));
+    expect(screen.getByRole('status').textContent).toContain('399419.8034 km');
+    expect(screen.getByRole('status').textContent).toContain('135.0871°');
+    expect(screen.getByText(/Lihat 21 ta’dil/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Wasat Syams (S) (°)'), {target:{value:'0'}});
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('calculates manual Nurul Hilal from observation-time book inputs', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByText(/Hitung Nurul Hilal dari tabel kitab/));
+    fireEvent.click(screen.getByRole('button', { name: /Hitung Nurul Hilal tabel/i }));
+    expect(screen.getByRole('alert').textContent).toMatch(/Isi semua nilai/);
+    fireEvent.change(screen.getByLabelText(/Elongasi geosentris \(Elo\)/), { target: { value: '7.6671972222' } });
+    fireEvent.change(screen.getByLabelText(/^Khassah Qamar \(A\)$/), { target: { value: '227.8929' } });
+    fireEvent.change(screen.getByLabelText(/^Khassah Syams \(m\)$/), { target: { value: '212.9386' } });
+    fireEvent.click(screen.getByRole('button', { name: /Hitung Nurul Hilal tabel/i }));
+    expect(screen.getByRole('status').textContent).toContain('0.4525%');
+    fireEvent.change(screen.getByLabelText(/^Khassah Qamar \(A\)$/), { target: { value: '200' } });
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('explains kitab correction terms through dismissible information tips', async () => {

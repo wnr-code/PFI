@@ -28,12 +28,12 @@ async function main(){
     entryPoints:['src/styles.css'],outfile:'dist/assets/styles.css',bundle:true,minify:true,logLevel:'info',
     loader:fileLoader,
   });
-  for(const f of ['pfi.svg','manifest.webmanifest'])copyFileSync('public/'+f,'dist/'+f);
+  for(const f of ['pfi.svg','manifest.webmanifest','theme-init.js'])copyFileSync('public/'+f,'dist/'+f);
   for(const f of readdirSync('public/images'))copyFileSync(join('public/images',f),'dist/images/'+f);
   const srcFonts='node_modules/@fontsource-variable/plus-jakarta-sans/files';
   for(const f of readdirSync(srcFonts))if(f.endsWith('.woff2'))copyFileSync(join(srcFonts,f),'dist/assets/fonts/'+f);
   writeFileSync('dist/index.html',`<!doctype html>
-<html lang="id"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#101d36"/><meta name="description" content="Ruang observasi digital Platform Falak Indonesia. Jelajahi fase Bulan, hisab awal bulan, kalender Hijriah, dan komunitas pengamat."/><link rel="icon" type="image/svg+xml" href="/pfi.svg"/><link rel="manifest" href="/manifest.webmanifest"/><title>Beranda · Platform Falak Indonesia</title><link rel="stylesheet" href="/assets/styles.css"/></head><body><div id="root"></div><script type="module" src="/assets/main.js"></script></body></html>`);
+<html lang="id"><head><meta charset="UTF-8"/><script src="/theme-init.js"></script><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#101d36"/><meta name="description" content="Ruang observasi digital Platform Falak Indonesia. Jelajahi fase Bulan, hisab awal bulan, kalender Hijriah, dan komunitas pengamat."/><link rel="icon" type="image/svg+xml" href="/pfi.svg"/><link rel="manifest" href="/manifest.webmanifest"/><title>Beranda · Platform Falak Indonesia</title><link rel="stylesheet" href="/assets/styles.css"/></head><body><div id="root"></div><script type="module" src="/assets/main.js"></script></body></html>`);
   console.log('Build complete: dist/');
 }
 main().catch(e=>{console.error(e);process.exit(1);});
