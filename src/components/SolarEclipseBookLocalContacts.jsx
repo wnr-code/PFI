@@ -1,0 +1,13 @@
+import React,{useState} from 'react';
+import {kontakLokalMatahariKitab} from '../lib/adDurrulSolarLocal.js';
+export function SolarEclipseBookLocalContacts({t,inputs}) {
+ const [result,setResult]=useState(null),[error,setError]=useState('');
+ function calculate(){try{setResult(kontakLokalMatahariKitab(inputs));setError('');}catch(e){setResult(null);setError(e.message||t('Perhitungan tidak tersedia.','Calculation unavailable.'));}}
+ const position=p=>`${p.time} UT · ${t('hari relatif TD','day relative to TD')} ${p.dayOffset>=0?'+':''}${p.dayOffset} · ${t('tinggi','altitude')} ${p.altitude.toFixed(3)}° · ${t('azimut','azimuth')} ${p.azimuth===null?'—':`${p.azimuth.toFixed(3)}°`}`;
+ return <details className="hilal-motion"><summary>{t('Perkiraan kontak lokal kitab','Estimated book local contacts')}</summary>
+ <p>{t('Hlm. 151–154: hitungan kontak memakai elemen, koordinat, ΔT, dan P′1/P′2 pada puncak di atas. Waktu fase sentral dihitung simetris menurut kitab; hasil bergantung pada koefisien manual dan tidak menjamin keterlihatan.','Pages 151–154: contacts use the elements, coordinates, ΔT and P′1/P′2 from the peak above. Central-phase times are symmetric under the book method; results depend on manual coefficients and do not guarantee visibility.')}</p>
+ <button type="button" className="btn secondary" onClick={calculate}>{t('Hitung kontak lokal kitab','Calculate book local contacts')}</button>
+ {error&&<p role="alert" className="nurul-manual-error">{error}</p>}
+ {result&&<div className="nurul-manual-result" role="status"><strong>{t('Kontak lokal bersyarat','Conditional local contacts')}</strong><dl className="hilal-manual-results">{[[t('Awal gerhana','Eclipse start'),result.partial?.start],[t('Awal fase sentral','Central phase start'),result.central?.start],[t('Akhir fase sentral','Central phase end'),result.central?.end],[t('Akhir gerhana','Eclipse end'),result.partial?.end]].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value?position(value):t('Tidak dihitung / batas','Not calculated / boundary')}</dd></div>)}</dl><small>{t('Tinggi dan azimut mengikuti pendekatan kitab, tanpa refraksi. Fase yang tidak memenuhi syarat, tepat batas, atau iterasi tidak stabil tidak ditampilkan. Tanggal historis tidak dikonversi. Bukan panduan observasi Matahari; gunakan pelindung mata dan rujukan resmi.','Altitude and azimuth follow the book approximation without refraction. Phases that do not meet conditions, are at a boundary, or have unstable iterations are omitted. Historical dates are not converted. This is not solar observing guidance; use eye protection and authoritative sources.')}</small></div>}
+ </details>;
+}

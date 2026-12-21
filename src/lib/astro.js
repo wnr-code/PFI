@@ -94,8 +94,37 @@ export function calculateHisab(period,l,method='comparison'){
  return{id:crypto.randomUUID(),created:new Date().toISOString(),period,loc:l,method:'comparison',conj:conj.toISOString(),sunset:sunset.toISOString(),moon,sun,elongation,age,meets:modern.meets,models:{modern,adDurrul},comparison,criteria:{name:'MABIMS 2021',minAltitude:3,minElongation:6.4},audit:{schema:'pfi-hisab-v2',modernEngine:'Astronomy Engine 2.1.19',kitabReference:'Ad-Durrul Aniq terjemahan Kemenag RI 2025, hlm. 8–11, 28–29, 39–43, dan tabel 224–231',kitabModelStatus:'hybrid-corrections',verifiedKitabScope:'Tabel ijtimak dan delapan ta’dil; koreksi hilal hc, HP, P, Ref, Dip, sdc, hc′, elongasi, muktsul, z, Y, dan C',pendingKitabScope:'Tabel ephemeris hilal dan tabel anomali Nurul Hilal; perhitungan gerhana kitab',ephemerisBase:'Astronomy Engine 2.1.19',locationSource:l.source||'catalog',locationAccuracy:Number.isFinite(l.accuracy)?l.accuracy:null,calculatedAt:new Date().toISOString()}};
 }
 export function qibla(l){const r=Math.PI/180,y1=l.lat*r,y2=21.4225*r,dl=(39.8262-l.lon)*r;const x=Math.cos(y1)*Math.sin(y2)-Math.sin(y1)*Math.cos(y2)*Math.cos(dl),y=Math.cos(y2)*Math.sin(dl),dot=clamp(Math.sin(y1)*Math.sin(y2)+Math.cos(y1)*Math.cos(y2)*Math.cos(dl),-1,1),separation=Math.atan2(Math.hypot(x,y),dot);return{angle:Math.hypot(x,y)<1e-12?null:(Math.atan2(y,x)/r+360)%360,km:6371*separation};}
-export function prayers(day,l){const start=localTime(day,'00:00',l),o=new Observer(l.lat,l.lon,l.elev),dhuhr=SearchHourAngle('Sun',o,0,start).time.date,dec=position('Sun',dhuhr,l).dec,asrAlt=Math.atan(1/(1+Math.tan(Math.abs(l.lat-dec)*Math.PI/180)))*180/Math.PI;return[
- ['Subuh','Fajr',SearchAltitude('Sun',o,1,start,1,-20)?.date],['Terbit','Sunrise',SearchRiseSet('Sun',o,1,start,1)?.date],['Zuhur','Dhuhr',dhuhr],['Asar','Asr',SearchAltitude('Sun',o,-1,dhuhr,1,asrAlt)?.date],['Magrib','Maghrib',SearchRiseSet('Sun',o,-1,start,1)?.date],['Isya','Isha',SearchAltitude('Sun',o,-1,start,1,-18)?.date]];}
+export function prayers(day,l){
+ const start=localTime(day,'00:00',l),end=+start+DAY,o=new Observer(l.lat,l.lon,l.elev);
+ const withinDay=d=>d && +d>=+start && +d<end?d:undefined;
+ // An Asr after local midnight can follow the preceding day's transit when
+ // longitude and fixed time zone are far apart. Inspect both nearby transits.
+ const previous=SearchHourAngle('Sun',o,0,new Date(+start-DAY*1.1)).time.date;
+ const next=SearchHourAngle('Sun',o,0,new Date(+previous+60000)).time.date;
+ const following=SearchHourAngle('Sun',o,0,new Date(+next+60000)).time.date;
+ const transits=[previous,next,following];
+ const daylightTransit=d=>{
+  // The meridian-based noon/shadow method is undefined at either pole.
+  if(Math.abs(l.lat)===90)return null;
+  const dec=position('Sun',d,l).dec;
+  const zenithDistance=Math.abs(l.lat-dec);
+  return zenithDistance<90?{date:d,asrAltitude:deg(Math.atan(1/(1+Math.tan(rad(zenithDistance)))))}:null;
+ };
+ const daylight=transits.map(daylightTransit).filter(Boolean);
+ const dhuhr=daylight.map(t=>withinDay(t.date)).find(Boolean);
+ const asr=daylight.map(t=>{
+  const nextTransit=SearchHourAngle('Sun',o,0,new Date(+t.date+60000)).time.date;
+  const crossing=SearchAltitude('Sun',o,-1,t.date,1,t.asrAltitude)?.date;
+  return crossing && crossing<nextTransit?withinDay(crossing):undefined;
+ }).find(Boolean);
+ return [
+  ['Subuh','Fajr',withinDay(SearchAltitude('Sun',o,1,start,1,-20)?.date)],
+  ['Terbit','Sunrise',withinDay(SearchRiseSet('Sun',o,1,start,1)?.date)],
+  ['Zuhur','Dhuhr',dhuhr],['Asar','Asr',asr],
+  ['Magrib','Maghrib',withinDay(SearchRiseSet('Sun',o,-1,start,1)?.date)],
+  ['Isya','Isha',withinDay(SearchAltitude('Sun',o,-1,start,1,-18)?.date)]
+ ];
+}
 export function eclipses(date){const lunar=SearchLunarEclipse(date),solar=SearchGlobalSolarEclipse(date);return[{body:'Moon',kind:lunar.kind,date:lunar.peak.date,obscuration:lunar.obscuration},{body:'Sun',kind:solar.kind,date:solar.peak.date,obscuration:solar.obscuration}].sort((a,b)=>a.date-b.date);}
 export function eclipseTimeline(date,l=SITES[0]){
  const now=new Date(date),searchStart=new Date(+now-2*DAY),observer=new Observer(l.lat,l.lon,l.elev);
@@ -113,13 +142,20 @@ export function eclipseTimeline(date,l=SITES[0]){
  const lunarAltitudes={start:position('Moon',lunarStart,l).alt,peak:position('Moon',lunar.peak.date,l).alt,end:position('Moon',lunarEnd,l).alt,current:position('Moon',now,l).alt};
  const solarVisible=[solar.partial_begin.altitude,solar.peak.altitude,solar.partial_end.altitude].some((alt)=>alt>0),solarCurrentAltitude=position('Sun',now,l).alt;
  return[
-  make('Sun',solar.kind,solar.obscuration,solarStart,solar.peak.time.date,solarEnd,solarVisible,solarCurrentAltitude>-0.833,{totalBegin:solar.total_begin?.time.date?.toISOString()||null,totalEnd:solar.total_end?.time.date?.toISOString()||null,peakAltitude:solar.peak.altitude,currentAltitude:solarCurrentAltitude}),
+  make('Sun',solar.kind,solar.obscuration,solarStart,solar.peak.time.date,solarEnd,solarVisible,solarCurrentAltitude>0,{totalBegin:solar.total_begin?.time.date?.toISOString()||null,totalEnd:solar.total_end?.time.date?.toISOString()||null,peakAltitude:solar.peak.altitude,currentAltitude:solarCurrentAltitude}),
   make('Moon',lunar.kind,lunar.obscuration,lunarStart,lunar.peak.date,lunarEnd,[lunarAltitudes.start,lunarAltitudes.peak,lunarAltitudes.end].some((alt)=>alt>0),lunarAltitudes.current>0,{penumbralBegin:lunarStart.toISOString(),partialBegin:lunar.sd_partial?new Date(+lunar.peak.date-lunar.sd_partial*60000).toISOString():null,totalBegin:lunar.sd_total?new Date(+lunar.peak.date-lunar.sd_total*60000).toISOString():null,totalEnd:lunar.sd_total?new Date(+lunar.peak.date+lunar.sd_total*60000).toISOString():null,partialEnd:lunar.sd_partial?new Date(+lunar.peak.date+lunar.sd_partial*60000).toISOString():null,penumbralEnd:lunarEnd.toISOString(),penumbralSemiDuration:lunar.sd_penum,partialSemiDuration:lunar.sd_partial,totalSemiDuration:lunar.sd_total,...lunarAltitudes}),
  ].sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 export const eventTypes={full:['Fase Bulan','Moon phase'],new:['Ijtimak','Conjunction'],rukyat:['Rukyat','Observation'],quarter:['Fase Bulan','Moon phase']};
 function event(type,d,l,title,en,desc,descEn){return{id:`${type}-${d.toISOString().slice(0,16)}-${l.id}`,type,date:d.toISOString(),title,en,desc,descEn,loc:l};}
-function newEvents(d,l){const monthDate=new Date(+d+3*DAY),h=(()=>{try{return hijri(monthDate,l)}catch{return null}})(),n=h?`${HIJRI[h.month-1]} ${h.year} H`:'(kalender Hijriah tidak tersedia)',ne=h?`${HIJRI_EN[h.month-1]} ${h.year}`:'(Hijri calendar unavailable)',r=SearchRiseSet('Sun',new Observer(l.lat,l.lon,l.elev),-1,d,2).date;return [event('new',d,l,`Ijtimak ${n}`,`${ne} conjunction`,'Saat bujur ekliptika Bulan dan Matahari berimpit. Ijtimak bukan penetapan awal bulan.','The Sun and Moon share the same ecliptic longitude. This is not an official month declaration.'),event('rukyat',r,l,`Rukyatul Hilal ${n}`,`${ne} crescent watch`,'Usulan waktu pengamatan hilal pada terbenam Matahari pertama setelah ijtimak. Bukan jadwal kegiatan resmi.','A suggested observing time at the first sunset following conjunction, not an official event.')];}
+function newEvents(d,l){
+ const monthDate=new Date(+d+3*DAY),h=(()=>{try{return hijri(monthDate,l)}catch{return null}})();
+ const n=h?`${HIJRI[h.month-1]} ${h.year} H`:'(kalender Hijriah tidak tersedia)',ne=h?`${HIJRI_EN[h.month-1]} ${h.year}`:'(Hijri calendar unavailable)';
+ const conjunction=event('new',d,l,`Ijtimak ${n}`,`${ne} conjunction`,'Saat bujur ekliptika Bulan dan Matahari berimpit. Ijtimak bukan penetapan awal bulan.','The Sun and Moon share the same ecliptic longitude. This is not an official month declaration.');
+ const sunset=SearchRiseSet('Sun',new Observer(l.lat,l.lon,l.elev),-1,d,2)?.date;
+ // No sunset within two days (e.g. polar day): omit the suggestion, never invent a time.
+ return sunset?[conjunction,event('rukyat',sunset,l,`Rukyatul Hilal ${n}`,`${ne} crescent watch`,'Usulan waktu pengamatan hilal pada terbenam Matahari pertama setelah ijtimak. Bukan jadwal kegiatan resmi.','A suggested observing time at the first sunset following conjunction, not an official event.')]:[conjunction];
+}
 function fullEvent(d,l){return event('full',d,l,'Bulan Purnama','Full Moon','Puncak fase purnama, ketika sisi Bulan yang menghadap Bumi hampir seluruhnya diterangi Matahari.','The full Moon is nearly fully illuminated as seen from Earth.');}
 export function agenda(now,l){const c=SearchMoonPhase(0,now,32).date,p=SearchMoonPhase(180,now,32).date;return [fullEvent(p,l),...newEvents(c,l)].sort((a,b)=>new Date(a.date)-new Date(b.date));}
 export function monthEvents(y,m,l){const start=localTime(`${y}-${String(m+1).padStart(2,'0')}-01`,'00:00',l),last=new Date(Date.UTC(y,m+1,1)-l.offset*3600000),arr=[];for(const phase of [0,90,180,270]){let d=SearchMoonPhase(phase,new Date(+start-2*DAY),32).date;while(d<last){arr.push(...(phase===0?newEvents(d,l):phase===180?[fullEvent(d,l)]:[event('quarter',d,l,phase===90?'Perbani Awal':'Perbani Akhir',phase===90?'First Quarter':'Last Quarter','Separuh piringan Bulan tampak terang dari Bumi.','Half of the lunar disc is illuminated as seen from Earth.')]));d=SearchMoonPhase(phase,new Date(+d+2*DAY),32).date;}}return arr.filter(e=>new Date(e.date)>=start&&new Date(e.date)<last).sort((a,b)=>new Date(a.date)-new Date(b.date));}
