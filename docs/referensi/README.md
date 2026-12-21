@@ -32,3 +32,35 @@ Dokumen PDF disimpan sebagai sumber primer yang diberikan untuk pengembangan pro
 - **Gerhana modern:** status LIVE memakai waktu kontak Astronomy Engine dan ketinggian benda langit untuk lokasi pengguna; ilustrasi tidak menjadi sumber data ilmiah.
 
 Bagian yang belum selesai tidak boleh diberi label sebagai implementasi penuh Ad-Durrul Aniq. Setiap tahap berikutnya harus memiliki data tabel terstruktur, rujukan halaman, dan pengujian terhadap contoh kitab sebelum ditampilkan sebagai hasil resmi model kitab.
+
+## Lembar Nurul Hilal dengan input kitab
+
+Tabel Nurul Qamar hlm. 256 (i 0–180° per derajat) ditranskripsi ke `src/lib/data/ad-durrul-nurul-qamar.json`. Fungsi `nurulHilalAdDurrul` menggunakan rumus sudut fase hlm. 29 dan interpolasi linear tabel, dengan masukan elongasi geosentris, Khassah Qamar A, dan Khassah Syams m **pada waktu pengamatan**. Contoh Syakban dan Ramadan 1434 H diuji terhadap hlm. 29 dan 43. Antarmuka menyediakan lembar input manual terpisah; anomali ijtimak tidak dipakai sebagai pengganti.
+
+Ini belum melengkapi tabel gerak atau perhitungan otomatis ephemeris hilal dan bukan perubahan terhadap nilai Nurul Hilal otomatis yang masih hibrida. Implementasi gerhana kitab juga masih belum tersedia.
+
+## Lembar data Matahari dan Bulan dengan input kitab
+
+Tabel 21 ta’dil S1–S2, R1–R2, M1–M9, B1–B4, dan r1–r4 (hlm. 246–256) ditranskripsikan ke `src/lib/data/ad-durrul-hilal-corrections.json` menggunakan `scripts/extract-ad-durrul-hilal.py` (membutuhkan PyMuPDF). Setiap tabel memuat nilai bertanda 0–360° dan diinterpolasi secara linear. Fungsi `dataMatahariBulanKitab` menerapkan pembulatan ta’dil sesuai contoh cetak: lima desimal untuk R, empat untuk yang lain; kemudian menghitung bujur, lintang, jarak, deklinasi, dan asensiorekta. Contoh Syakban dan Ramadan 1434 H diuji terhadap hlm. 25–27 dan 40–42.
+
+Antarmuka menyediakan lembar yang menerima S, m, M, A, N, D, O secara manual atau menghitungnya dari tabel gerak untuk waktu pengamatan dengan koreksi bujur Sampang. Pemilihan tanggal tersedia sebagai perkiraan terpisah; pengaitan ghurub ke hisab utama **belum diotomatisasi**; lembar ini tidak menggantikan hasil hisab otomatis atau menentukan tinggi hilal dan kriteria visibilitas. Hasil Nurul Hilal manual tetap dihitung terpisah dengan masukan Elo, A dan m pada waktu yang sama. Metode gerhana kitab juga belum diimplementasikan.
+
+## Tabel gerak awal hilal
+
+Tabel tahun majmu’ah dan mabsuthah, bulan, tanggal, jam, menit, dan detik pada hlm. 237–245 ditranskripsikan ke `src/lib/data/ad-durrul-motion.json`; sumber dapat direproduksi dengan `scripts/extract-ad-durrul-motion.py` dan PyMuPDF. Fungsi `dataGerakKitab` menjumlahkan data dan melakukan koreksi selisih bujur Sampang minus bujur lokasi (dibulatkan ke detik waktu), kemudian meneruskan S, m, M, A, N, D, O ke lembar koreksi. Nilai ST dan hari/pasaran ditampilkan sebagai jejak; 0 pasaran dinormalisasi menjadi 5.
+
+Contoh Sampang, Banyuwangi, Vancouver dan Mekah diuji sesuai hlm. 24–25, 40, 47 dan 53, termasuk kedua arah koreksi bujur. Tahun tabel yang didukung −180 sampai 1829 H. Tanggal tabel dan hari yang sesuai dengan ijtimak dapat dipilih pengguna atau diperkirakan dengan fitur terpisah di bawah; waktu rata-rata lokal (LMT) dapat dimasukkan manual atau diperkirakan dengan rumus ghurub kitab. Tanggal tabel tidak otomatis sama dengan tanggal Hijriah sipil; aplikasi belum menghitung ghurub kitab otomatis atau menerapkan hasil ini pada hisab utama.
+
+## Ghurub wasaty dari tabel kitab
+
+Rumus hlm. 20–21 menggunakan `m` hasil penjumlahan tahun, bulan, dan tanggal kitab, serta tabel deklinasi dan perata waktu hlm. 235–236. Tabel tanggal tetap ini ditranskripsikan ke `src/lib/data/ad-durrul-solar-daily.json` dengan `scripts/extract-ad-durrul-solar-table.py`; tabel ini **tidak spesifik tahun** dan hasilnya adalah pendekatan, bukan ephemeris presisi modern. Pengguna memilih tanggal tabel kitab, tanggal Masehi pada tabel Matahari, lintang, bujur, elevasi dan zona waktu; hasil LMT bisa mengisi lembar gerak. Tanggal harus diperiksa pengguna, termasuk 29 Februari. Jika tidak ada terbenam di parameter geometris tersebut, fungsi menolak perhitungan alih-alih mengarang waktu. Waktu daerah melaporkan pergantian hari.
+
+Regresi memeriksa contoh Sampang, Banyuwangi, Vancouver dan Mekah, termasuk tanda lintang, bujur dan perata waktu. Perbedaan yang perlu dicatat: pada hlm. 53 contoh Mekah menyatakan 18:17:47 LMT pada judul, tetapi persamaan dan tabel sesudahnya menggunakan sekitar **18:20:01 LMT**; implementasi mengikuti angka dari persamaan dan tabel, bukan judul. Pada hlm. 40–41 Banyuwangi, rumus awal menghasilkan sekitar **17:59:13.83 LMT** atau **17:21:47.09 WIB**, sedangkan hasil terbenam yang tercantum kemudian didasarkan pada nilai LMT yang berbeda (17:59:15.51); tidak disamakan diam-diam.
+
+Ghurub wasaty ini belum dihubungkan sebagai pengganti sunset pada hisab otomatis utama. Pemilihan tanggal tabel dapat menggunakan perkiraan terpisah atau dilakukan pengguna; perhitungan hilal dan gerhana kitab belum lengkap.
+
+## Pemilihan hari pengamatan perkiraan
+
+Fungsi `pilihPengamatanKitab` mencocokkan **hari dan alamah tanggal** untuk tanggal tabel 27–30 dengan tanggal lokal ijtimak tabel. Ghurub perkiraan pada hari itu dibandingkan dengan ijtimak; bila sudah lewat, digunakan hari berikutnya. Jika tanggal tabel ijtimak 30, hari berikutnya memakai data tanggal 30 ditambah satu hari, sesuai hlm. 19–20. Hasil dapat mengisi lembar gerak; bukan penetapan resmi dan bukan prediksi keberhasilan rukyat.
+
+Ijtimak memakai pendekatan ET≈TT dan ΔT Astronomy Engine; tanggal menggunakan kalender Gregorian proleptik dan zona waktu UTC tetap; tabel ghurub memakai tabel bulan/tanggal tetap tanpa data tahun. Sistem menolak tanggal sebelum 15 Oktober 1582, perbedaan hari LMT dan waktu daerah, keadaan tanpa ghurub, dan selisih ijtimak–ghurub kurang dari 10 menit. Batas 10 menit hanyalah batas penolakan konservatif yang dipilih aplikasi, **bukan** ketidakpastian terukur atau jaminan akurasi. Tidak boleh menafsirkan hasil sebagai implementasi hisab utama penuh atau keputusan awal bulan.

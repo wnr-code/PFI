@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ijtimaAdDurrul, interpolateTadil } from '../src/lib/adDurrul.js';
+import { ijtimaAdDurrul, interpolateTadil, nurulHilalAdDurrul } from '../src/lib/adDurrul.js';
 import tables from '../src/lib/data/ad-durrul-ijtima.json' with { type: 'json' };
+import illuminationTable from '../src/lib/data/ad-durrul-nurul-qamar.json' with { type: 'json' };
 import { calculateHisab, SITES } from '../src/lib/astro.js';
 
 // Golden examples from Kemenag's Ad-Durrul Aniq translation: printed pp. 11–12,
@@ -39,4 +40,27 @@ test('Muharram target uses Dzulhijah of the preceding Hijri year without replaci
   assert.equal(result.models.adDurrul.ijtima.year,1447);
   assert.equal(result.models.adDurrul.ijtima.month,12);
   assert.notEqual(result.conj,result.models.adDurrul.ijtima.utc);
+});
+
+// Hlm. 29 and 43: the illumination table is rounded to hundredths of a percent
+// before interpolation; anomalies are the values at sunset, not conjunction.
+for (const sample of [
+  { elo: 4+40/60+40.39/3600, A: 195.9644, m: 183.3721, i: 175+18/60+35.9/3600, nh: 0.1683 },
+  { elo: 7+40/60+1.91/3600, A: 227.8929, m: 212.9386, i: 172+18/60+45.3/3600, nh: 0.45249 },
+]) test(`book Nurul Hilal example ${sample.nh}%`, () => {
+  const result = nurulHilalAdDurrul({ elongation: sample.elo, lunarAnomaly: sample.A, solarAnomaly: sample.m });
+  assert.ok(Math.abs(result.phaseAngle - sample.i) < 0.00004);
+  assert.ok(Math.abs(result.percent - sample.nh) < 0.00001);
+});
+
+test('Nurul Qamar table uses book values, interpolation and valid input limits', () => {
+  assert.equal(illuminationTable.percent.length, 181);
+  // Independent sanity check against the physical fraction rounded to 0.01%.
+  illuminationTable.percent.forEach((value, angle) => assert.ok(Math.abs(value - 50 * (1 + Math.cos(angle * Math.PI / 180))) < 0.0051, `table ${angle}°`));
+  for (const [angle, percent] of [[0,100],[30,93.30],[60,75],[90,50],[120,25],[150,6.70],[175,0.19],[176,0.12],[180,0]]) {
+    assert.equal(illuminationTable.percent[angle], percent);
+  }
+  assert.equal(nurulHilalAdDurrul({ elongation: 0, lunarAnomaly: 0, solarAnomaly: 0 }).percent, 0);
+  assert.equal(nurulHilalAdDurrul({ elongation: 180, lunarAnomaly: 0, solarAnomaly: 0 }).percent, 100);
+  for (const args of [{}, {elongation:-1,lunarAnomaly:0,solarAnomaly:0}, {elongation:181,lunarAnomaly:0,solarAnomaly:0}, {elongation:2,lunarAnomaly:361,solarAnomaly:0}, {elongation:2,lunarAnomaly:0,solarAnomaly:NaN}]) assert.throws(() => nurulHilalAdDurrul(args), RangeError);
 });

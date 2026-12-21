@@ -7,10 +7,11 @@
  */
 import React, { useState } from 'react';
 import { usePFI, go } from '../state.jsx';
+import { useTheme } from '../theme.jsx';
 import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
   Bell, CalendarDays, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
-  ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X,
+  ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X, Sun, Moon,
 } from 'lucide-react';
 import { SITES, zone } from '../lib/astro.js';
 import { routePath } from '../lib/router.js';
@@ -146,6 +147,7 @@ export function Sidebar() {
 }
 
 export function Topbar() {
+  const {theme, setTheme} = useTheme();
   const { page, t, data, site, setSite, loc, reminders = [], open, logout } = usePFI();
   const [locationOpen, setLocationOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -169,6 +171,9 @@ export function Topbar() {
         <strong>{label}</strong>
       </div>
       <div className="top-actions">
+        <button type="button" className="theme-toggle" role="switch" aria-checked={theme === 'day'} aria-label={t('Tema siang', 'Day theme')} title={theme === 'day' ? t('Ganti ke tema malam','Switch to night theme') : t('Ganti ke tema siang','Switch to day theme')} onClick={() => setTheme(theme === 'day' ? 'night' : 'day')}>
+          {theme === 'day' ? <Sun size={19} aria-hidden="true"/> : <Moon size={19} aria-hidden="true"/>}<span>{theme === 'day' ? t('Siang','Day') : t('Malam','Night')}</span>
+        </button>
         <label className="loc-control" aria-label={t('Lokasi pengamatan', 'Observation site')}>
           <MapPin size={14} />
           <select value={site} onChange={(event) => setSite(event.target.value)}>
