@@ -17,6 +17,21 @@ test('hisab report marks muktsul unavailable instead of inventing a moonset belo
   assert.equal(kitabRows['Perkiraan Bulan terbenam'], '—');
 });
 
+test('report flags the book horizon conflict including old saved results',()=>{
+ const site={...SITES[0],city:'Sampang',lat:-7.2,lon:113.25,elev:5,offset:7};
+ const r=calculateHisab({start:'2013-07-09',day:1,month:9,year:1434},site);
+ const k=r.models.adDurrul;
+ assert.ok(k.geocentricAltitude>0 && k.topocentricAltitude<0);
+ // Older saved results may still contain an unguarded moonset timestamp.
+ k.estimatedMoonset='2013-07-08T11:00:00.000Z';
+ const rows=Object.fromEntries(reportSections(r,'id')[2].rows);
+ assert.match(rows['Keterangan muktsul'],/Hanya aritmetika.*hc′ tidak positif/);
+ assert.equal(rows['Perkiraan Bulan terbenam'],'—');
+ const english=Object.fromEntries(reportSections(r,'en')[2].rows);
+ assert.match(english['Duration interpretation'],/Arithmetic/);
+ assert.equal(english['Estimated moonset'],'—');
+});
+
 test('hisab report preserves seconds and formats angular results as DMS', () => {
   const site = SITES.find((item) => item.id === 'tasik');
   const result = calculateHisab({ start: '2013-08-08', day: 1, month: 10, year: 1434 }, site);

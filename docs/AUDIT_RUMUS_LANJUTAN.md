@@ -191,3 +191,26 @@ UI sekarang secara eksplisit menyebut label sebagai **nama cabang kitab**, bukan
 Pada lokasi tepat ±90° lintang, koordinat bujur dapat memilih meridian acuan, tetapi arah utara setempat dan azimut berbasisnya tidak tunggal tanpa konvensi meridian tersebut. Sebelumnya posisi Matahari lokal dan kontak Bulan kitab menampilkan angka azimut yang berubah dengan bujur sekalipun lokasi kutub sama. Aplikasi kini mengembalikan `null` (ditampilkan `—`) untuk azimut tepat di kutub; waktu dan tinggi geometris tetap dihitung. Fungsi azimut horizon kitab yang dipanggil langsung juga menolak kasus ini; alur horizon utamanya memang sudah menolak lintang tepat ±90°. Zenit/nadir tetap tidak ditentukan seperti sebelumnya.
 
 Pengaman ini adalah pilihan representasi aplikasi, bukan perubahan rumus kitab atau klaim pengamatan; azimut yang menggunakan meridian acuan eksplisit secara teoritis dapat didefinisikan, namun konvensi itu belum diterapkan di sini. Lintang dekat tetapi bukan tepat kutub tetap dihitung dan dapat sensitif. Uji memakai kedua kutub untuk Bulan dan kasus uji Matahari 2021-12-04, dengan ΔT dan koefisien contoh yang bukan validasi historis/lapangan.
+
+
+### Diperbaiki — agenda setelah ijtimak tetapi sebelum sunset
+
+Agenda semula mencari ijtimak berikutnya dari waktu sekarang, lalu menyarankan sunset pertama setelah ijtimak itu. Jika ijtimak bulan berjalan sudah terjadi tetapi sunset pertamanya masih akan datang, usulan malam tersebut hilang dan agenda melompat ke bulan berikutnya. Contoh lokasi Tasikmalaya pada 19 Maret 2026 pukul 06:11 UTC: ijtimak sekitar 01:24 UTC dan sunset sekitar 10:59 UTC, tetapi agenda lama hanya menampilkan usulan April.
+
+Agenda kini juga memeriksa ijtimak sebelumnya, mempertahankan usulan sunset yang belum lewat, dan menyaring kegiatan lampau serta duplikasi. Aturannya tetap sunset pertama setelah ijtimak dalam batas pencarian dua hari, **bukan jadwal resmi atau prediksi keterlihatan**. Tes memeriksa sebelum dan sesudah sunset serta kondisi hari kutub yang sudah ada. Ini memperbaiki alur waktu, bukan memvalidasi seluruh perhitungan atau ketepatan pengamatan.
+
+
+### Diperbaiki — elevasi negatif dalam koreksi dip hibrida
+
+Rumus dip kitab yang digunakan dalam hisab perbandingan adalah `(1,76/60) √TT` (lihat jejak sumber hlm. 25). Kode sebelumnya diam-diam mengganti elevasi negatif menjadi nol sebelum mengambil akar, sehingga melaporkan dip nol dan hasil kitab seolah-olah angka nol berasal dari lokasi yang diberikan. Rumus akar real itu tidak menentukan dip untuk input negatif, dan elevasi di bawah permukaan laut tidak dengan sendirinya menentukan horizon lokal.
+
+Hisab perbandingan sekarang menolak elevasi negatif dengan penjelasan, termasuk input GPS, hingga ada model dan data horizon yang sesuai. Angka nol tetap diterima dan menghasilkan dip nol; nilai positif tetap memakai rumus. Ini adalah batas penerapan hasil hibrida gabungan, bukan klaim bahwa pengamatan di elevasi negatif mustahil atau bahwa bagian modern secara umum tidak mendukungnya. Kalkulator/fitur lain tidak diubah. Tes mencakup elevasi negatif, nol dan positif serta pesan pada formulir. Audit lain dan validasi independen masih diperlukan.
+
+Catatan lokasi pada formulir juga diperbarui: Baro Gebang dan Imah Noong sudah masuk katalog, sedangkan beberapa titik lain masih ditelusuri; ini bukan klaim status operasional.
+
+
+### Diperiksa dan diamankan — tafsir muktsul ketika hc positif tetapi hc′ negatif
+
+Pemeriksaan ulang terjemahan Ad-Durrul Aniq hlm. 28–30 menunjukkan contoh Syakban 1434 H di Sampang memiliki `hc` positif, `hc′` negatif, tetapi kolom muktsul dan Bulan terbenam pada contoh dibiarkan kosong. Hlm. 29 menyatakan rumus perkiraan `mh = hc × 4 menit`, tanpa menjelaskan aturan umum kapan contoh kosong tersebut harus terjadi. Karena itu nilai aritmetik tidak otomatis membuktikan Bulan berada di atas ufuk setelah sunset.
+
+Hisab hibrida mempertahankan hasil aritmetika agar rumus sumber tetap dapat diperiksa, tetapi apabila `hc′ ≤ 0` ia memberi peringatan dan tidak menyimpulkan waktu Bulan terbenam dari nilai itu. Batas ini merupakan **pengaman aplikasi**, bukan aturan eksplisit kitab, dan bukan bukti observasi atau ketiadaan moonset di kemudian waktu. Hasil tersimpan lama tidak diubah; UI dan laporan juga menyaring penafsiran moonset lama pada kondisi tersebut. Kasus ijtimak belum terjadi atau hc tidak positif tetap mengikuti pengaman sebelumnya. Pengujian memakai contoh Sampang dengan ephemeris hibrida, termasuk tampilan laporan Indonesia/Inggris dan arsip simulasi. Konvensi contoh kosong masih membutuhkan klarifikasi sumber/ahli.
