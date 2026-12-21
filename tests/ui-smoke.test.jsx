@@ -43,6 +43,7 @@ vi.mock('../src/lib/api.js', () => ({ api: vi.fn(async () => []), offlineStore: 
 import Dashboard from '../src/pages/Dashboard.jsx';
 import Kalender from '../src/pages/Kalender.jsx';
 import Hisab from '../src/pages/Hisab.jsx';
+import { LunarEclipseBookManual } from '../src/components/LunarEclipseBookManual.jsx';
 import { SolarEclipseBookManual } from '../src/components/SolarEclipseBookManual.jsx';
 import Astronomi from '../src/pages/Astronomi.jsx';
 import Komunitas from '../src/pages/Komunitas.jsx';
@@ -97,6 +98,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     render(<Kalender />);
     expect(screen.getByRole('heading', {name: 'Kalender Hijriah'})).toBeTruthy();
     expect(screen.getByText('Agenda Rukyat')).toBeTruthy();
+    expect(screen.getByText('Agenda Rukyat').closest('.calendar-page .agenda-item')).toBeTruthy();
     context.data = previous;
   });
 
@@ -149,6 +151,10 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     render(<Kamus />);
     expect(screen.getByRole('heading', { level: 1, name: /Kamus Falaq/i })).toBeTruthy();
     expect(screen.getByRole('searchbox', { name: /Cari istilah Falaq/i })).toBeTruthy();
+    expect(screen.getByText('Hilal')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: /Cari istilah Falaq/i }), {target:{value:'azimut'}});
+    expect(screen.getByText('Azimut')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Hapus pencarian'}));
     expect(screen.getByText('Hilal')).toBeTruthy();
   });
 
@@ -229,6 +235,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     render(<Hisab />);
     expect(screen.getByRole('button', { name: /Hitung Sekarang/i })).toBeTruthy();
     expect(document.querySelectorAll('.hisab-form-grid select')).toHaveLength(3);
+    for(const name of [/Bulan Hijriah/, /Lokasi Pengamatan/, /Metode Hisab/]) expect(screen.getByRole('combobox', {name})).toBeTruthy();
   });
 
   it('discloses calculation sources before calculating and labels mobile comparison values', async () => {
@@ -348,6 +355,57 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('loads historical printed elements without assuming a UT calendar date and reports unavailable years', () => {
+    render(<SolarEclipseBookManual t={context.t} />);
+    fireEvent.change(screen.getByLabelText('Tahun Masehi pada tabel'),{target:{value:'1000'}});
+    expect(screen.getByRole('status').textContent).toMatch(/Tidak ada baris/);
+    fireEvent.change(screen.getByLabelText('Tahun Masehi pada tabel'),{target:{value:'621'}});
+    fireEvent.change(screen.getByLabelText('Baris elemen kitab'),{target:{value:'0621-08-23'}});
+    expect(screen.getByLabelText('A0').value).toBe('0.0703');
+    fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'10000'}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
+    expect(screen.getByRole('status').textContent).toContain('hari relatif TD');
+    expect(screen.getByRole('status').textContent).not.toContain('0621-');
+    expect(screen.getByText(/kalender tanggal cetak belum dipastikan/)).toBeTruthy();
+  });
+
+  it('calculates lunar book peak and clears the result when inputs change', () => {
+    render(<LunarEclipseBookManual t={context.t} />);
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak gerhana Bulan kitab'}));
+    expect(screen.getByRole('alert').textContent).toMatch(/Isi semua/);
+    for (const [name,value] of [['x0','389.9423'],['y0','1404.0205'],['x1','1587.2417'],['y1','-485.7107'],['L10','5156.8307'],['L11','0.8437'],['L20','3237.9299'],['L21','0.8668'],['Sc0','889.8820'],['Sc1','0.1817'],['TD (jam ET / ET hours)','12'],['ΔT (detik / seconds)','69.1']]) fireEvent.change(screen.getByLabelText(name),{target:{value}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak gerhana Bulan kitab'}));
+    expect(screen.getByRole('status').textContent).toContain('12:00:13.24');
+    expect(screen.getByRole('status').textContent).toContain('1.00084700');
+    expect(screen.getByRole('status').textContent).toContain('Total');
+    fireEvent.change(screen.getByLabelText('x0'),{target:{value:'0'}});
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('selects lunar book rows while retaining explicit Delta T and flags unusual historic values', () => {
+    render(<LunarEclipseBookManual t={context.t} />);
+    const year=screen.getByLabelText('Tahun Masehi pada tabel Bulan');
+    const row=screen.getByLabelText('Baris elemen Bulan kitab');
+    fireEvent.change(year,{target:{value:'1000'}});
+    expect(screen.getByRole('status').textContent).toMatch(/Tidak ada baris Bulan/);
+    fireEvent.change(year,{target:{value:'624'}});
+    expect(screen.getByRole('option',{name:/0624-01-11/}).disabled).toBe(true);
+    expect(screen.getByRole('option',{name:/0624-07-06/}).disabled).toBe(true);
+    fireEvent.change(row,{target:{value:'0624-06-07'}});
+    fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'10000'}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak gerhana Bulan kitab'}));
+    expect(screen.getByRole('status').textContent).not.toContain('0624-');
+    fireEvent.change(year,{target:{value:'2017'}});
+    fireEvent.change(row,{target:{value:'2017-08-07'}});
+    expect(screen.getByLabelText('x0').value).toBe('-1189.9133');
+    expect(screen.getByLabelText('ΔT (detik / seconds)').value).toBe('');
+    fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'70.3'}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak gerhana Bulan kitab'}));
+    expect(screen.getByRole('status').textContent).toContain('2017-08-07 · 18:20:37.09');
+    fireEvent.change(screen.getByLabelText('x0'),{target:{value:'0'}});
+    expect(row.value).toBe(''); expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('calculates manual Nurul Hilal from observation-time book inputs', () => {
     render(<Hisab />);
     fireEvent.click(screen.getByText(/Hitung Nurul Hilal dari tabel kitab/));
@@ -396,6 +454,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     context.tell.mockClear();
     render(<Hisab />);
     fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], { target: { value: 'custom' } });
+    for(const name of ['Nama lokasi','Wilayah','Latitude (−90…90)','Longitude (−180…180)','Elevasi meter','Zona waktu UTC']) expect(screen.getByLabelText(name)).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText('Observatorium…'), { target: { value: 'Uji' } });
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
     await waitFor(() => expect(context.tell).toHaveBeenCalledWith(expect.stringMatching(/Lengkapi lokasi khusus/)));
@@ -540,6 +599,8 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('shows RA in hours and omits the moon when it is outside the western field', () => {
     render(<Astronomi />);
+    expect(screen.getByLabelText('Waktu lokal').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Lokasi observasi').tagName).toBe('SELECT');
     fireEvent.change(screen.getByLabelText('Tanggal'), {target: {value: '2026-12-21'}});
     expect(screen.getByText('3.33 h')).toBeTruthy();
     expect(screen.queryByRole('img', {name: /Posisi Bulan dalam bidang barat/})).toBeNull();

@@ -134,7 +134,7 @@ export default function Kalender() {
   const monthTitle = new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'id-ID', { timeZone: zone(loc), month: 'long', year: 'numeric' }).format(month);
 
   return (
-    <div className="page-wrap">
+    <div className="page-wrap calendar-page">
       <div className="page-head">
         <div className="eyebrow"><i /> {t('WAKTU & AGENDA FALAK', 'ASTRONOMY TIME & AGENDA')}</div>
         <h1>{t('Kalender Hijriah', 'Hijri Calendar')}</h1>
@@ -204,7 +204,7 @@ export default function Kalender() {
                 <span>{t('Lokasi', 'Location')}</span>
                 <input value={agendaForm.location} onChange={(event) => setAgendaForm((current) => ({ ...current, location: event.target.value }))} maxLength={100} placeholder={t('Nama lokasi atau titik pengamatan', 'Location or observation site')} />
               </label>
-              <p style={{ color: '#8fa3b8', fontSize: 12 }}>{t('Tanggal agenda mengikuti tanggal yang dipilih pada kalender.', 'Agenda date follows the selected calendar date.')}: {selected}</p>
+              <p className="calendar-agenda-hint">{t('Tanggal agenda mengikuti tanggal yang dipilih pada kalender.', 'Agenda date follows the selected calendar date.')}: {selected}</p>
               <button className="btn primary" type="submit" disabled={agendaBusy || agendaForm.title.trim().length === 0 || agendaForm.body.trim().length < 3}>
                 {agendaBusy ? t('Menyimpan…', 'Saving…') : t('Simpan agenda', 'Save agenda')}
               </button>

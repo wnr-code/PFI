@@ -71,8 +71,16 @@ Lembar horizon tabel kitab telah ditambahkan dan diuji pada empat contoh kitab; 
 
 ## Tindak lanjut berikutnya: gerhana Matahari kitab
 
-Langkah waktu puncak global dengan elemen manual telah ditambahkan, beserta enam uji contoh kitab dan penanganan pergantian hari. Cakupannya serta hal-hal yang belum tersedia dijelaskan pada `referensi/README.md`; perhitungan ini tidak menentukan adanya gerhana maupun keterlihatan setempat. Tabel elemen gerhana, tahap kontak dan gerhana Bulan masih belum selesai.
+Langkah waktu puncak global dengan elemen manual telah ditambahkan, beserta enam uji contoh kitab dan penanganan pergantian hari. Cakupannya serta hal-hal yang belum tersedia dijelaskan pada `referensi/README.md`; perhitungan ini tidak menentukan adanya gerhana maupun keterlihatan setempat. Tahap kontak dan keseluruhan rantai gerhana masih belum selesai.
 
 ## Tindak lanjut: elemen gerhana Matahari
 
-Tabel hlm. 260–314 tersedia sebagai 1.375 baris yang dapat dipilih di lembar puncak; ΔT tetap masukan pengguna. TD = 24 dipertahankan dan pergantian hari UT dihitung. Ekstraksi cocok dengan JSON, namun belum ditelaah independen untuk seluruh sel. Baris historis awal, gerhana Bulan, jenis, kontak, koordinat dan keterlihatan lokal masih belum dikerjakan.
+Tabel hlm. 260–314 tersedia sebagai 1.375 baris yang dapat dipilih di lembar puncak; ΔT tetap masukan pengguna. TD = 24 dipertahankan dan pergantian hari UT dihitung. Ekstraksi cocok dengan JSON, namun belum ditelaah independen untuk seluruh sel. Sebanyak 50 baris historis awal hlm. 258–259 kini ditranskripsikan; kalender tanggal cetak belum terverifikasi, sehingga UI tidak menghitung tanggal UT historis otomatis. ΔT historis juga dapat sangat tidak pasti. Tidak ada data tabel antara 640 dan 1981. Jenis gerhana Matahari yang dihitung, kontak, koordinat dan keterlihatan lokal masih belum dikerjakan; gerhana Bulan kini memiliki lembar manual puncak dan magnitudo saja.
+
+## Tindak lanjut: puncak gerhana Bulan
+
+Lembar manual puncak/magnitudo menggunakan hlm. 203 dan dicocokkan dengan tiga contoh pada hlm. 208, 214 dan 218. Tanggal UT dihitung hanya jika baris tabel modern dipilih tanpa mengedit elemennya; batas tepat nol yang tidak dijelaskan sumber dibiarkan tanpa klasifikasi. Ini bukan verifikasi independen dan bukan hasil kontak ataupun keterlihatan setempat. Contoh sebagian hlm. 214 mencetak tanggal elemen 7 Agustus 2017 sementara judul menyebut 8 Agustus (tanggal waktu lokal).
+
+## Tindak lanjut: tabel gerhana Bulan
+
+Tabel hlm. 316–350 diekstraksi menjadi 873 baris; sumber mencakup 621–632 dan 2009–2368, tanpa tahun di antaranya. Input ΔT tetap wajib. Dua baris historis 624 memiliki |T| di atas lima jam, jauh dari baris lain; nilainya dipertahankan tetapi tidak bisa dipilih otomatis sampai ditelaah. Kalender tanggal historis belum dipastikan. Pemeriksaan re-ekstraksi dan kesesuaian tiga contoh bukan telaah independen semua data.

@@ -15,6 +15,7 @@ import { exportReport } from '../lib/export.js';
 import { InfoTip } from '../components/InfoTip.jsx';
 import { NurulHilalManual } from '../components/NurulHilalManual.jsx';
 import { HilalTableManual } from '../components/HilalTableManual.jsx';
+import { LunarEclipseBookManual } from '../components/LunarEclipseBookManual.jsx';
 import { SolarEclipseBookManual } from '../components/SolarEclipseBookManual.jsx';
 import {
   Calendar, MapPin, Settings, Sun, Moon, Compass, FileDown, Share2,
@@ -170,22 +171,23 @@ export default function Hisab() {
       <HilalTableManual t={t} />
       <NurulHilalManual t={t} />
       <SolarEclipseBookManual t={t} />
+      <LunarEclipseBookManual t={t} />
 
       <section className="card hisab-parameters">
         <div className="card-header"><div><span className="section-kicker">{t('PARAMETER HISAB', 'CALCULATION PARAMETERS')}</span><h2>{t('Tentukan periode dan lokasi', 'Select period and location')}</h2></div><Settings size={20}/></div>
         <div className="card-body">
           <div className="hisab-form-grid">
             <div className="field">
-              <label>{t('Bulan Hijriah', 'Hijri Month')}<InfoTip title={t('Bulan target','Target month')} label={t('Informasi bulan Hijriah','Hijri month information')}>{t('Aplikasi mencari akhir bulan sebelumnya dan menghitung kondisi hilal untuk awal bulan yang dipilih.','The app finds the preceding month end and calculates crescent conditions for the selected month.')}</InfoTip></label>
-              <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))}>
+              <label htmlFor="hisab-month">{t('Bulan Hijriah', 'Hijri Month')}<InfoTip title={t('Bulan target','Target month')} label={t('Informasi bulan Hijriah','Hijri month information')}>{t('Aplikasi mencari akhir bulan sebelumnya dan menghitung kondisi hilal untuk awal bulan yang dipilih.','The app finds the preceding month end and calculates crescent conditions for the selected month.')}</InfoTip></label>
+              <select id="hisab-month" value={bulan} onChange={(e) => setBulan(Number(e.target.value))}>
                 {BULAN_HIJRIAH.map((b, i) => (
                   <option key={i} value={i}>{b}</option>
                 ))}
               </select>
             </div>
             <div className="field">
-              <label>{t('Lokasi Pengamatan', 'Observation Site')}<InfoTip title={t('Lokasi pengamatan','Observation site')} label={t('Informasi lokasi pengamatan','Observation site information')}>{t('Koordinat, elevasi, dan zona waktu memengaruhi sunset, tinggi hilal, paralaks, dip, serta waktu lokal.','Coordinates, elevation, and time zone affect sunset, lunar altitude, parallax, dip, and local time.')}</InfoTip></label>
-              <select value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+              <label htmlFor="hisab-site">{t('Lokasi Pengamatan', 'Observation Site')}<InfoTip title={t('Lokasi pengamatan','Observation site')} label={t('Informasi lokasi pengamatan','Observation site information')}>{t('Koordinat, elevasi, dan zona waktu memengaruhi sunset, tinggi hilal, paralaks, dip, serta waktu lokal.','Coordinates, elevation, and time zone affect sunset, lunar altitude, parallax, dip, and local time.')}</InfoTip></label>
+              <select id="hisab-site" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
                 {SITES.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.city}, {s.region}
@@ -195,8 +197,8 @@ export default function Hisab() {
               </select>
             </div>
             <div className="field">
-              <label>{t('Metode Hisab', 'Calculation Method')}<InfoTip title={t('Dua model','Two models')} label={t('Informasi metode hisab','Calculation method information')}>{t('Astronomi Modern menjadi pembanding ephemeris; model Ad-Durrul Aniq menerapkan koreksi hilal kitab. Keduanya dinilai dengan MABIMS.','Modern Astronomy provides the ephemeris comparison; the Ad-Durrul Aniq model applies the book’s crescent corrections. Both are evaluated with MABIMS.')}</InfoTip></label>
-              <select value={metode} onChange={(e) => setMetode(e.target.value)}>
+              <label htmlFor="hisab-method">{t('Metode Hisab', 'Calculation Method')}<InfoTip title={t('Dua model','Two models')} label={t('Informasi metode hisab','Calculation method information')}>{t('Astronomi Modern menjadi pembanding ephemeris; model Ad-Durrul Aniq menerapkan koreksi hilal kitab. Keduanya dinilai dengan MABIMS.','Modern Astronomy provides the ephemeris comparison; the Ad-Durrul Aniq model applies the book’s crescent corrections. Both are evaluated with MABIMS.')}</InfoTip></label>
+              <select id="hisab-method" value={metode} onChange={(e) => setMetode(e.target.value)}>
                 <option value="comparison">{t('Perbandingan 2 model + MABIMS', 'Two-model comparison + MABIMS')}</option>
               </select>
             </div>
@@ -205,7 +207,7 @@ export default function Hisab() {
             <div className="custom-site-head"><MapPin size={17}/><div><b>{t('Koordinat lokasi khusus', 'Custom location coordinates')}</b><small>{t('Pilih GPS atau isi manual. Kedua cara memakai rumus yang sama.', 'Choose GPS or manual entry. Both use the same formulas.')}</small></div><button type="button" className="info-popover-trigger" aria-label={t('Informasi lokasi', 'Location information')} onClick={()=>setOpenInfo(openInfo==='location'?null:'location')}><Info size={15}/></button>{openInfo==='location'&&<div className="info-popover"><button onClick={()=>setOpenInfo(null)}>×</button><b>{t('Sumber koordinat', 'Coordinate source')}</b><p>{t('GPS mengisi koordinat perangkat. Jika salah satu nilainya diedit, sumber otomatis berubah menjadi Manual agar asal data tetap jujur.', 'GPS fills device coordinates. Editing any value automatically changes the source to Manual so data provenance remains honest.')}</p></div>}</div>
             <div className="location-methods"><button type="button" className={locationSource==='gps'?'active':''} onClick={useGps} disabled={gpsBusy}><LocateFixed size={16}/><span><b>{gpsBusy?t('Mencari GPS…','Locating…'):t('Gunakan GPS','Use GPS')}</b><small>{t('Koordinat perangkat','Device coordinates')}</small></span></button><button type="button" className={locationSource==='manual'?'active':''} onClick={()=>{setLocationSource('manual');setGpsAccuracy(null)}}><Pencil size={16}/><span><b>{t('Isi manual','Manual entry')}</b><small>{t('Koordinat dapat diketik','Editable coordinates')}</small></span></button></div>
             <div className={`location-source-note ${locationSource}`}><b>{locationSource==='gps'?t('Sumber: GPS perangkat','Source: device GPS'):t('Sumber: input manual','Source: manual input')}</b><span>{locationSource==='gps'&&gpsAccuracy?t(` · akurasi ±${gpsAccuracy} meter`,` · accuracy ±${gpsAccuracy} metres`):''}</span><small>{locationSource==='gps'?t('Mengedit nilai di bawah akan mengubah sumber menjadi Manual.','Editing a value below will change the source to Manual.'):t('Nilai diperiksa sebelum perhitungan.','Values are validated before calculation.')}</small></div>
-            <div className="custom-site-grid"><div className="field"><label>{t('Nama lokasi', 'Location name')}</label><input value={customSite.city} maxLength={80} onChange={e=>editCustom('city',e.target.value)} placeholder="Observatorium…"/></div><div className="field"><label>{t('Wilayah', 'Region')}</label><input value={customSite.region} maxLength={80} onChange={e=>editCustom('region',e.target.value)} placeholder="Kabupaten / negara"/></div><div className="field"><label>Latitude (−90…90)</label><input type="number" step="any" min="-90" max="90" value={customSite.lat} onChange={e=>editCustom('lat',e.target.value)}/></div><div className="field"><label>Longitude (−180…180)</label><input type="number" step="any" min="-180" max="180" value={customSite.lon} onChange={e=>editCustom('lon',e.target.value)}/></div><div className="field"><label>{t('Elevasi meter', 'Elevation metres')}</label><input type="number" min="-500" max="9000" value={customSite.elev} onChange={e=>editCustom('elev',e.target.value)}/></div><div className="field"><label>{t('Zona waktu UTC', 'UTC time zone')}</label><select value={customSite.offset} onChange={e=>editCustom('offset',e.target.value)}>{Array.from({length:27},(_,i)=>i-12).map(value=><option key={value} value={value}>UTC{value>=0?'+':''}{value}</option>)}</select></div></div>
+            <div className="custom-site-grid"><div className="field"><label htmlFor="hisab-custom-name">{t('Nama lokasi', 'Location name')}</label><input id="hisab-custom-name" value={customSite.city} maxLength={80} onChange={e=>editCustom('city',e.target.value)} placeholder="Observatorium…"/></div><div className="field"><label htmlFor="hisab-custom-region">{t('Wilayah', 'Region')}</label><input id="hisab-custom-region" value={customSite.region} maxLength={80} onChange={e=>editCustom('region',e.target.value)} placeholder="Kabupaten / negara"/></div><div className="field"><label htmlFor="hisab-custom-lat">Latitude (−90…90)</label><input id="hisab-custom-lat" type="number" step="any" min="-90" max="90" value={customSite.lat} onChange={e=>editCustom('lat',e.target.value)}/></div><div className="field"><label htmlFor="hisab-custom-lon">Longitude (−180…180)</label><input id="hisab-custom-lon" type="number" step="any" min="-180" max="180" value={customSite.lon} onChange={e=>editCustom('lon',e.target.value)}/></div><div className="field"><label htmlFor="hisab-custom-elev">{t('Elevasi meter', 'Elevation metres')}</label><input id="hisab-custom-elev" type="number" min="-500" max="9000" value={customSite.elev} onChange={e=>editCustom('elev',e.target.value)}/></div><div className="field"><label htmlFor="hisab-custom-offset">{t('Zona waktu UTC', 'UTC time zone')}</label><select id="hisab-custom-offset" value={customSite.offset} onChange={e=>editCustom('offset',e.target.value)}>{Array.from({length:27},(_,i)=>i-12).map(value=><option key={value} value={value}>UTC{value>=0?'+':''}{value}</option>)}</select></div></div>
           </div>}
           <div style={{ marginTop: 20 }}>
             <button
