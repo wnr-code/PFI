@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { canReviewEntity, canViewGroup, canViewPost, ensureUserSchema, groupSlug, usernameBase, HISAB_METHODS, normalizeHisabSite, normalizeRukyatDetails, uploadContentLengthStatus } from '../worker/index.js';
-import { SITES, calculateHisab, clock, eclipseTimeline, lunar, meetsMabims, sunsetTime } from '../src/lib/astro.js';
+import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, lunar, meetsMabims, sunsetTime } from '../src/lib/astro.js';
 
 test('Worker health endpoint verifies D1 schema and authentication configuration', async () => {
   const requiredTables = [
@@ -132,8 +132,21 @@ test('custom hisab locations are normalized with strict coordinate limits', () =
   const gps = normalizeHisabSite('custom', { city: 'GPS', lat: -7.4, lon: 108.1, elev: 700, offset: 7, source: 'gps', accuracy: 12 });
   assert.equal(gps.source, 'gps');
   assert.equal(gps.accuracy, 12);
+  for (const value of [null, '', '  ', false]) assert.equal(normalizeHisabSite('custom', { city: 'Uji', lat: value, lon: 0, elev: 0, offset: 0 }), null);
+  assert.equal(normalizeHisabSite('custom', { city: 'GPS', lat: 0, lon: 0, elev: 0, offset: 0, source: 'gps', accuracy: null }).accuracy, null);
   assert.equal(normalizeHisabSite('custom', { city: 'Tidak valid', lat: 91, lon: 108, elev: 0, offset: 7 }), null);
   assert.equal(normalizeHisabSite('custom', { city: 'Tidak valid', lat: -7, lon: 108, elev: 0, offset: 7.5 }), null);
+});
+
+test('fixed offsets and invalid dates are handled consistently for hisab', async () => {
+  const site = { ...SITES[0], id: 'custom', offset: 14 };
+  const instant = '2026-03-18T12:00:00Z';
+  assert.equal(clock(instant, site), '02:00');
+  assert.equal(formatLocal(instant, site, 'en', { year: 'numeric', month: '2-digit', day: '2-digit' }), '19/03/2026');
+  assert.deepEqual(hijri(instant, site), hijri('2026-03-19T02:00:00Z', { ...site, offset: 0 }));
+  assert.throws(() => calculateHisab({ start: '2026-02-30', day: 1, month: 9, year: 1447 }, site), /Tanggal acuan tidak valid/);
+  const request = new Request('https://pfi.test/api/hisab', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site: 'tasik', start: '2026-02-30', method: 'comparison' }) });
+  assert.equal((await worker.fetch(request, {}, {})).status, 400);
 });
 
 test('hisab rejects an unknown observation site before accessing D1', async () => {

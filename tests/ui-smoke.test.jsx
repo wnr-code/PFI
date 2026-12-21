@@ -183,6 +183,20 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(document.querySelectorAll('select')).toHaveLength(3);
   });
 
+  it('discloses calculation sources before calculating and labels mobile comparison values', async () => {
+    render(<Hisab />);
+    expect(screen.getByText(/Ad-Durrul Aniq masih hibrida/i)).toBeTruthy();
+    const details = screen.getByText(/Lihat sumber, rumus, dan bagian yang belum tersedia/i).closest('details');
+    expect(details.open).toBe(false);
+    fireEvent.click(details.querySelector('summary'));
+    expect(details.open).toBe(true);
+    expect(screen.getByText(/metode gerhana kitab belum diterapkan/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
+    await screen.findByRole('tab', { name: /^Ad-Durrul Aniq$/i });
+    expect(document.querySelector('.model-comparison strong[data-label="Astronomi modern"]')).toBeTruthy();
+    expect(document.querySelector('.model-comparison strong[data-label="Ad-Durrul Aniq"]')).toBeTruthy();
+  });
+
   it('explains kitab correction terms through dismissible information tips', async () => {
     render(<Hisab />);
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
@@ -197,6 +211,30 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByText(/sebelum koreksi pengamat seperti paralaks dan refraksi/i)).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: /Tinggi geosentris/i })).toBeFalsy();
+  });
+
+  it('keeps the result location and time zone when form parameters change', async () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
+    await screen.findByRole('tab', { name: /^Ad-Durrul Aniq$/i });
+    const contextLine = document.querySelector('.hisab-result-context');
+    const original = contextLine.textContent;
+    const originalTimes = document.querySelector('.hisab-time-strip').textContent;
+    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'biak' } });
+    fireEvent.change(document.querySelectorAll('select')[0], { target: { value: '1' } });
+    expect(contextLine.textContent).toBe(original);
+    expect(document.querySelector('.hisab-time-strip').textContent).toBe(originalTimes);
+    expect(original).toMatch(/Tasikmalaya.*WIB/);
+  });
+
+  it('rejects empty coordinates instead of treating them as zero', async () => {
+    context.tell.mockClear();
+    render(<Hisab />);
+    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'custom' } });
+    fireEvent.change(screen.getByPlaceholderText('Observatorium…'), { target: { value: 'Uji' } });
+    fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
+    await waitFor(() => expect(context.tell).toHaveBeenCalledWith(expect.stringMatching(/Lengkapi lokasi khusus/)));
+    expect(screen.queryByRole('tab', { name: /^Ad-Durrul Aniq$/i })).toBeNull();
   });
 
   it('offers GPS and editable manual coordinates as two location methods', () => {

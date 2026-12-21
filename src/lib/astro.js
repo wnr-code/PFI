@@ -20,16 +20,18 @@ export const SITES=[
  {id:'biak',city:'Biak',region:'Papua',site:'Pesisir Biak',lat:-1.189,lon:136.081,elev:10,offset:9}
 ];
 export const zone=l=>{const offset=Number(l?.offset??7),indonesia={7:'Asia/Jakarta',8:'Asia/Makassar',9:'Asia/Jayapura'}[offset];if(indonesia)return indonesia;return `Etc/GMT${offset<=0?'+':'-'}${Math.abs(offset)}`;};
-export const zlabel=l=>({7:'WIB',8:'WITA',9:'WIT'})[Number(l?.offset??7)]||`UTC${Number(l?.offset??0)>=0?'+':''}${Number(l?.offset??0)}`;
+export const zlabel=l=>(l?.id!=='custom'&&({7:'WIB',8:'WITA',9:'WIT'})[Number(l?.offset??7)])||`UTC${Number(l?.offset??7)>=0?'+':''}${Number(l?.offset??7)}`;
 export const num=(n,lang='id',digits=1)=>Number(n).toLocaleString(lang==='en'?'en-GB':'id-ID',{maximumFractionDigits:digits,minimumFractionDigits:digits});
-export const dateFmt=(d,l=SITES[0],lang='id',opts={day:'numeric',month:'long',year:'numeric'})=>new Intl.DateTimeFormat(lang==='en'?'en-GB':'id-ID',{timeZone:zone(l),...opts}).format(new Date(d));
-export const clock=(d,l=SITES[0])=>new Intl.DateTimeFormat('en-GB',{timeZone:zone(l),hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(d));
+// Offset lokasi adalah offset tetap, bukan zona IANA dengan aturan DST historis.
+export const formatLocal=(d,l=SITES[0],lang='id',opts={})=>new Intl.DateTimeFormat(lang==='en'?'en-GB':'id-ID',{...opts,timeZone:'UTC'}).format(new Date(+new Date(d)+Number(l?.offset??7)*3600000));
+export const dateFmt=(d,l=SITES[0],lang='id',opts={day:'numeric',month:'long',year:'numeric'})=>formatLocal(d,l,lang,opts);
+export const clock=(d,l=SITES[0])=>formatLocal(d,l,'en',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export const isoDay=(d,l=SITES[0])=>new Date(+new Date(d)+l.offset*3600000).toISOString().slice(0,10);
 export const localTime=(day,time,l=SITES[0])=>{const offset=Number(l.offset)||0,sign=offset<0?'-':'+';return new Date(`${day}T${time}:00${sign}${String(Math.abs(offset)).padStart(2,'0')}:00`);};
 export const HIJRI=['Muharam','Safar','Rabiul Awal','Rabiul Akhir','Jumadil Awal','Jumadil Akhir','Rajab','Syaban','Ramadan','Syawal','Zulkaidah','Zulhijah'];
 export const HIJRI_EN=['Muharram','Safar','Rabi I','Rabi II','Jumada I','Jumada II','Rajab',"Sha'ban",'Ramadan','Shawwal',"Dhu al-Qadah",'Dhu al-Hijjah'];
 const hFormats=new Map();
-export function hijri(d,l=SITES[0]){const tz=zone(l);if(!hFormats.has(tz))hFormats.set(tz,new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',{timeZone:tz,year:'numeric',month:'numeric',day:'numeric'}));const p=Object.fromEntries(hFormats.get(tz).formatToParts(new Date(d)).map(x=>[x.type,x.value]));return{day:+p.day,month:+p.month,year:+p.year};}
+export function hijri(d,l=SITES[0]){const tz='UTC';if(!hFormats.has(tz))hFormats.set(tz,new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',{timeZone:tz,year:'numeric',month:'numeric',day:'numeric'}));const local=new Date(+new Date(d)+Number(l?.offset??7)*3600000);const p=Object.fromEntries(hFormats.get(tz).formatToParts(local).map(x=>[x.type,x.value]));return{day:+p.day,month:+p.month,year:+p.year};}
 export function hijriText(d,l,lang='id',withDay=true){const h=hijri(d,l);return `${withDay?h.day+' ':''}${(lang==='en'?HIJRI_EN:HIJRI)[h.month-1]} ${h.year} H`;}
 export function periods(now,l){const out=[];for(let i=-35;i<355;i++){const d=new Date(+now+i*DAY),h=hijri(d,l);if(h.day===1)out.push({start:isoDay(d,l),...h});}return out;}
 export const phaseNames=[['Bulan Baru','New Moon'],['Sabit Awal','Waxing Crescent'],['Perbani Awal','First Quarter'],['Cembung Awal','Waxing Gibbous'],['Bulan Purnama','Full Moon'],['Cembung Akhir','Waning Gibbous'],['Perbani Akhir','Last Quarter'],['Sabit Akhir','Waning Crescent']];
@@ -78,7 +80,7 @@ export function calculateHisab(period,l,method='comparison'){
  if(!['comparison','mabims'].includes(method))throw new Error('Metode hisab belum didukung.');
  if(!period?.start||period.day!==1)throw new Error('Tanggal acuan harus merupakan tanggal 1 bulan Hijriah.');
  if(!l||!Number.isFinite(l.lat)||l.lat < -90||l.lat > 90||!Number.isFinite(l.lon)||l.lon < -180||l.lon > 180||!Number.isFinite(l.elev)||l.elev < -500||l.elev > 9000||!Number.isInteger(l.offset)||l.offset < -12||l.offset > 14)throw new Error('Lokasi pengamatan tidak valid.');
- const start=localTime(period.start,'00:00',l);if(!Number.isFinite(start.getTime()))throw new Error('Tanggal acuan tidak valid.');
+ const start=localTime(period.start,'00:00',l);if(!/^\d{4}-\d{2}-\d{2}$/.test(period.start)||!Number.isFinite(start.getTime())||isoDay(start,l)!==period.start)throw new Error('Tanggal acuan tidak valid.');
  const conjunction=SearchMoonPhase(0,new Date(+start-5*DAY),10),conj=conjunction?.date;if(!conj)throw new Error('Ijtimak tidak ditemukan pada rentang pencarian.');
  const sunsetEvent=SearchRiseSet('Sun',new Observer(l.lat,l.lon,l.elev),-1,conj,2),sunset=sunsetEvent?.date;if(!sunset)throw new Error('Matahari terbenam tidak ditemukan untuk lokasi dan tanggal ini.');
  const moon=position('Moon',sunset,l),sun=position('Sun',sunset,l),elongation=AngleFromSun('Moon',sunset),age=(sunset-conj)/3600000;
