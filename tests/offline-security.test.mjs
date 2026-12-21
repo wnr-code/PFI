@@ -48,7 +48,7 @@ test('privacy policy is public static HTML and explicitly identifies unfinished 
  assert.match(html,/<h1>Kebijakan Privasi<\/h1>/);assert.match(html,/Draf untuk ditinjau pengelola/);
  assert.match(html,/mailto:godevapp2@gmail\.com/);
  assert.match(html,/prosedur permintaan data masih perlu ditetapkan/);
- assert.match(html,/Supabase Auth/);assert.match(html,/Cloudflare D1/);assert.match(html,/Cloudflare R2/);
+ assert.match(html,/Google OpenID Connect/);assert.match(html,/Cloudflare D1/);assert.match(html,/Cloudflare R2/);
  assert.doesNotMatch(html,/<script/i);
  const build=await readFile(new URL('../scripts/build.mjs',import.meta.url),'utf8');
  assert.match(build,/'kebijakan-privasi\.html'/);

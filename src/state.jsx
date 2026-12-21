@@ -8,7 +8,6 @@
 import React, {
   createContext, useContext, useEffect, useState, useCallback, useRef,
 } from 'react';
-import { supabase, isAuthConfigured } from './lib/supabase.js';
 import {
   authApi, api, offlineStore, offlineGet,
 } from './lib/api.js';
@@ -17,6 +16,23 @@ import { readBrowserRoute, routePath } from './lib/router.js';
 import { upcomingReminders } from './lib/reminders.js';
 
 const C = createContext(null);
+
+const DIRECT_AUTH_ERRORS = {
+  google_belum_dikonfigurasi: 'Google login belum dikonfigurasi pada lingkungan ini.',
+  google_migration_required: 'Penyimpanan sesi Google belum dimigrasi. Hubungi administrator.',
+  callback_tidak_valid: 'Alamat callback Google tidak valid. Hubungi administrator.',
+  terlalu_banyak_percobaan: 'Terlalu banyak percobaan login. Coba lagi beberapa saat nanti.',
+  google_dibatalkan: 'Login Google dibatalkan.',
+  parameter_tidak_lengkap: 'Respons login Google tidak lengkap. Silakan coba lagi.',
+  browser_tidak_cocok: 'Browser tidak cocok dengan proses login. Silakan mulai dari halaman PFI.',
+  sesi_kedaluwarsa: 'Proses login kedaluwarsa. Silakan mulai lagi.',
+  identitas_tidak_valid: 'Identitas Google tidak dapat diverifikasi. Silakan coba lagi.',
+  akun_email_sudah_terpakai: 'Alamat email sudah digunakan akun lain. Akun tidak digabung otomatis; hubungi administrator untuk pemulihan.',
+  akun_google_sudah_terhubung: 'Akun Google ini sudah terhubung dengan akun lain.',
+  sesi_google_tidak_valid: 'Sesi Google tidak valid. Silakan mulai login kembali.',
+  akun_gagal_dibuat: 'Akun PFI belum dapat dibuat. Silakan coba lagi atau hubungi administrator.',
+  sesi_gagal_dibuat: 'Sesi PFI belum dapat dibuat. Silakan coba lagi.',
+};
 
 export function usePFI() {
   const ctx = useContext(C);
@@ -65,6 +81,19 @@ export function Provider({ children }) {
     setTimeout(() => setToast(''), /Kode:\s*\S+/.test(msg) ? 12000 : 4000);
   }, []);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const authError = url.searchParams.get('auth_error');
+    const signedIn = url.searchParams.has('masuk');
+    if (authError) tell(DIRECT_AUTH_ERRORS[authError] || 'Login Google gagal. Silakan coba lagi.');
+    else if (signedIn) tell('Login Google berhasil. Profil PFI sedang dimuat.');
+    if (authError || signedIn) {
+      url.searchParams.delete('auth_error');
+      url.searchParams.delete('masuk');
+      window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [tell]);
+
   const setPreference = useCallback(async (field, value) => {
     let previous;
     setData((current) => { previous = current[field]; return { ...current, [field]: value }; });
@@ -104,37 +133,27 @@ export function Provider({ children }) {
     }
   };
 
-  const refresh = useCallback(async (authEventSession = undefined) => {
+  const refresh = useCallback(async () => {
     const sequence = ++refreshSequence.current;
     try {
-      // Auth events provide the authoritative in-memory session. Only query
-      // storage during initial startup or an explicit manual refresh.
-      const identity = authEventSession === undefined
-        ? (await authApi.getIdentitySession()).data
-        : { session: authEventSession };
-      const identityToken = identity.session?.access_token || null;
+      const identityResult = await authApi.getIdentitySession();
+      if (identityResult?.error) throw identityResult.error;
+      const identity = identityResult?.data || { session: null };
+      if (identity.session) signedOutRequested.current = false;
       let serverSession;
-      const retryDelays = identityToken ? [0, 300, 900] : [0];
+      // A direct session may briefly precede D1 profile provisioning. Retry
+      // without extending the server-side session or trusting browser metadata.
+      const retryDelays = identity.session?.direct ? [0, 300, 900] : [0];
       for (const delay of retryDelays) {
         if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         if (sequence !== refreshSequence.current) return;
-        serverSession = await api('/api/session', 'GET', null, identityToken);
-        if (serverSession?.account || !identityToken) break;
+        serverSession = await api('/api/session', 'GET');
+        if (serverSession?.account || !identity.session) break;
       }
       if (sequence !== refreshSequence.current) return;
-      const identityUser = identity.session?.user;
-      // D1 remains authoritative for roles and preferences. If profile
-      // provisioning is briefly delayed, show the verified Google identity
-      // immediately while the backend continues enforcing every permission.
-      const identityAccount = identityUser?.id && identityUser?.email ? {
-        id: identityUser.id,
-        email: identityUser.email,
-        name: identityUser.user_metadata?.name || identityUser.user_metadata?.full_name || identityUser.email,
-        org: '', bio: '', avatarUrl: identityUser.user_metadata?.avatar_url || identityUser.user_metadata?.picture || '', role: 'observer', verification: 'none', reviewNote: '', created: identityUser.created_at || '',
-      } : null;
-      const account = serverSession?.account ? { ...serverSession.account, avatarUrl: serverSession.account.avatarUrl || identityAccount?.avatarUrl || '' } : identityAccount;
+      const account = serverSession?.account || null;
       if (identity.session && !account) {
-        throw new Error('Login Google berhasil, tetapi identitas akun tidak lengkap. Silakan pilih akun Google lain.');
+        throw new Error('Login Google berhasil, tetapi profil akun tidak lengkap. Silakan coba lagi.');
       }
       const prefs = serverSession?.prefs && typeof serverSession.prefs === 'object' ? serverSession.prefs : {};
       setData((d) => ({
@@ -148,9 +167,9 @@ export function Provider({ children }) {
         notify: typeof prefs.notify === 'boolean' ? prefs.notify : d.notify,
       }));
 
-      if (serverSession?.account && identityToken) {
+      if (serverSession?.account) {
         try {
-          const agendas = await api('/api/agendas', 'GET', null, identityToken);
+          const agendas = await api('/api/agendas', 'GET');
           if (sequence === refreshSequence.current) setData((d) => ({ ...d, agendas: Array.isArray(agendas) ? agendas : [] }));
         } catch (error) {
           if (sequence === refreshSequence.current) tell(error.message || 'Agenda kelompok gagal dimuat.');
@@ -159,7 +178,7 @@ export function Provider({ children }) {
 
       // Fetch posts from API (with offline fallback)
       try {
-        const posts = await api('/api/posts', 'GET', null, identityToken);
+        const posts = await api('/api/posts', 'GET');
         await offlineStore('posts', posts);
         if (sequence === refreshSequence.current) setData((d) => ({ ...d, posts }));
       } catch (e) {
@@ -177,8 +196,7 @@ export function Provider({ children }) {
 
   useEffect(() => {
     let authRefreshTimer;
-    const { data: { subscription } } = authApi.onAuthStateChange((event, authEventSession) => {
-      if (signedOutRequested.current && authEventSession) return;
+    const { data: { subscription } } = authApi.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
         clearTimeout(authRefreshTimer);
         signedOutRequested.current = true;
@@ -186,20 +204,21 @@ export function Provider({ children }) {
         session(null);
         return;
       }
+      if (signedOutRequested.current && event !== 'INITIAL_SESSION') return;
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-        // Supabase recommends using the event's session instead of calling
-        // getSession again. Defer API work until its internal auth lock exits.
         clearTimeout(authRefreshTimer);
-        authRefreshTimer = setTimeout(
-          () => event === 'INITIAL_SESSION' ? refresh() : refresh(authEventSession),
-          0
-        );
+        authRefreshTimer = setTimeout(() => refresh(), 0);
       }
     });
 
-    // Online/offline
-    const onOnline = () => setOnline(true);
+    // Online/offline and focus refresh the direct cookie session without
+    // extending its server-side 24-hour expiration.
+    const refreshDirect = () => {
+      if (!signedOutRequested.current) refresh();
+    };
+    const onOnline = () => { setOnline(true); refreshDirect(); };
     const onOffline = () => setOnline(false);
+    const onFocus = () => refreshDirect();
     const onAuthExpired = () => {
       signedOutRequested.current = true;
       refreshSequence.current += 1;
@@ -207,6 +226,7 @@ export function Provider({ children }) {
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('focus', onFocus);
     window.addEventListener('pfi:auth-expired', onAuthExpired);
 
     // History API routing. Cloudflare and the local server both return
@@ -224,6 +244,7 @@ export function Provider({ children }) {
       subscription?.unsubscribe();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('pfi:auth-expired', onAuthExpired);
       window.removeEventListener('popstate', onNavigation);
       window.removeEventListener('pfi:navigation', onNavigation);
@@ -275,8 +296,6 @@ export function Provider({ children }) {
     open,
     close,
     auth: authApi,
-    supabase,
-    isAuthConfigured,
   };
 
   return (

@@ -30,7 +30,6 @@ const context = {
   open: vi.fn(),
   close: vi.fn(),
   refresh: vi.fn(async () => {}),
-  isAuthConfigured: () => true,
   auth: { signInWithGoogle: vi.fn(async () => ({ data: {}, error: null })) },
 };
 
@@ -721,7 +720,10 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByRole('link', {name:'Kebijakan Privasi'}).getAttribute('href')).toBe('/kebijakan-privasi');
     expect(document.querySelector('input[type="password"]')).toBeFalsy();
     expect(screen.getByText(/tidak pernah meminta kata sandi Google/i)).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/Cloudflare D1|R2|Supabase/i);
+    expect(document.body.textContent).not.toMatch(/Cloudflare D1|R2/i);
+    context.auth.signInWithGoogle.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /Lanjutkan dengan Google/i }));
+    expect(context.auth.signInWithGoogle).toHaveBeenCalled();
     const handle = document.querySelector('.modal-drag-handle');
     fireEvent.touchStart(handle, { touches: [{ clientY: 80 }] });
     fireEvent.touchMove(handle, { touches: [{ clientY: 190 }] });

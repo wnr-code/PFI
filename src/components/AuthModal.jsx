@@ -10,14 +10,13 @@ import { usePFI } from '../state.jsx';
 import { LogIn, ShieldCheck } from 'lucide-react';
 
 export function AuthModal() {
-  const { close, tell, t, auth, isAuthConfigured } = usePFI();
+  const { close, tell, t, auth } = usePFI();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [dragY, setDragY] = useState(0);
   const dragStart = useRef(null);
   const dragDistance = useRef(0);
   const buttonRef = useRef(null);
-  const configured = isAuthConfigured();
 
   useEffect(() => {
     buttonRef.current?.focus();
@@ -32,7 +31,6 @@ export function AuthModal() {
 
   const signIn = async () => {
     setErr('');
-    if (!configured) return setErr(t('Google OAuth belum dikonfigurasi pada lingkungan ini.', 'Google OAuth is not configured in this environment.'));
     setBusy(true);
     try {
       const { error } = await auth.signInWithGoogle();
@@ -51,8 +49,7 @@ export function AuthModal() {
         <div className="auth-shield"><ShieldCheck size={28}/></div>
         <p className="auth-intro">{t('Gunakan akun Google untuk masuk dengan cepat dan aman. PFI hanya menerima informasi dasar akun yang diperlukan untuk mengenali Anda.', 'Use your Google account to sign in quickly and securely. PFI only receives the basic account information needed to identify you.')}</p>
         {err && <div className="error-msg" role="alert">{err}</div>}
-        <button ref={buttonRef} type="button" className="btn-google" onClick={signIn} disabled={busy || !configured}><LogIn size={19}/>{busy ? t('Menghubungkan…', 'Connecting…') : t('Lanjutkan dengan Google', 'Continue with Google')}</button>
-        {!configured && <p className="demo-note">{t('Administrator perlu mengisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY untuk mengaktifkan Google OAuth.', 'The administrator must configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable Google OAuth.')}</p>}
+        <button ref={buttonRef} type="button" className="btn-google" onClick={() => signIn()} disabled={busy}><LogIn size={19}/>{busy ? t('Menghubungkan…', 'Connecting…') : t('Lanjutkan dengan Google', 'Continue with Google')}</button>
         <div className="auth-data-policy"><b>{t('Privasi saat masuk', 'Sign-in privacy')}</b><span>{t('Google digunakan hanya untuk memverifikasi identitas Anda', 'Google is used only to verify your identity')}</span><span>{t('Laporan, foto, dan aktivitas dikelola oleh PFI', 'Reports, photos, and activity are managed by PFI')}</span></div>
         <p className="demo-footer">{t('PFI tidak pernah meminta kata sandi Google Anda.', 'PFI never asks for your Google password.')} <a href="/kebijakan-privasi">{t('Kebijakan Privasi','Privacy Policy')}</a></p>
       </div>

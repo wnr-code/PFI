@@ -1,19 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { canReviewEntity, canViewGroup, canViewPost, ensureUserSchema, groupSlug, usernameBase, HISAB_METHODS, normalizeHisabSite, normalizeRukyatDetails, uploadContentLengthStatus } from '../worker/index.js';
+import worker, { canReviewEntity, canViewGroup, canViewPost, ensureUserSchema, groupSlug, usernameBase, HISAB_METHODS, normalizeHisabSite, normalizeRukyatDetails, uploadContentLengthStatus, usernameCandidate } from '../worker/index.js';
 import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, eclipsePhaseAt, hisabDateContext, lunar, meetsMabims, sunsetTime, agenda, monthEvents, prayers, isoDay, koreksiTinggiHilalKitab, periodNearObservationDate } from '../src/lib/astro.js';
 
-test('Worker health endpoint verifies D1 schema and authentication configuration', async () => {
+test('Worker health endpoint verifies D1 schema and direct Google configuration', async () => {
   const requiredTables = [
     'users', 'groups', 'memberships', 'group_coordinators', 'calculations',
     'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
     'institution_applications', 'partner_institutions', 'institution_application_reviews',
   ];
   const env = {
-    SUPABASE_URL: 'https://example.supabase.co',
-    SUPABASE_ANON_KEY: 'test-public-key',
+    GOOGLE_CLIENT_ID: 'client-test',
+    GOOGLE_CLIENT_SECRET: 'secret-test',
+    GOOGLE_REDIRECT_URI: 'https://pfi.test/api/auth/google/callback',
     falaq: {
       prepare(sql) {
+        if (sql === 'PRAGMA table_info(google_sessions)') {
+          return { all: async () => ({ results: [{ name: 'csrf_hash' }] }) };
+        }
         return {
           first: async () => ({ ok: 1 }),
           bind: (...values) => ({
@@ -32,19 +36,12 @@ test('Worker health endpoint verifies D1 schema and authentication configuration
   assert.equal(body.database, 'ok');
   assert.equal(body.schema.ready, true);
   assert.deepEqual(body.schema.missingTables, []);
-  assert.equal(body.authentication, 'configured');
+  assert.equal(body.authentication, 'google_direct_configured');
   assert.equal(body.photoStorage, 'configured');
 });
 
-test('Worker health accepts existing Vite-prefixed Supabase runtime bindings', async () => {
-  const requiredTables = [
-    'users', 'groups', 'memberships', 'group_coordinators', 'calculations',
-    'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
-    'institution_applications', 'partner_institutions', 'institution_application_reviews',
-  ];
+test('Worker health does not treat unrelated runtime settings as authentication', async () => {
   const env = {
-    VITE_SUPABASE_URL: 'https://example.supabase.co',
-    VITE_SUPABASE_ANON_KEY: 'test-public-key',
     falaq: {
       prepare() {
         return {
@@ -56,9 +53,9 @@ test('Worker health accepts existing Vite-prefixed Supabase runtime bindings', a
     r2falaq: { put() {}, get() {} },
   };
   const response = await worker.fetch(new Request('https://pfi.test/api/health'), env, {});
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 503);
   const body = await response.json();
-  assert.equal(body.authentication, 'configured');
+  assert.equal(body.authentication, 'missing_configuration');
 });
 
 test('Worker health endpoint reports missing runtime dependencies', async () => {
@@ -81,12 +78,14 @@ test('legacy Production user tables are upgraded without replacing existing data
     },
   };
   await ensureUserSchema(database);
-  assert.equal(added.length, 15);
+  assert.equal(added.length, 17);
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN name ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN avatar_url ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN cover_theme ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN prefs ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN username ')));
+  assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN whatsapp ')));
+  assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN onboarding_required ')));
   assert.ok(added.some((sql) => sql.startsWith('CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique')));
   assert.ok(added.slice(0, -1).every((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN ')));
 });
@@ -95,6 +94,10 @@ test('profile usernames are normalized into stable readable slugs', () => {
   assert.equal(usernameBase('Aép Saepulloh'), 'aep-saepulloh');
   assert.equal(usernameBase('  Pengamat   Hilal  '), 'pengamat-hilal');
   assert.equal(usernameBase('!?'), 'pengamat');
+  const longCandidate = usernameCandidate('a'.repeat(30), 10);
+  assert.equal(longCandidate.length, 30);
+  assert.match(longCandidate, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  assert.notEqual(longCandidate, usernameCandidate('a'.repeat(30), 11));
 });
 
 test('Worker failures include a safe diagnostic code and traceable request reference', async () => {
@@ -166,6 +169,7 @@ test('unported API endpoints fail explicitly with 501', async () => {
 
 
 test('pending rukyat posts are visible only to their owner and reviewers', () => {
+  assert.equal(canViewPost(null, null), false);
   const post = { type: 'rukyat', status: 'pending', user_id: 'observer-1' };
   assert.equal(canViewPost(post, null), false);
   assert.equal(canViewPost(post, { id: 'observer-2', role: 'observer' }), false);

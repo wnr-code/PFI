@@ -1,4 +1,4 @@
-// Foundations only: not connected to any HTTP endpoint or login button yet.
+// OIDC primitives used by the HTTP flow in google-auth.js.
 // Google OpenID Connect: https://developers.google.com/identity/openid-connect/openid-connect
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -47,4 +47,29 @@ export async function verifyGoogleIdToken(token, { clientId, nonce }, keySet = G
   if ((Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== clientId.trim()) || (payload.azp != null && payload.azp !== clientId.trim())) throw new Error('Authorized party tidak valid.');
   if (typeof payload.email !== 'string' || !payload.email || payload.email_verified !== true) throw new Error('Email Google terverifikasi diperlukan.');
   return { provider: 'google', subject: payload.sub, email: payload.email, name: typeof payload.name === 'string' ? payload.name : '', picture: typeof payload.picture === 'string' ? payload.picture : '' };
+}
+
+// Code exchange is deliberately not an endpoint. The callback must consume a
+// browser-bound transaction before invoking it. Never log the response or code.
+export async function exchangeGoogleCode({ code, verifier, clientId, clientSecret, redirectUri }, fetchImpl = fetch) {
+  if (typeof code !== 'string' || !code || code.length > 4096 ||
+      typeof verifier !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
+      typeof clientId !== 'string' || !clientId.trim() || typeof clientSecret !== 'string' || !clientSecret.trim()) {
+    throw new TypeError('Parameter pertukaran Google tidak valid.');
+  }
+  let redirect;
+  try { redirect = new URL(redirectUri); } catch { throw new TypeError('Redirect URI tidak valid.'); }
+  if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.search || redirect.hash || redirect.pathname !== '/api/auth/google/callback') {
+    throw new TypeError('Redirect URI Google tidak valid.');
+  }
+  const response = await fetchImpl('https://oauth2.googleapis.com/token', {
+    method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+    body: new URLSearchParams({ code, client_id: clientId.trim(), client_secret: clientSecret, redirect_uri: redirect.href, grant_type: 'authorization_code', code_verifier: verifier }).toString(),
+  });
+  if (!response.ok) throw new Error('Pertukaran kode Google gagal.');
+  let data;
+  try { data = await response.json(); } catch { throw new Error('Respons Google tidak valid.'); }
+  if (typeof data?.id_token !== 'string' || !data.id_token) throw new Error('Respons Google tidak valid.');
+  // Access/refresh tokens are intentionally not returned or persisted.
+  return data.id_token;
 }

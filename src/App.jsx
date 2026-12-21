@@ -16,6 +16,7 @@ import Kalender from './pages/Kalender.jsx';
 import Astronomi from './pages/Astronomi.jsx';
 import Komunitas from './pages/Komunitas.jsx';
 import Profil from './pages/Profil.jsx';
+import Onboarding from './pages/Onboarding.jsx';
 import PetaRukyat from './pages/PetaRukyat.jsx';
 import Laporan from './pages/Laporan.jsx';
 import Kamus from './pages/Kamus.jsx';
@@ -31,6 +32,7 @@ const routes = {
   astronomi: Astronomi,
   komunitas: Komunitas,
   profil: Profil,
+  onboarding: Onboarding,
   u: Profil,
   peta: PetaRukyat,
   laporan: Laporan,
@@ -49,14 +51,25 @@ const routes = {
 export default function App() {
   const { page, modal, toast, ready, data } = usePFI();
   const [copied, setCopied] = React.useState(false);
-  const privateRoute = page === 'komunitas' || page === 'profil';
+  const privateRoute = page === 'komunitas' || page === 'profil' || page === 'onboarding';
   const Page = privateRoute && !data.account ? Dashboard : (routes[page] || Dashboard);
   const hasErrorCode = /Kode:\s*\S+/.test(toast);
 
   React.useEffect(() => setCopied(false), [toast]);
   React.useEffect(() => {
-    if (ready && privateRoute && !data.account) go('beranda');
-  }, [ready, privateRoute, data.account]);
+    if (!ready) return;
+    const onboardingRequired = Boolean(data.account?.onboardingRequired);
+    if (page === 'onboarding') {
+      if (!data.account) go('beranda');
+      else if (!onboardingRequired) go('profil');
+    } else if (privateRoute && !data.account) {
+      go('beranda');
+    } else if (data.account && onboardingRequired) {
+      // The server callback can land on /onboarding directly. This guard also
+      // covers an existing session, a refresh, or a callback from an older build.
+      go('onboarding');
+    }
+  }, [ready, privateRoute, page, data.account?.id, data.account?.onboardingRequired]);
 
   const copyError = async () => {
     try {
