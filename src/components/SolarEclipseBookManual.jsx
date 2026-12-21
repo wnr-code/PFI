@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { puncakGerhanaMatahariKitab } from '../lib/adDurrulSolarPeak.js';
+import { SolarEclipseBookPath } from './SolarEclipseBookPath.jsx';
+import { SolarEclipseBookPenumbral } from './SolarEclipseBookPenumbral.jsx';
+import { SolarEclipseBookContacts } from './SolarEclipseBookContacts.jsx';
 import table from '../lib/data/ad-durrul-solar-eclipses.json' with {type:'json'};
 import historical from '../lib/data/ad-durrul-solar-eclipses-historical.json' with {type:'json'};
 
@@ -39,11 +42,11 @@ export function SolarEclipseBookManual({t}) {
     <div className="nurul-manual-fields"><label>{t('Tahun Masehi pada tabel', 'Printed table year')}<input type="number" min="621" max="2562" step="1" value={tableYear} onChange={e=>{setTableYear(e.target.value);setTableDate('');setValues(empty());setResult(null);setError('');}} /></label><label>{t('Baris elemen kitab', 'Book element row')}<select value={tableDate} onChange={e=>selectRow(e.target.value)}><option value="">{t('Pilih tanggal TD','Select TD date')}</option>{choices.map(row=><option key={row.dateTD} value={row.dateTD}>{row.dateTD} · TD {row.TD} · {row.kind} · hlm. {row.printedPage}</option>)}</select></label></div>
     {/^\d{4}$/.test(tableYear) && choices.length === 0 && <p role="status">{t('Tidak ada baris yang tersedia untuk tahun itu dalam tabel ini.', 'No table rows are available for that year.')}</p>}
     <p>{t('Kode t/r/p/rt adalah kode jenis yang tercetak pada tabel, bukan klasifikasi hasil perhitungan atau jaminan keterlihatan.', 'The t/r/p/rt codes are printed table labels, not a calculated classification or a visibility guarantee.')}</p>
-    <p>{t('Lembar ini hanya menghitung langkah puncak global hlm. 84. Pemilihan tabel tidak memastikan gerhana terjadi, jenisnya, waktu kontak, atau keterlihatan di lokasi Anda.', 'This worksheet computes only the global peak step on p. 84. Selecting a table row does not establish an eclipse, its type, contacts, or visibility at your location.')}</p>
+    <p>{t('Bagian ini menghitung langkah puncak global hlm. 84; lembar lanjutan menghitung satu titik sumbu geometris. Pemilihan tabel tidak memastikan gerhana terjadi, jenisnya, waktu kontak, atau keterlihatan di lokasi Anda.', 'This section computes the global peak step on p. 84; the follow-on worksheet computes one geometric axis point. Selecting a row does not establish an eclipse, its type, contacts, or visibility at your location.')}</p>
     <form onSubmit={calculate} noValidate><div className="nurul-manual-fields">{fields.map(([key,label])=><label key={key}>{label}<input type="number" inputMode="decimal" step="any" value={values[key]} onChange={e=>{setValues({...values,[key]:e.target.value});if(key!=='deltaT')setTableDate('');setResult(null);setError('');}} /></label>)}</div><button className="btn secondary" type="submit">{t('Hitung puncak global kitab','Calculate book global peak')}</button></form>
     {error && <p role="alert" className="nurul-manual-error">{error}</p>}
     {result && <div className="nurul-manual-result" role="status"><strong>{t('Hasil langkah puncak global','Global peak step result')}</strong><dl className="hilal-manual-results">{[
       ['M',result.M===null?'—':`${result.M.toFixed(6)}°`],['m',result.m.toFixed(8)],['N',`${result.N.toFixed(6)}°`],['n',result.n.toFixed(8)],['tm',`${result.tm.toFixed(8)} ${t('jam','hours')}`],['SWK UT',`${utDate ? utDate + ' · ' : ''}${result.time} · ${t('hari relatif TD','day relative to TD')} ${result.dayOffset>=0?'+':''}${result.dayOffset}`],['R',result.R.toFixed(8)],['S',result.S.toFixed(8)],
-    ].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl><small>{t('Jangan gunakan sendiri untuk mengamati Matahari; gunakan sumber resmi dan perlindungan mata yang sesuai.', 'Do not use this alone for solar observing; consult authoritative sources and use appropriate eye protection.')}</small></div>}
+    ].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl><small>{t('Jangan gunakan sendiri untuk mengamati Matahari; gunakan sumber resmi dan perlindungan mata yang sesuai.', 'Do not use this alone for solar observing; consult authoritative sources and use appropriate eye protection.')}</small><SolarEclipseBookPenumbral t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookContacts t={t} peakValues={values} tableRow={selected}/><SolarEclipseBookPath t={t} peakValues={values} tableRow={selected}/></div>}
   </details>;
 }
