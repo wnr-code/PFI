@@ -37,13 +37,13 @@ Bagian yang belum selesai tidak boleh diberi label sebagai implementasi penuh Ad
 
 Tabel Nurul Qamar hlm. 256 (i 0–180° per derajat) ditranskripsi ke `src/lib/data/ad-durrul-nurul-qamar.json`. Fungsi `nurulHilalAdDurrul` menggunakan rumus sudut fase hlm. 29 dan interpolasi linear tabel, dengan masukan elongasi geosentris, Khassah Qamar A, dan Khassah Syams m **pada waktu pengamatan**. Contoh Syakban dan Ramadan 1434 H diuji terhadap hlm. 29 dan 43. Antarmuka menyediakan lembar input manual terpisah; anomali ijtimak tidak dipakai sebagai pengganti.
 
-Ini belum melengkapi tabel gerak atau perhitungan otomatis ephemeris hilal dan bukan perubahan terhadap nilai Nurul Hilal otomatis yang masih hibrida. Implementasi gerhana kitab juga masih belum tersedia.
+Lembar ini tidak menggantikan nilai Nurul Hilal otomatis pada hisab utama yang masih hibrida. Implementasi gerhana kitab juga masih belum tersedia.
 
 ## Lembar data Matahari dan Bulan dengan input kitab
 
 Tabel 21 ta’dil S1–S2, R1–R2, M1–M9, B1–B4, dan r1–r4 (hlm. 246–256) ditranskripsikan ke `src/lib/data/ad-durrul-hilal-corrections.json` menggunakan `scripts/extract-ad-durrul-hilal.py` (membutuhkan PyMuPDF). Setiap tabel memuat nilai bertanda 0–360° dan diinterpolasi secara linear. Fungsi `dataMatahariBulanKitab` menerapkan pembulatan ta’dil sesuai contoh cetak: lima desimal untuk R, empat untuk yang lain; kemudian menghitung bujur, lintang, jarak, deklinasi, dan asensiorekta. Contoh Syakban dan Ramadan 1434 H diuji terhadap hlm. 25–27 dan 40–42.
 
-Antarmuka menyediakan lembar yang menerima S, m, M, A, N, D, O secara manual atau menghitungnya dari tabel gerak untuk waktu pengamatan dengan koreksi bujur Sampang. Pemilihan tanggal tersedia sebagai perkiraan terpisah; pengaitan ghurub ke hisab utama **belum diotomatisasi**; lembar ini tidak menggantikan hasil hisab otomatis atau menentukan tinggi hilal dan kriteria visibilitas. Hasil Nurul Hilal manual tetap dihitung terpisah dengan masukan Elo, A dan m pada waktu yang sama. Metode gerhana kitab juga belum diimplementasikan.
+Antarmuka menyediakan lembar yang menerima S, m, M, A, N, D, O secara manual atau menghitungnya dari tabel gerak untuk waktu pengamatan dengan koreksi bujur Sampang. Pemilihan tanggal tersedia sebagai perkiraan terpisah; pengaitan ghurub ke hisab utama **belum diotomatisasi**; lembar data dapat diteruskan ke lembar horizon kitab terpisah, tetapi tidak menggantikan hasil hisab otomatis atau menentukan kriteria visibilitas. Hasil Nurul Hilal manual tetap dihitung terpisah dengan masukan Elo, A dan m pada waktu yang sama. Metode gerhana kitab juga belum diimplementasikan.
 
 ## Tabel gerak awal hilal
 
@@ -64,3 +64,27 @@ Ghurub wasaty ini belum dihubungkan sebagai pengganti sunset pada hisab otomatis
 Fungsi `pilihPengamatanKitab` mencocokkan **hari dan alamah tanggal** untuk tanggal tabel 27–30 dengan tanggal lokal ijtimak tabel. Ghurub perkiraan pada hari itu dibandingkan dengan ijtimak; bila sudah lewat, digunakan hari berikutnya. Jika tanggal tabel ijtimak 30, hari berikutnya memakai data tanggal 30 ditambah satu hari, sesuai hlm. 19–20. Hasil dapat mengisi lembar gerak; bukan penetapan resmi dan bukan prediksi keberhasilan rukyat.
 
 Ijtimak memakai pendekatan ET≈TT dan ΔT Astronomy Engine; tanggal menggunakan kalender Gregorian proleptik dan zona waktu UTC tetap; tabel ghurub memakai tabel bulan/tanggal tetap tanpa data tahun. Sistem menolak tanggal sebelum 15 Oktober 1582, perbedaan hari LMT dan waktu daerah, keadaan tanpa ghurub, dan selisih ijtimak–ghurub kurang dari 10 menit. Batas 10 menit hanyalah batas penolakan konservatif yang dipilih aplikasi, **bukan** ketidakpastian terukur atau jaminan akurasi. Tidak boleh menafsirkan hasil sebagai implementasi hisab utama penuh atau keputusan awal bulan.
+
+## Lembar horizon dari tabel kitab
+
+Lembar data Matahari dan Bulan kini dapat dilanjutkan ke horizon kitab dengan masukan ST, lintang, bujur dan elevasi pada perkiraan ghurub yang sama. `horizonHilalKitab` menerapkan rumus hlm. 25–29 dan 41–43 untuk posisi Matahari dan Bulan, paralaks, hc′, Elo, Elo′ dan Nurul Hilal dari tabel. Ia memakai koordinat **tabel kitab**, bukan hasil posisi Astronomy Engine; ijtimak dan pemilihan hari/waktu masih merupakan langkah terpisah dan membutuhkan pemeriksaan pengguna. Waktu ghurub dihitung kembali dari posisi Matahari tabel, dan bisa berbeda dari ghurub wasaty yang digunakan untuk menyusun gerak. Tidak ada penggantian diam-diam terhadap hasil hisab utama atau keputusan awal bulan.
+
+Tes `tests/ad-durrul-horizon.test.mjs` memeriksa hasil cetak Sampang, Banyuwangi, Vancouver dan Mekah (hlm. 28–29, 42–43, 49–50, 55–56) dengan toleransi sudut 0,001° dan iluminasi 0,00015 poin persen. Batas `hc−P = 0` ditolak karena sumber hanya membahas positif dan negatif. Waktu tunggu/terbenam Bulan belum dihasilkan lembar ini karena contoh negatif menunjukkan rincian kelayakan yang perlu diverifikasi; ini bukan implementasi lengkap seluruh metode kitab.
+
+## Pemeriksaan transkripsi yang dapat diulang
+
+Dengan PyMuPDF terpasang, jalankan `python3 scripts/verify-ad-durrul-tables.py`. Skrip memeriksa SHA-256 PDF, mengekstrak kembali 21 tabel ta’dil hilal, tabel gerak dan Matahari ke direktori sementara, serta memeriksa sel tahun/bulan/8 ta’dil ijtimak dan 181 nilai Nurul Qamar. Semua nilai dalam lima JSON saat ini cocok dengan ekstraksi PDF. Ini tidak membuktikan algoritme ekstraksi atau interpretasi seluruh sumber bebas kesalahan: tetap diperlukan peninjauan independen manusia dan pemeriksaan tabel gerhana.
+
+## Langkah puncak gerhana Matahari global (elemen manual)
+
+`puncakGerhanaMatahariKitab` dan lembar di halaman Hisab menerapkan **hanya** langkah waktu puncak global hlm. 84: M, m, N, n, tm, `SWK = TD + tm − ΔT`, R dan S. Pengguna memasukkan elemen satu baris tabel yang sama dan ΔT; TD dalam jam ET desimal, ΔT dalam detik, dan waktu hasil dalam UT beserta pergeseran hari terhadap tanggal TD. Rumus tm memakai hasil perkalian titik yang secara aljabar setara dengan rumus kitab dan tetap terdefinisi ketika A0=B0=0. Gerak nol atau hampir nol ditolak; masukan yang menghasilkan nilai tidak terhingga, R tidak positif, atau |tm| > 24 jam juga ditolak sebagai batas keselamatan lembar, bukan aturan kitab.
+
+Tes `tests/ad-durrul-solar-peak.test.mjs` memeriksa enam contoh cetak: total dan cincin 2016 (hlm. 96, 106), hibrid 2023 (hlm. 116), non-sentral total 2043 (hlm. 126), cincin 2014 (hlm. 132), dan sebagian 2018 (hlm. 138). Tes juga mencakup perubahan hari dan masukan degenerat. Elemen contoh dipakai hanya sebagai fixture pengujian, tidak diisikan otomatis ke aplikasi.
+
+Ini **bukan implementasi gerhana kitab lengkap**: pencarian tabel elemen Matahari baru tersedia untuk hlm. 260–314; baris historis awal, jenis yang dihitung, koordinat dan lintasan, kontak global/perlokal, keterlihatan lokal, dan gerhana Bulan belum diimplementasikan. Perhitungan manual hanya bermakna jika elemen, tanggal TD dan ΔT benar untuk peristiwa yang sama. Jangan menjadikan lembar ini dasar mengamati Matahari; gunakan informasi berwenang dan perlindungan mata yang sesuai.
+
+## Tabel elemen gerhana Matahari (1981–2562)
+
+Sebanyak 1.375 baris tabel awamil kusuf pada hlm. cetak 260–314 (PDF 269–323) ditranskripsikan ke `src/lib/data/ad-durrul-solar-eclipses.json` dengan `scripts/extract-ad-durrul-solar-eclipses.py`. Ekstraksi mempertahankan tanggal yang tercetak, bulan/tahun Hijriah, TD, jenis tercetak, 14 elemen dan nomor halaman; setiap halaman diperiksa 25 baris, urutan/keunikan tanggal serta batas kewajaran. Tabel historis PDF 267–268 tidak tercakup karena formatnya berbeda. Pemilihan tahun dan baris mengisi elemen lembar puncak; ΔT **wajib dimasukkan manual**. Jika elemen diedit, asosiasi dengan tanggal tabel dibatalkan agar hasil tidak memakai tanggal yang salah.
+
+Beberapa baris mencetak TD = 24, yang kini diterima sebagai akhir hari TD; pergeseran tanggal UT dihitung setelah menerapkan tm dan ΔT. UT adalah skala waktu yang disebut kitab, bukan jaminan identik UTC. Enam baris contoh dicocokkan terhadap perhitungan cetak. `scripts/verify-ad-durrul-tables.py` membandingkan hasil ekstraksi dengan JSON, tetapi ini belum merupakan telaah independen seluruh tabel dan tidak memverifikasi ketepatan prediksi. Tidak ada jenis, kontak, lintasan atau hasil gerhana Bulan yang diturunkan otomatis dari tabel ini.

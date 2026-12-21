@@ -17,7 +17,7 @@ export function HilalMotionInputs({ t, onApply, onInvalidate }) {
       const parts = values.time.match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
       if (!parts) throw new Error('time');
       const output = dataGerakKitab({year:Number(values.year),month:Number(values.month),day:Number(values.day),hour:Number(parts[1]),minute:Number(parts[2]),second:Number(parts[3] || 0),longitude:Number(values.longitude)});
-      setTrace(output);setError('');onApply(output.result);
+      setTrace(output);setError('');onApply(output.result, output);
     } catch {
       setTrace(null);
       setError(t('Periksa tahun −180–1829 H, bulan 1–12, tanggal tabel 1–31, waktu LMT, dan bujur −180–180°.', 'Check year −180–1829 AH, month 1–12, table day 1–31, LMT and longitude −180–180°.'));

@@ -30,7 +30,7 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
   const sections = reportSections(result, 'id');
   assert.deepEqual(sections.map((section) => section.title), ['Ringkasan perhitungan', 'Astronomi modern', 'Koreksi Ad-Durrul Aniq', 'Sumber dan jejak audit']);
   const kitabRows = Object.fromEntries(sections[2].rows);
-  for (const label of ['Tinggi Matahari (hm)', 'Azimut Bulan (azc)', 'Azimut Matahari (azm)', 'Paralaks horizontal (HP)', 'Paralaks Bulan (P)', 'Setelah paralaks (hc−P)', 'Refraksi', 'Kerendahan ufuk', 'Semidiameter Bulan', 'Tinggi terkoreksi', 'Elongasi geosentris', 'Elongasi toposentris', 'Beda azimut (z)', 'Beda tinggi (Y)', 'Jarak sudut (C)']) {
+  for (const label of ['Tinggi Matahari (hm)', 'Azimut Bulan (azc)', 'Azimut Matahari (azm)', 'Paralaks horizontal (HP)', 'Paralaks Bulan (P)', 'Setelah paralaks (hc−P)', 'Refraksi', 'Kerendahan ufuk', 'Semidiameter Bulan', 'Tinggi terkoreksi', 'Elongasi geosentris', 'Elo′ rumus kitab (hibrida)', 'Beda azimut (z)', 'Beda tinggi (Y)', 'Jarak sudut (C)']) {
     assert.match(kitabRows[label], /^−?\d+° \d{2}′ \d{2}\.\d{2}″$/, label);
   }
   assert.match(kitabRows['Ijtimak kitab UTC (ΔT Astronomy Engine)'], /2013-08-06T/);

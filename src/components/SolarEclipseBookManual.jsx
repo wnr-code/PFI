@@ -1,0 +1,45 @@
+import React, { useState } from 'react';
+import { puncakGerhanaMatahariKitab } from '../lib/adDurrulSolarPeak.js';
+import table from '../lib/data/ad-durrul-solar-eclipses.json' with {type:'json'};
+
+const fields = [
+  ['A0','A0'], ['B0','B0'], ['A1','A1'], ['B1','B1'],
+  ['R0','R0'], ['R1','R1'], ['S0','S0'], ['S1','S1'],
+  ['TD','TD (jam ET / ET hours)'], ['deltaT','ΔT (detik / seconds)'],
+];
+const empty = () => Object.fromEntries(fields.map(([key])=>[key,'']));
+export function SolarEclipseBookManual({t}) {
+  const [values,setValues]=useState(empty);
+  const [result,setResult]=useState(null);
+  const [error,setError]=useState('');
+  const [tableYear,setTableYear]=useState('');
+  const [tableDate,setTableDate]=useState('');
+  const choices=table.items.filter(item => String(item.dateTD).slice(0,4)===tableYear);
+  const selected=table.items.find(item => item.dateTD===tableDate);
+  const utDate = result && selected ? new Date(Date.parse(`${selected.dateTD}T00:00:00Z`) + result.dayOffset*86400000).toISOString().slice(0,10) : null;
+  function selectRow(date) {
+    const row=table.items.find(item=>item.dateTD===date); setTableDate(row ? date : ''); setResult(null); setError('');
+    if (row) setValues(Object.fromEntries(fields.map(([key])=>[key,key==='deltaT'?'':String(row[key])])));
+  }
+  function calculate(event) {
+    event.preventDefault();
+    try {
+      if (fields.some(([key])=>!values[key].trim())) throw new Error('missing');
+      setResult(puncakGerhanaMatahariKitab(Object.fromEntries(fields.map(([key])=>[key,Number(values[key])]))));
+      setError('');
+    } catch(e) {setResult(null);setError(e.message==='missing'?t('Isi semua elemen tabel dan ΔT.','Enter all table elements and ΔT.'):e.message);}
+  }
+  return <details className="nurul-manual solar-eclipse-manual">
+    <summary>{t('Lembar puncak gerhana Matahari global kitab (elemen manual)', 'Book global solar eclipse peak worksheet (manual elements)')}</summary>
+    <p>{t('Masukkan elemen A, B, R, S dan TD dari satu baris tabel gerhana kitab (hlm. 257 dst.), serta ΔT untuk peristiwa yang sama. A/R/S dalam satuan tabel; A1/B1/R1/S1 per jam. TD adalah jam ET desimal, ΔT dalam detik. Tanggal UT mengikuti tanggal TD dengan koreksi hari yang ditampilkan.', 'Enter A, B, R, S and TD from one book eclipse table row (pp. 257 onward), plus ΔT for the same event. A/R/S use table units; A1/B1/R1/S1 are per hour. TD is decimal ET hours and ΔT is seconds. Apply the displayed day offset to the TD date for UT.')}</p>
+    <p>{t('Tabel yang tersedia hanya 1981–2562; tabel awal historis dan ΔT belum disediakan. Pilih baris atau isi manual. Memilih baris mengosongkan ΔT agar harus diperiksa ulang.', 'The available table covers only 1981–2562; early historical rows and ΔT are not provided. Choose a row or enter manually. Choosing a row clears ΔT so it must be checked again.')}</p>
+    <div className="nurul-manual-fields"><label>{t('Tahun Masehi pada tabel', 'Gregorian table year')}<input type="number" min="1981" max="2562" step="1" value={tableYear} onChange={e=>{setTableYear(e.target.value);setTableDate('');setValues(empty());setResult(null);setError('');}} /></label><label>{t('Baris elemen kitab', 'Book element row')}<select value={tableDate} onChange={e=>selectRow(e.target.value)}><option value="">{t('Pilih tanggal TD','Select TD date')}</option>{choices.map(row=><option key={row.dateTD} value={row.dateTD}>{row.dateTD} · TD {row.TD} · {row.kind} · hlm. {row.printedPage}</option>)}</select></label></div>
+    {/^\d{4}$/.test(tableYear) && choices.length === 0 && <p role="status">{t('Tidak ada baris yang tersedia untuk tahun itu dalam tabel ini.', 'No table rows are available for that year.')}</p>}
+    <p>{t('Lembar ini hanya menghitung langkah puncak global hlm. 84. Pemilihan tabel tidak memastikan gerhana terjadi, jenisnya, waktu kontak, atau keterlihatan di lokasi Anda.', 'This worksheet computes only the global peak step on p. 84. Selecting a table row does not establish an eclipse, its type, contacts, or visibility at your location.')}</p>
+    <form onSubmit={calculate} noValidate><div className="nurul-manual-fields">{fields.map(([key,label])=><label key={key}>{label}<input type="number" inputMode="decimal" step="any" value={values[key]} onChange={e=>{setValues({...values,[key]:e.target.value});if(key!=='deltaT')setTableDate('');setResult(null);setError('');}} /></label>)}</div><button className="btn secondary" type="submit">{t('Hitung puncak global kitab','Calculate book global peak')}</button></form>
+    {error && <p role="alert" className="nurul-manual-error">{error}</p>}
+    {result && <div className="nurul-manual-result" role="status"><strong>{t('Hasil langkah puncak global','Global peak step result')}</strong><dl className="hilal-manual-results">{[
+      ['M',result.M===null?'—':`${result.M.toFixed(6)}°`],['m',result.m.toFixed(8)],['N',`${result.N.toFixed(6)}°`],['n',result.n.toFixed(8)],['tm',`${result.tm.toFixed(8)} ${t('jam','hours')}`],['SWK UT',`${utDate ? utDate + ' · ' : ''}${result.time} · ${t('hari relatif TD','day relative to TD')} ${result.dayOffset>=0?'+':''}${result.dayOffset}`],['R',result.R.toFixed(8)],['S',result.S.toFixed(8)],
+    ].map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl><small>{t('Jangan gunakan sendiri untuk mengamati Matahari; gunakan sumber resmi dan perlindungan mata yang sesuai.', 'Do not use this alone for solar observing; consult authoritative sources and use appropriate eye protection.')}</small></div>}
+  </details>;
+}

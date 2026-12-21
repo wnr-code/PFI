@@ -1085,3 +1085,81 @@ body:before,body:after{display:none}
 :root[data-theme="day"] .theme-option{color:#24483f;background:#edf3e9;border-color:#becfbd;box-shadow:none}
 :root[data-theme="day"] .theme-option.selected{border-color:#547d67;background:#e0eddf;box-shadow:inset 0 0 0 1px #547d67}
 :root[data-theme="day"] .theme-option small{color:#536d61}:root[data-theme="day"] .theme-option-check{color:#426952}
+
+/* Optional field palettes. Scientific values and component behaviour are unchanged.
+   Dark instrument panels are retained in Solar to keep existing data labels legible. */
+:root[data-theme="monochrome"]{--field-canvas:#0a0a0a;--field-panel:#111;--field-raised:#222;--field-hero:#181818;--field-border:#555;--field-accent:#e5e5e5;--field-ink:#f5f5f5;--field-muted:#c5c5c5;--field-button-ink:#111;--field-toolbar:#111;--field-sky:#1c1c1c;--gold:#e5e5e5;--line:#555;--muted:#b5b5b5;--field-radius:10px}
+:root[data-theme="solar"]{--field-canvas:#f5f2eb;--field-panel:#20343d;--field-raised:#2b4650;--field-hero:#28424c;--field-border:#5c7577;--field-accent:#efd09a;--field-ink:#f9f7f1;--field-muted:#d0dfdc;--field-button-ink:#253338;--field-toolbar:#fdfbf7;--field-sky:#526e7b;--gold:#efd09a;--line:#506b70;--muted:#bccfcb;--field-radius:12px}
+:root[data-theme="atlas"]{--field-canvas:#0f141c;--field-panel:#141b26;--field-raised:#26303d;--field-hero:#1b2433;--field-border:#615b52;--field-accent:#d5c5aa;--field-ink:#f1ece1;--field-muted:#c7c0b2;--field-button-ink:#171b21;--field-toolbar:#141b26;--field-sky:#1e2633;--gold:#d5c5aa;--line:#554f49;--muted:#c0b8ab;--field-radius:5px}
+:root[data-theme="amber"]{--field-canvas:#0b0804;--field-panel:#140f06;--field-raised:#30210a;--field-hero:#211607;--field-border:#795626;--field-accent:#fbbf55;--field-ink:#ffe2a8;--field-muted:#e3be7c;--field-button-ink:#1a1104;--field-toolbar:#140f06;--field-sky:#211607;--gold:#fbbf55;--line:#795626;--muted:#d8b577;--field-radius:7px}
+:root[data-theme="bento"]{--field-canvas:#070b14;--field-panel:#0f1a2a;--field-raised:#1b3047;--field-hero:#162b42;--field-border:#415f78;--field-accent:#7dd3fc;--field-ink:#ecf5fc;--field-muted:#b3cddd;--field-button-ink:#092033;--field-toolbar:#0f1623;--field-sky:#15253d;--gold:#7dd3fc;--line:#415f78;--muted:#aec9dc;--field-radius:18px}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) body{background:var(--field-canvas);color:var(--field-ink)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) .app{background:var(--field-canvas)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.card,.hisab-dual-results,.theme-settings,.hisab-method-info,.nurul-manual,.calendar-card,.profile-panel){background:var(--field-panel);border-color:var(--field-border);border-radius:var(--field-radius);color:var(--field-ink);--white:var(--field-ink);--ink:var(--field-ink);--muted:var(--field-muted)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.page-head,.science-page-head.page-head,.observatory-hero,.calendar-hero,.dashboard-telemetry,.sidebar,.bottom-nav,.profile-stat-strip,.pfi-live-panel,.report-summary,.science-metrics article){background:var(--field-hero);border-color:var(--field-border);color:var(--field-ink);--white:var(--field-ink);--ink:var(--field-ink);--muted:var(--field-muted)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.page-head p,.observatory-hero-copy>p,.hisab-method-info p,.theme-settings p,.theme-option small,.dashboard-telemetry small,.calendar-legend,.calendar-subtitle,.calendar-empty span){color:var(--field-muted)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.eyebrow,.section-kicker,.theme-settings-kicker,.theme-option-check,.hisab-method-info strong,.hisab-method-info summary,.nurul-manual summary,.calendar-hero-copy strong,.lunar-caption small){color:var(--field-accent)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.theme-option,.quick-action,.calendar-day:not(.empty),.calendar-toolbar .btn,.theme-toggle,.btn.secondary){background:var(--field-raised);border-color:var(--field-border);color:var(--field-ink)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.theme-option.selected,.calendar-day.selected,.btn.primary){background:var(--field-accent);border-color:var(--field-accent);color:var(--field-button-ink)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.theme-option.selected small,.theme-option.selected .theme-option-check,.calendar-day.selected small){color:var(--field-button-ink)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.theme-option-icon,.theme-settings-icon,.schedule-icon,.quick-action>span){background:var(--field-raised);color:var(--field-accent)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) :is(.nav-item.active,.bottom-item.active){background:var(--field-raised);color:var(--field-ink)}
+:root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) .sky-viewport{background:linear-gradient(180deg,var(--field-canvas),var(--field-sky))}
+:root[data-theme="atlas"] :is(h1,h2,h3){font-family:Georgia,serif}:root[data-theme="atlas"] :is(.calendar-day,.detail-metrics,.hisab-time-strip){font-family:ui-monospace,monospace}
+:root[data-theme="amber"] :is(.calendar-day,.detail-metrics,.hisab-time-strip){font-family:ui-monospace,monospace}
+:root[data-theme="solar"] body{color:#1c1917}:root[data-theme="solar"] .calendar-note{color:#44403c}
+@media(max-width:900px){
+ :root:is([data-theme="monochrome"],[data-theme="solar"],[data-theme="atlas"],[data-theme="amber"],[data-theme="bento"]) .topbar{background:var(--field-toolbar);border-color:var(--field-border)}
+ :root[data-theme="solar"] :is(.crumb-current strong,.crumb-current>span,.topbar .bell-button,.topbar .account-control){color:#263e47}
+ .topbar .crumb{min-width:0;flex:1}.crumb-current{min-width:0;overflow:hidden}.crumb-current strong,.crumb-current>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-actions{flex-shrink:0;gap:4px}
+}
+@media(max-width:360px){.topbar{padding-left:8px;padding-right:8px}.top-actions{gap:2px}.crumb-current>span{display:none}}
+.red-vision-control{margin-top:18px;padding:15px;border:1px solid #79534d;border-radius:14px;background:#27191a;color:#f6e9df}
+.red-vision-control>div{display:flex;gap:10px;align-items:flex-start}.red-vision-control>div>svg{flex:none;color:#ffaaa1}.red-vision-control b,.red-vision-control small{display:block}.red-vision-control small,.red-vision-control p{margin-top:5px;color:#e1c9c4;font-size:12px;line-height:1.5}.red-vision-control button{min-height:44px;min-width:110px;margin-top:10px;padding:8px 14px;border:1px solid #e9a39b;border-radius:10px;color:#fff0ea;background:#4d2829;font-weight:750}.red-vision-control button[aria-checked="true"]{color:#32100e;background:#f2b1a7}
+/* Tint applies to the whole app including map and images; it is visual only. */
+html[data-red-vision="on"]{filter:url(#pfi-red-only)}
+@media(max-width:900px){.topbar .bell-button,.topbar .account-control{min-width:44px;min-height:44px}}
+/* Solar's light canvas also needs dark shell labels on desktop. */
+:root[data-theme="solar"] :is(.crumb-current strong,.crumb-current>span,.crumb button,.loc-control){color:#263e47}
+
+/* Audit: preserve the profile's own cover image and make the public settings legible. */
+.settings-intro{display:flex;gap:14px;align-items:flex-start;padding:20px;border:1px solid var(--field-border,#38524f);border-radius:16px;background:var(--field-panel,#122533);color:var(--field-ink,#edf3f1)}
+.settings-intro-icon,.settings-guide-icon{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:var(--field-accent,#dec184);background:var(--field-raised,#203d42)}
+.settings-intro p,.settings-guide-copy p{margin-top:5px;color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6}
+.settings-guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.settings-guide-card{display:flex;align-items:center;gap:13px;padding:18px;text-align:left}
+.settings-guide-copy{min-width:0;flex:1}.settings-guide-copy small{color:var(--field-accent,#dec184);font-size:10px;font-weight:800;letter-spacing:.08em}.settings-guide-copy h2{margin-top:3px;font-size:16px;line-height:1.35}.settings-guide-arrow{flex:none;color:var(--field-muted,#b8cad0)}
+.settings-note{display:flex;align-items:flex-start;gap:10px;color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6}.settings-note svg{flex:none;color:var(--field-accent,#dec184)}
+@media(max-width:700px){.settings-guide-grid{grid-template-columns:1fr}.settings-guide-card{padding:15px}.settings-intro{padding:16px}}
+
+/* Solar uses the supplied light canvas and light surfaces on the common, audited views.
+   Dense scientific forms remain dark where their existing colours require it. */
+:root[data-theme="solar"]:not([data-red-vision="on"]){--solar-ink:#1c1917;--solar-muted:#44403c;--solar-border:#cfc5b6;--solar-surface:#fdfbf7;--solar-accent:#1d4ed8}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.dashboard-primary-grid>.card,.sky-agenda-card,.calendar-card,.theme-settings,.settings-intro,.settings-guide-card){background:var(--solar-surface);border-color:var(--solar-border);color:var(--solar-ink);--field-ink:var(--solar-ink);--field-muted:var(--solar-muted);--field-accent:var(--solar-accent);--field-raised:#ece7dc;--field-border:var(--solar-border);--line:var(--solar-border);--muted:var(--solar-muted)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.dashboard-primary-grid>.card,.sky-agenda-card,.calendar-card,.theme-settings,.settings-intro,.settings-guide-card) :is(h2,h3,b,strong){color:var(--solar-ink)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.dashboard-primary-grid>.card,.sky-agenda-card,.calendar-card,.theme-settings,.settings-intro,.settings-guide-card) :is(small,p){color:var(--solar-muted)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.theme-option,.quick-action,.calendar-day:not(.empty),.calendar-toolbar .btn){background:#ece7dc;border-color:#cfc5b6;color:#1c1917}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.theme-option.selected,.calendar-day.selected){background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.theme-option.selected,.calendar-day.selected) :is(b,small,.theme-option-check){color:#fff}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.calendar-weekday,.calendar-legend,.calendar-subtitle,.calendar-empty span,.settings-note){color:#44403c}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.schedule-icon,.theme-option-icon,.theme-settings-icon,.settings-guide-icon,.settings-intro-icon){background:#e3eaf6;color:#1d4ed8}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.schedule-card,.quick-actions-card) .btn.secondary{background:#ece7dc;color:#1c1917;border-color:#b6aa9a}
+:root[data-theme="solar"]:not([data-red-vision="on"]) .quick-action>span{background:#e3eaf6;color:#1d4ed8}
+
+/* Red luminance mapping removes green and blue, including from images and charts. */
+:root[data-red-vision="on"]{--field-canvas:#050000;--field-panel:#0e0000;--field-raised:#200303;--field-hero:#140000;--field-toolbar:#0e0000;--field-sky:#210303;--field-border:#8a4848;--field-accent:#ff9999;--field-ink:#ffd6d6;--field-muted:#ffbaba;--field-button-ink:#160000;--gold:#ff9999;--line:#8a4848;--muted:#ffbaba}
+:root[data-red-vision="on"] body{color:#ffd6d6}
+:root[data-red-vision="on"] :is(.crumb-current strong,.crumb-current>span,.crumb button,.loc-control,.topbar .bell-button,.topbar .account-control){color:#ffd6d6}
+:root[data-red-vision="on"] .red-vision-control{background:#200303;color:#ffd6d6;border-color:#8a4848}
+
+/* The horizon graphic is a labelled rectangular projection, not an optical simulation. */
+.sky-panel{min-width:0}.sky-panel .sky-viewport{height:calc(100% - 55px);min-height:450px}.sky-panel .horizon-line{left:10%;right:10%}.sky-panel .setting-sun{transform:translate(-50%,50%)}
+.sky-projection-note{padding:9px 2px 0;color:var(--field-muted,#b8cad0);font-size:12px;line-height:1.5}.sky-projection-note b{color:var(--field-ink,#edf3f1)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) .sky-projection-note{color:#44403c}:root[data-theme="solar"]:not([data-red-vision="on"]) .sky-projection-note b{color:#1c1917}
+.simulation-error{color:#ffbdb4;font-size:13px;line-height:1.5}.simulation-form .btn:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:700px){.sky-panel .sky-viewport{height:auto;min-height:390px}}
+.pfi-settings .settings-intro{margin:0 0 16px}.pfi-settings .settings-note{margin-top:18px}
+.sky-panel .simulated-moon{width:14px;height:14px;background:#ffe5a8;border:2px solid #fff2c9;box-shadow:0 0 16px rgba(255,223,157,.55)}
+.sky-panel .simulated-moon small{left:20px}
+@media(max-width:700px){.sky-panel .simulated-moon small{left:auto;top:-20px}}
+.field-time-notice{color:var(--field-muted,#b8cad0);font-size:12px;line-height:1.5;margin:0 2px 8px}

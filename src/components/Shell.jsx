@@ -7,11 +7,10 @@
  */
 import React, { useState } from 'react';
 import { usePFI, go } from '../state.jsx';
-import { useTheme } from '../theme.jsx';
 import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
   Bell, CalendarDays, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
-  ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X, Sun, Moon,
+  ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X, Palette,
 } from 'lucide-react';
 import { SITES, zone } from '../lib/astro.js';
 import { routePath } from '../lib/router.js';
@@ -147,7 +146,6 @@ export function Sidebar() {
 }
 
 export function Topbar() {
-  const {theme, setTheme} = useTheme();
   const { page, t, data, site, setSite, loc, reminders = [], open, logout } = usePFI();
   const [locationOpen, setLocationOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -159,7 +157,7 @@ export function Topbar() {
     window.dispatchEvent(new Event('pfi:open-profile-editor'));
   };
   const entry = [...navMain, ...navMore].find((n) => n[0] === page) || navMain[0];
-  const label = page === 'u' ? t('Profil anggota', 'Member profile') : t(entry[1], entry[2]);
+  const label = page === 'u' ? t('Profil anggota', 'Member profile') : page === 'pengaturan' ? t('Pengaturan', 'Settings') : t(entry[1], entry[2]);
   const selectedSite = SITES.find((item) => item.id === site) || SITES[0];
 
   return (
@@ -171,9 +169,7 @@ export function Topbar() {
         <div className="crumb-current"><span>PFI / {t('OBSERVATORIUM', 'OBSERVATORY')}</span><strong>{label}</strong></div>
       </div>
       <div className="top-actions">
-        <button type="button" className="theme-toggle" role="switch" aria-checked={theme === 'day'} aria-label={t('Tema siang', 'Day theme')} title={theme === 'day' ? t('Ganti ke tema malam','Switch to night theme') : t('Ganti ke tema siang','Switch to day theme')} onClick={() => setTheme(theme === 'day' ? 'night' : 'day')}>
-          {theme === 'day' ? <Sun size={19} aria-hidden="true"/> : <Moon size={19} aria-hidden="true"/>}<span>{theme === 'day' ? t('Siang','Day') : t('Malam','Night')}</span>
-        </button>
+        <button type="button" className="bell-button theme-settings-link" aria-label={t('Pilihan tema dan Mode Merah', 'Themes and red mode')} title={t('Pilihan tema dan Mode Merah', 'Themes and red mode')} onClick={() => go('pengaturan')}><Palette size={18} aria-hidden="true"/></button>
         <label className="loc-control" aria-label={t('Lokasi pengamatan', 'Observation site')}>
           <MapPin size={14} />
           <select value={site} onChange={(event) => setSite(event.target.value)}>
