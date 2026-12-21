@@ -207,7 +207,15 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByRole('link',{name:/Qubaca · data hisab 2024/})).toBeTruthy();
     expect(Number(screen.getByLabelText('Elevasi (meter)').value)).toBe(137);
     fireEvent.change(picker,{target:{value:'bosscha-itb'}});
-    expect(screen.getByText(/dibulatkan sampai menit busur/)).toBeTruthy();
+    expect(screen.getByText(/Koordinat rilis pengamatan 2026/)).toBeTruthy();
+    expect(Number(screen.getByLabelText('Lintang').value)).toBeCloseTo(-(6+49/60+50/3600), 8);
+    expect(Number(screen.getByLabelText('Bujur').value)).toBeCloseTo(107+37/60, 8);
+    expect(screen.getByRole('link',{name:/Observatorium Bosscha · rilis 2026/}).getAttribute('href')).toBe('https://bosscha.itb.ac.id/id/berita/press-release/2026-03-16-syawal-2026/');
+    fireEvent.change(picker,{target:{value:'imah-noong'}});
+    expect(screen.getByText(/Elevasi 1.300 m bersifat pendekatan/)).toBeTruthy();
+    expect(Number(screen.getByLabelText('Lintang').value)).toBeCloseTo(-(6+49/60+56/3600), 8);
+    expect(Number(screen.getByLabelText('Bujur').value)).toBeCloseTo(107+37/60+6.5/3600, 8);
+    expect(Number(screen.getByLabelText('Elevasi (meter)').value)).toBe(1300);
     fireEvent.change(picker,{target:{value:'bandung-albiruni'}});
     expect(screen.getByText(/laporan lain berbeda/)).toBeTruthy();
     expect(screen.getByRole('link',{name:'Lihat laporan pembanding'})).toBeTruthy();
@@ -600,6 +608,22 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     } finally {context.data=previous;}
   });
 
+  it('warns that positive hc arithmetic is not a moonset when hc prime is negative', async () => {
+    render(<Hisab />);
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], {target:{value:'custom'}});
+    fireEvent.change(screen.getByPlaceholderText('Observatorium…'), {target:{value:'Sampang'}});
+    fireEvent.change(screen.getByLabelText('Latitude (−90…90)'), {target:{value:'-7.2'}});
+    fireEvent.change(screen.getByLabelText('Longitude (−180…180)'), {target:{value:'113.25'}});
+    fireEvent.change(screen.getByLabelText('Elevasi meter'), {target:{value:'5'}});
+    fireEvent.change(screen.getByLabelText('Waktu pengamatan'), {target:{value:'manual-date'}});
+    fireEvent.change(screen.getByLabelText('Tanggal sunset lokal'), {target:{value:'2013-07-08'}});
+    fireEvent.click(screen.getByRole('button',{name:/Hitung Sekarang/i}));
+    await screen.findByRole('tab',{name:/^Ad-Durrul Aniq$/i});
+    fireEvent.click(screen.getByRole('tab',{name:/^Ad-Durrul Aniq$/i}));
+    expect(screen.getByText(/hasil aritmetika; hc′ tidak positif/)).toBeTruthy();
+    expect(screen.getByText(/Tidak disimpulkan karena hc′ tidak positif/)).toBeTruthy();
+  });
+
   it('shows unavailable refraction rather than zero well below the horizon', () => {
     const previous=context.data;context.data={...previous,site:'tasik'};
     try {
@@ -635,6 +659,19 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
     await waitFor(() => expect(context.tell).toHaveBeenCalledWith(expect.stringMatching(/Lengkapi lokasi khusus/)));
     expect(screen.queryByRole('tab', { name: /^Ad-Durrul Aniq$/i })).toBeNull();
+  });
+
+  it('explains why comparison hisab rejects negative elevation', async () => {
+    context.tell.mockClear();
+    render(<Hisab />);
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], { target: { value: 'custom' } });
+    fireEvent.change(screen.getByPlaceholderText('Observatorium…'), {target:{value:'Uji'}});
+    fireEvent.change(screen.getByLabelText('Latitude (−90…90)'), {target:{value:'0'}});
+    fireEvent.change(screen.getByLabelText('Longitude (−180…180)'), {target:{value:'0'}});
+    fireEvent.change(screen.getByLabelText('Elevasi meter'), {target:{value:'-1'}});
+    fireEvent.click(screen.getByRole('button',{name:/Hitung Sekarang/i}));
+    await waitFor(()=>expect(context.tell).toHaveBeenCalledWith(expect.stringMatching(/elevasi negatif/)));
+    expect(screen.queryByRole('tab',{name:/^Ad-Durrul Aniq$/i})).toBeNull();
   });
 
   it('offers GPS and editable manual coordinates as two location methods', () => {

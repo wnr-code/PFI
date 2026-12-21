@@ -291,6 +291,14 @@ test('scientific core rejects coordinates, elevation, and time zones outside sup
   }
 });
 
+test('comparison hisab rejects negative elevation rather than inventing zero dip', () => {
+  const period={start:'2013-08-08',day:1,month:10,year:1434};
+  const site={...SITES[0],elev:-1};
+  assert.throws(()=>calculateHisab(period,site),/elevasi negatif/);
+  assert.equal(calculateHisab(period,{...site,elev:0}).models.adDurrul.dip,0);
+  assert.ok(calculateHisab(period,{...site,elev:1}).models.adDurrul.dip>0);
+});
+
 test('Ad-Durrul Aniq correction chain preserves signs, units, and algebraic order', () => {
   const cases = [
     [{ start: '2013-08-08', day: 1, month: 10, year: 1434 }, { id: 'banyuwangi-audit', city: 'Banyuwangi', region: 'Jawa Timur', lat: -8.6574, lon: 114.3614, elev: 2, offset: 7 }],
@@ -361,7 +369,9 @@ test('Ad-Durrul Aniq negative-altitude rule follows the published Syakban 1434 S
   assert.ok(kitab.parallaxCorrectedAltitude < 0);
   assert.equal(kitab.secondaryCorrectionsApplied, false);
   assert.equal(kitab.muktsulApplicable, true);
-  assert.ok(kitab.muktsulMinutes > 0); // hc positif meskipun hc−P dan hc′ negatif.
+  assert.ok(kitab.muktsulMinutes > 0); // Nilai rumus aritmetika, bukan bukti Bulan di atas ufuk.
+  assert.equal(kitab.estimatedMoonset,null);
+  assert.equal(kitab.estimatedMoonsetReason,'nonpositive-book-altitude');
   assert.equal(kitab.topocentricAltitude, kitab.parallaxCorrectedAltitude);
   assert.ok(Math.abs(kitab.topocentricAltitude - (-(21 / 60 + 7 / 3600))) < 0.12);
   assert.ok(Math.abs(kitab.elongation - (4 + 40 / 60 + 40 / 3600)) < 0.08);
@@ -472,6 +482,19 @@ test('solar eclipse LIVE uses apparent centre above the horizon, without applyin
 });
 
 
+test('agenda retains the upcoming first sunset after an earlier conjunction', () => {
+  const now=new Date('2026-03-19T06:11:21Z');
+  const events=agenda(now,SITES[0]);
+  assert.ok(events.every(e=>new Date(e.date)>=now));
+  const watch=events.find(e=>e.type==='rukyat');
+  assert.ok(watch);
+  assert.equal(isoDay(new Date(watch.date),SITES[0]),'2026-03-19');
+  assert.equal(events.filter(e=>e.id===watch.id).length,1);
+  const after=new Date(+new Date(watch.date)+1000);
+  assert.ok(agenda(after,SITES[0]).every(e=>new Date(e.date)>=after));
+  assert.notEqual(agenda(after,SITES[0]).find(e=>e.type==='rukyat')?.id,watch.id);
+});
+
 test('polar day agenda retains conjunction and does not invent a sunset or crash', () => {
   const polar={id:'polar',city:'Polar',lat:78.2,lon:15.6,elev:0,offset:1};
   const upcoming=agenda(new Date('2026-06-01T00:00:00Z'),polar);
@@ -512,7 +535,7 @@ test('hybrid book horizon rejects unspecified hc minus parallax boundary', () =>
 });
 
 test('new observation sites preserve cited coordinates, elevation, offsets and stable IDs',()=>{
- const cases=[['cirebon-baro-gebang',-(6+48/60+22.58/3600),108+43/60+50.96/3600,2,7],['bmkg-bali',-(8+44/60+19/3600),115+10/60+43/3600,54,8],['pekalongan-ppnp',-(6+51/60+32.86/3600),109+41/60+32.47/3600,6,7],['bandung-albiruni',-(6+54/60+12/3600),107+36/60+32/3600,750,7],['pob-cibeas',-(7+4/60+26.2/3600),106+31/60+52.7/3600,137,7],['bosscha-itb',-(6+49/60),107+36/60,1310,7]];
+ const cases=[['blitar-banjarsari',-(8+12/60+35/3600),112+9/60+26.6/3600,381,7],['imah-noong',-(6+49/60+56/3600),107+37/60+6.5/3600,1300,7],['cirebon-baro-gebang',-(6+48/60+22.58/3600),108+43/60+50.96/3600,2,7],['bmkg-bali',-(8+44/60+19/3600),115+10/60+43/3600,54,8],['pekalongan-ppnp',-(6+51/60+32.86/3600),109+41/60+32.47/3600,6,7],['bandung-albiruni',-(6+54/60+12/3600),107+36/60+32/3600,750,7],['pob-cibeas',-(7+4/60+26.2/3600),106+31/60+52.7/3600,137,7],['bosscha-itb',-(6+49/60+50/3600),107+37/60,1310,7]];
  assert.equal(new Set(SITES.map(s=>s.id)).size,SITES.length);
  for(const [id,lat,lon,elev,offset] of cases){
   const site=SITES.find(s=>s.id===id);assert.ok(site);assert.equal(site.lat,lat);assert.equal(site.lon,lon);assert.equal(site.elev,elev);assert.equal(site.offset,offset);assert.match(site.sourceUrl,/^https:\/\//);

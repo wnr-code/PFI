@@ -25,7 +25,9 @@ export const SITES=[
  {id:'bandung-albiruni',city:'Kota Bandung · Albiruni',region:'Jawa Barat',site:'Observatorium Albiruni Unisba',lat:-(6+54/60+12/3600),lon:107+36/60+32/3600,elev:750,offset:7,sourceName:'Pikiran Rakyat · laporan 2026',sourceUrl:'https://www.pikiran-rakyat.com/news/amp/pr-0110015284/fakultas-syariah-unisba-selenggarakan-pemantauan-hilal-ramadan-di-observatorium-albiruni-unisba',sourceNote:'Data laporan Februari 2026; laporan lain berbeda. Verifikasi koordinat dan elevasi dengan pengelola.',sourceNoteEn:'February 2026 report; another report differs. Verify coordinates and elevation with the operator.',alternateSourceUrl:'https://media-kampus.com/fakultas-syariah-unisba-gelar-rukyat-hilal-awal-zulhijah-1447-h-di-observatorium-albiruni/'},
  {id:'pob-cibeas',city:'Kab. Sukabumi · POB Cibeas',region:'Jawa Barat',site:'POB Cibeas, Simpenan',lat:-(7+4/60+26.2/3600),lon:106+31/60+52.7/3600,elev:137,offset:7,sourceName:'Qubaca · data hisab 2024',sourceUrl:'https://www.qubaca.id/keislaman/1103720361/ini-penjelasan-awal-bulan-rajab-jatuh-di-hari-sabtu-13-januari-2024',sourceNote:'Elevasi 137 m dari laporan 2024; titik dan elevasi perlu diverifikasi.',sourceNoteEn:'Elevation 137 m is from a 2024 report; verify the site and elevation.'},
  {id:'cirebon-baro-gebang',city:'Kab. Cirebon · Pantai Baro Gebang',region:'Jawa Barat',site:'Pantai Baro, Gebang Mekar',lat:-(6+48/60+22.58/3600),lon:108+43/60+50.96/3600,elev:2,offset:7,sourceName:'Samsudin · penelitian UIN Siber Syekh Nurjati 2023',sourceUrl:'https://repository.syekhnurjati.ac.id/11725/',sourceNote:'Data BHR Kabupaten Cirebon yang dilaporkan pada 2023; verifikasi titik alat dan elevasi sebelum pengamatan.',sourceNoteEn:'Cirebon BHR data reported in 2023; verify instrument position and elevation before observing.'},
- {id:'bosscha-itb',city:'Kab. Bandung Barat · Bosscha',region:'Jawa Barat',site:'Observatorium Bosscha, Lembang',lat:-(6+49/60),lon:107+36/60,elev:1310,offset:7,sourceName:'ITB · profil 2006',sourceUrl:'https://www.itb.ac.id/berita/bosscha-yang-menua/1184',sourceNote:'Koordinat sumber dibulatkan sampai menit busur; bukan titik alat presisi.',sourceNoteEn:'Source coordinates are rounded to arcminutes, not an exact instrument location.'}
+ {id:'blitar-banjarsari',city:'Kab. Blitar · Banjarsari',region:'Jawa Timur',site:'POB Bukit Banjarsari, Wonotirto',lat:-(8+12/60+35/3600),lon:112+9/60+26.6/3600,elev:381,offset:7,sourceName:'NU Online Jatim · LFNU Blitar, 2026',sourceUrl:'https://jatim.nu.or.id/kediri-raya/bukit-banjarsari-blitar-jadi-lokasi-rukyatul-hilal-awal-ramadhan-1447-h-ini-profilnya-EGCxZ',sourceNote:'Elevasi sekitar 381 m; koordinat dan titik instrumen perlu diverifikasi dengan LFNU setempat.',sourceNoteEn:'Elevation is approximately 381 m; verify the coordinates and instrument location with local LFNU.'},
+ {id:'imah-noong',city:'Kab. Bandung Barat · Imah Noong',region:'Jawa Barat',site:'Observatorium Imah Noong, Lembang',lat:-(6+49/60+56/3600),lon:107+37/60+6.5/3600,elev:1300,offset:7,sourceName:'UIN Alauddin · profil Imah Noong',sourceUrl:'https://repositori.uin-alauddin.ac.id/17960/1/KEBITARAAN%20BALAI%20CERAP%20ASTRONOMI%20ASEAN%20%283%29.pdf',sourceNote:'Elevasi 1.300 m bersifat pendekatan; koordinat profil dan titik alat perlu diverifikasi dengan pengelola.',sourceNoteEn:'Elevation of 1,300 m is approximate; verify the profile coordinates and instrument location with the operator.'},
+ {id:'bosscha-itb',city:'Kab. Bandung Barat · Bosscha',region:'Jawa Barat',site:'Observatorium Bosscha, Lembang',lat:-(6+49/60+50/3600),lon:107+37/60,elev:1310,offset:7,sourceName:'Observatorium Bosscha · rilis 2026',sourceUrl:'https://bosscha.itb.ac.id/id/berita/press-release/2026-03-16-syawal-2026/',sourceNote:'Koordinat rilis pengamatan 2026; verifikasi titik alat dan elevasi sebelum digunakan.',sourceNoteEn:'Coordinates from the 2026 observation release; verify instrument position and elevation before use.'}
 ];
 export const zone=l=>{const offset=Number(l?.offset??7),indonesia={7:'Asia/Jakarta',8:'Asia/Makassar',9:'Asia/Jayapura'}[offset];if(indonesia)return indonesia;return `Etc/GMT${offset<=0?'+':'-'}${Math.abs(offset)}`;};
 export const zlabel=l=>(l?.id!=='custom'&&({7:'WIB',8:'WITA',9:'WIT'})[Number(l?.offset??7)])||`UTC${Number(l?.offset??7)>=0?'+':''}${Number(l?.offset??7)}`;
@@ -86,7 +88,7 @@ function adDurrulHilal(sunset,l,elongation,afterConjunction=true){
  const moon=airlessPosition('Moon',sunset,l,true),sun=airlessPosition('Sun',sunset,l,true);
  const horizontalParallax=deg(Math.asin(clamp(6378.14/moon.dist,-1,1)));
  const semiDiameter=.272476*horizontalParallax;
- const dip=(1.76/60)*Math.sqrt(Math.max(0,l.elev||0));
+ const dip=(1.76/60)*Math.sqrt(l.elev);
  // Below this application cutoff the book formula is not evaluated; zero
  // would falsely imply an actual refraction value. It is not applied there.
  const refraction=moon.alt>-4.3?.0167/Math.tan(rad(moon.alt+7.31/(moon.alt+4.4))):null;
@@ -104,7 +106,9 @@ function adDurrulHilal(sunset,l,elongation,afterConjunction=true){
  const muktsulApplicable=afterConjunction&&moon.alt>0;
  const muktsulReason=!afterConjunction?'before-conjunction':moon.alt<=0?'nonpositive-altitude':null;
  const muktsulMinutes=muktsulApplicable?moon.alt*4:null;
- return{moon,sun,geocentricAltitude:moon.alt,parallaxCorrectedAltitude,secondaryCorrectionsApplied,topocentricAltitude,horizontalParallax,parallax,refraction,dip,semiDiameter,elongation,topocentricElongation,illumination:100*Illumination('Moon',sunset).phase_fraction,illuminationSource:'Astronomy Engine phase fraction (hybrid; book-table illumination not integrated into this result)',muktsulApplicable,muktsulReason,muktsulMinutes,estimatedMoonset:muktsulApplicable?new Date(+sunset+muktsulMinutes*60000).toISOString():null,azimuthDifference,azimuthComparison,azimuthConvention:'book-raw-v1',altitudeDifference,angularDistance,position:azimuthComparison.bookPosition,meets:afterConjunction?meetsMabims(topocentricAltitude,elongation):null};
+ // This is a conservative application safeguard, not a rule stated by the book.
+ const estimatedMoonsetReason=muktsulApplicable&&topocentricAltitude<=0?'nonpositive-book-altitude':null;
+ return{moon,sun,geocentricAltitude:moon.alt,parallaxCorrectedAltitude,secondaryCorrectionsApplied,topocentricAltitude,horizontalParallax,parallax,refraction,dip,semiDiameter,elongation,topocentricElongation,illumination:100*Illumination('Moon',sunset).phase_fraction,illuminationSource:'Astronomy Engine phase fraction (hybrid; book-table illumination not integrated into this result)',muktsulApplicable,muktsulReason,muktsulMinutes,estimatedMoonsetReason,estimatedMoonset:muktsulApplicable&&!estimatedMoonsetReason?new Date(+sunset+muktsulMinutes*60000).toISOString():null,azimuthDifference,azimuthComparison,azimuthConvention:'book-raw-v1',altitudeDifference,angularDistance,position:azimuthComparison.bookPosition,meets:afterConjunction?meetsMabims(topocentricAltitude,elongation):null};
 }
 // Umm al-Qura is an index for selecting a month, not a local determination.
 // Compare the local date used for the first post-conjunction sunset with the
@@ -123,6 +127,7 @@ export function calculateHisab(period,l,method='comparison',observationMode='aft
  if(!['comparison','mabims'].includes(method))throw new Error('Metode hisab belum didukung.');
  if(!period?.start||period.day!==1)throw new Error('Tanggal acuan harus merupakan tanggal 1 bulan Hijriah.');
  if(!l||!Number.isFinite(l.lat)||l.lat < -90||l.lat > 90||!Number.isFinite(l.lon)||l.lon < -180||l.lon > 180||!Number.isFinite(l.elev)||l.elev < -500||l.elev > 9000||!Number.isInteger(l.offset)||l.offset < -12||l.offset > 14)throw new Error('Lokasi pengamatan tidak valid.');
+ if(l.elev<0)throw new RangeError('Hisab perbandingan belum mendukung elevasi negatif: koreksi dip kitab tidak terdefinisi untuk nilai tersebut.');
  const start=localTime(period.start,'00:00',l);if(!/^\d{4}-\d{2}-\d{2}$/.test(period.start)||!Number.isFinite(start.getTime())||isoDay(start,l)!==period.start)throw new Error('Tanggal acuan tidak valid.');
  const actual=hijri(localTime(period.start,'12:00',l),l);if(actual.day!==1||actual.month!==period.month||actual.year!==period.year)throw new Error('Tanggal acuan tidak cocok dengan bulan dan tahun Umm al-Qura.');
  const conjunction=SearchMoonPhase(0,new Date(+start-5*DAY),10),conj=conjunction?.date;if(!conj)throw new Error('Ijtimak tidak ditemukan pada rentang pencarian.');
@@ -253,5 +258,13 @@ function newEvents(d,l){
  return sunset?[conjunction,event('rukyat',sunset,l,`Rukyatul Hilal ${n}`,`${ne} crescent watch`,'Usulan waktu pengamatan hilal pada terbenam Matahari pertama setelah ijtimak. Bukan jadwal kegiatan resmi.','A suggested observing time at the first sunset following conjunction, not an official event.')]:[conjunction];
 }
 function fullEvent(d,l){return event('full',d,l,'Bulan Purnama','Full Moon','Puncak fase purnama, ketika sisi Bulan yang menghadap Bumi hampir seluruhnya diterangi Matahari.','The full Moon is nearly fully illuminated as seen from Earth.');}
-export function agenda(now,l){const c=SearchMoonPhase(0,now,32).date,p=SearchMoonPhase(180,now,32).date;return [fullEvent(p,l),...newEvents(c,l)].sort((a,b)=>new Date(a.date)-new Date(b.date));}
+export function agenda(now,l){
+ const current=new Date(now),previous=SearchMoonPhase(0,current,-32).date;
+ const next=SearchMoonPhase(0,current,32).date,full=SearchMoonPhase(180,current,32).date;
+ // A conjunction may already have occurred while its first subsequent sunset
+ // is still ahead. Keep that upcoming watch, but never return past events.
+ const candidates=[fullEvent(full,l),...newEvents(previous,l),...newEvents(next,l)];
+ return [...new Map(candidates.filter(e=>new Date(e.date)>=current).map(e=>[e.id,e])).values()]
+  .sort((a,b)=>new Date(a.date)-new Date(b.date));
+}
 export function monthEvents(y,m,l){const start=localTime(`${y}-${String(m+1).padStart(2,'0')}-01`,'00:00',l),last=new Date(Date.UTC(y,m+1,1)-l.offset*3600000),arr=[];for(const phase of [0,90,180,270]){let d=SearchMoonPhase(phase,new Date(+start-2*DAY),32).date;while(d<last){arr.push(...(phase===0?newEvents(d,l):phase===180?[fullEvent(d,l)]:[event('quarter',d,l,phase===90?'Perbani Awal':'Perbani Akhir',phase===90?'First Quarter':'Last Quarter','Separuh piringan Bulan tampak terang dari Bumi.','Half of the lunar disc is illuminated as seen from Earth.')]));d=SearchMoonPhase(phase,new Date(+d+2*DAY),32).date;}}return arr.filter(e=>new Date(e.date)>=start&&new Date(e.date)<last).sort((a,b)=>new Date(a.date)-new Date(b.date));}
