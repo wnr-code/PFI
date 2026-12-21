@@ -1256,3 +1256,53 @@ html[data-red-vision="on"]{filter:url(#pfi-red-only)}
 .pfi-map-error{flex-wrap:wrap}.pfi-map-error span{flex:1 1 220px}.pfi-map-error .pfi-locate-button{min-height:44px}
 .pfi-map-view :is(button,select):focus-visible{outline:3px solid var(--field-accent,var(--gold));outline-offset:2px}
 @media(max-width:600px){.pfi-map-controls{padding:12px;gap:9px}.pfi-map-theme-tools{flex-basis:100%}.pfi-map-buttons{width:100%}.pfi-map-buttons .pfi-locate-button{flex:1}.pfi-map-location-status{padding-inline:12px}.pfi-map-hint{padding:10px 12px 14px}.pfi-map-wrap,.pfi-leaflet-map{height:clamp(340px,90vw,500px)!important;min-height:340px!important}}
+
+/* Lunar phase explorer — a schematic instrument, not a photograph. */
+.lunar-body{overflow:hidden;background:none!important;box-shadow:0 0 30px rgba(215,221,181,.13)!important;animation:none}
+.lunar-body .moon-disc{width:100%;height:100%;display:block;opacity:1}
+.moon-explorer{color:#eef5ef;background:#132d32;border:1px solid #405f57;border-radius:20px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.moon-explorer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding:25px 28px 20px}
+.moon-explorer-kicker{display:flex;align-items:center;gap:7px;color:#d9c38f;font-size:10px;font-weight:800;letter-spacing:.14em}
+.moon-explorer-kicker span,.moon-stage-top i,.moon-mode button i{width:7px;height:7px;border-radius:50%;background:#a8d6b6;box-shadow:0 0 0 4px rgba(168,214,182,.12)}
+.moon-explorer-head h2{font-size:clamp(20px,2.2vw,25px);letter-spacing:-.035em;margin:6px 0;color:#f5f6eb}
+.moon-explorer-head p{margin:0;color:#b8ccc6;font-size:13px;line-height:1.5}
+.moon-source-badge{padding:7px 10px;border:1px solid #45675e;border-radius:8px;color:#c1d2c4;font-size:9px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+.moon-explorer-grid{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr);gap:22px;padding:0 24px 24px}
+.moon-explorer-stage{position:relative;min-height:340px;display:flex;flex-direction:column;border:1px solid #3b5a52;border-radius:16px;background:radial-gradient(ellipse at 50% 45%,#345951 0%,#1c3b3c 43%,#10292f 100%);overflow:hidden}
+.moon-explorer-stage:before{content:'';position:absolute;inset:0;background-image:radial-gradient(#d2dfc5 0.7px,transparent 1px);background-size:57px 61px;opacity:.2;pointer-events:none}
+.moon-stage-top{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:17px;color:#b8cec4;font-size:9px;letter-spacing:.07em;font-weight:750}
+.moon-stage-top span:first-child{display:flex;align-items:center;gap:8px;color:#d4e8d5;letter-spacing:0;font-size:11px}
+.moon-stage-top i{display:inline-block;width:6px;height:6px;box-shadow:none}
+.moon-stage-art{position:relative;display:grid;place-items:center;flex:1;min-height:188px}
+.moon-stage-art .moon-disc{width:clamp(136px,15vw,180px);height:auto;z-index:1;filter:drop-shadow(0 0 20px rgba(238,227,174,.15))}
+.moon-stage-orbit{position:absolute;border:1px solid rgba(198,218,189,.15);border-radius:50%;width:210px;height:210px}
+.moon-stage-orbit.orbit-b{width:245px;height:245px;border-style:dashed;opacity:.6}
+.moon-stage-empty{font-size:36px;color:#9bb1a7;z-index:1}
+.moon-stage-caption{position:relative;text-align:center;padding:10px 15px 20px}
+.moon-stage-caption span,.moon-mode-copy span,.moon-phase-metrics span{display:block;color:#d2bd8b;font-size:9px;letter-spacing:.12em;font-weight:800}
+.moon-stage-caption strong{display:block;color:#f5f5df;font-size:21px;letter-spacing:-.03em;margin-top:5px}
+.moon-stage-caption p{margin:3px 0 0;color:#b9d0c4;font-size:12px}
+.moon-explorer-data{min-width:0;display:flex;flex-direction:column;gap:17px}
+.moon-mode{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:5px;background:#0e262b;border:1px solid #36534e;border-radius:12px}
+.moon-mode button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;border-radius:9px;background:transparent;color:#abc1b9;font-size:12px;font-weight:750;cursor:pointer}
+.moon-mode button[aria-pressed="true"]{color:#f1f5e8;background:#34564b;border-color:#668a76;box-shadow:inset 0 1px rgba(255,255,255,.11),0 3px 5px rgba(0,0,0,.16)}
+.moon-mode button i{width:6px;height:6px;box-shadow:none}
+.moon-mode-copy{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.moon-mode-copy h3{margin:5px 0 0;font-size:18px;color:#f2f5e9}
+.moon-reset{display:inline-flex;align-items:center;gap:5px;color:#e6d2a0;background:none;border:0;font-size:11px;font-weight:750;cursor:pointer;min-height:40px}
+.moon-sim-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.moon-sim-fields label{min-width:0;display:grid;gap:6px;color:#c3d7ce;font-size:11px;font-weight:700}
+.moon-sim-fields input{color-scheme:dark;width:100%;min-width:0;min-height:44px;border:1px solid #4a6a60;border-radius:9px;background:#10272b;color:#f4f6ed}
+.moon-input-error{margin:0;color:#ffd2c5;font-size:12px}
+.moon-moment{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid #3c5d54;border-radius:12px;background:#1a3b3b;color:#dec78e}
+.moon-moment>div{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.moon-moment b{color:#eef5ec;font-size:12px;line-height:1.4}.moon-moment span{color:#bad0c4;font-size:11px}.moon-moment>svg:last-child{color:#86a89a}
+.moon-phase-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#3b5a52;border:1px solid #3b5a52;border-radius:12px;overflow:hidden}
+.moon-phase-metrics>div{min-width:0;background:#183638;padding:13px 10px}
+.moon-phase-metrics span{color:#afc8ba;font-size:9px;letter-spacing:.04em}.moon-phase-metrics b{display:block;font-size:clamp(14px,1.4vw,19px);color:#f3f3de;margin:5px 0 2px;white-space:nowrap}.moon-phase-metrics em{font-style:normal;font-size:10px;font-weight:600;color:#c9d5bf}.moon-phase-metrics small{display:block;color:#abc1b5;font-size:10px}
+.moon-explorer-note{margin:0;color:#adc4ba;font-size:11px;line-height:1.55}
+@media(max-width:700px){
+ .moon-explorer-head{padding:20px 18px 16px;gap:10px}.moon-explorer-head h2{font-size:21px}.moon-explorer-head p{font-size:12px}.moon-source-badge{font-size:8px;padding:6px}
+ .moon-explorer-grid{grid-template-columns:1fr;gap:16px;padding:0 16px 18px}.moon-explorer-stage{min-height:265px}.moon-stage-art{min-height:150px}.moon-stage-art .moon-disc{width:136px}.moon-stage-orbit{width:170px;height:170px}.moon-stage-orbit.orbit-b{width:200px;height:200px}.moon-stage-caption{padding:5px 12px 16px}.moon-explorer-data{gap:14px}.moon-phase-metrics>div{padding:12px 9px}.moon-phase-metrics b{font-size:16px}
+}
+@media(max-width:360px){.moon-source-badge{display:none}.moon-phase-metrics b{font-size:13px}.moon-phase-metrics span{font-size:8px}}

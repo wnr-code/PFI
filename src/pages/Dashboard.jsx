@@ -7,6 +7,8 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
+import { MoonDisc } from '../components/MoonDisc.jsx';
+import { MoonPhaseExplorer } from '../components/MoonPhaseExplorer.jsx';
 import { lunar, dateFmt, hijriText, phaseNames, clock, zlabel } from '../lib/astro.js';
 import {
   Moon, CalendarDays, MapPin, Calculator, Telescope, UsersRound,
@@ -48,9 +50,9 @@ export default function Dashboard() {
             <button className="btn secondary" onClick={() => go('peta')}><MapPin size={17} />{t('Buka peta rukyat', 'Open observation map')}</button>
           </div>
         </div>
-        <div className="lunar-instrument" role="img" aria-label={`${t('Ilustrasi fase bulan, iluminasi', 'Moon phase illustration, illumination')} ${Math.round(moon.illumination)}%`}>
+        <div className="lunar-instrument">
           <div className="lunar-orbit orbit-one" /><div className="lunar-orbit orbit-two" />
-          <div className="lunar-body"><Moon size={64} /></div>
+          <div className="lunar-body"><MoonDisc moon={moon} label={`${t('Ilustrasi fase bulan, iluminasi', 'Moon phase illustration, illumination')} ${Math.round(moon.illumination)}%`} /></div>
           <span className="lunar-marker marker-a" /><span className="lunar-marker marker-b" />
           <div className="lunar-caption"><small>{t('FASE BULAN', 'MOON PHASE')}</small><b>{phaseNames[moon.phase][lang === 'en' ? 1 : 0]}</b><span>{Math.round(moon.illumination)}% {t('iluminasi', 'illumination')}</span></div>
         </div>
@@ -62,6 +64,8 @@ export default function Dashboard() {
         <div><Clock3 size={18} /><span><small>{t('Waktu lokal', 'Local time')}</small><b>{clock(now, loc)}</b></span></div>
         <div><Sparkles size={18} /><span><small>{t('Sistem', 'System')}</small><b>{t('Siap mengamati', 'Ready to observe')}</b></span></div>
       </section>
+
+      <MoonPhaseExplorer now={now} liveMoon={moon} loc={loc} lang={lang} t={t} />
 
       <div className="dashboard-primary-grid">
         <section className="card schedule-card">
