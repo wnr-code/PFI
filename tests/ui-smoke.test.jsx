@@ -43,6 +43,7 @@ vi.mock('../src/lib/api.js', () => ({ api: vi.fn(async () => []), offlineStore: 
 import Dashboard from '../src/pages/Dashboard.jsx';
 import Kalender from '../src/pages/Kalender.jsx';
 import Hisab from '../src/pages/Hisab.jsx';
+import { SolarEclipseBookManual } from '../src/components/SolarEclipseBookManual.jsx';
 import Astronomi from '../src/pages/Astronomi.jsx';
 import Komunitas from '../src/pages/Komunitas.jsx';
 import Profil from '../src/pages/Profil.jsx';
@@ -227,7 +228,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
   it('renders Hisab controls without unresolved component errors', () => {
     render(<Hisab />);
     expect(screen.getByRole('button', { name: /Hitung Sekarang/i })).toBeTruthy();
-    expect(document.querySelectorAll('select')).toHaveLength(3);
+    expect(document.querySelectorAll('.hisab-form-grid select')).toHaveLength(3);
   });
 
   it('discloses calculation sources before calculating and labels mobile comparison values', async () => {
@@ -288,6 +289,13 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByLabelText('Khassah Qamar (A) (°)').value).toBe('227.8929');
     fireEvent.click(screen.getByRole('button',{name:'Hitung data tabel kitab'}));
     expect(screen.getByText('399419.8034 km')).toBeTruthy();
+    fireEvent.click(screen.getByText('Lanjutkan ke data horizon kitab'));
+    expect(screen.getByLabelText('Waktu najmi ST (°)').value).toBe('111.5498');
+    fireEvent.change(screen.getByLabelText('Lintang (°; utara positif)'),{target:{value:'-8.6573666667'}});
+    fireEvent.change(screen.getByLabelText('Elevasi (m)'),{target:{value:'2'}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung horizon dari tabel kitab'}));
+    expect(screen.getByText('3.2877°')).toBeTruthy();
+    expect(screen.getByText('0.4525%')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Bujur lokasi (°)'),{target:{value:'113.25'}});
     expect(screen.getByLabelText('Wasat Syams (S) (°)').value).toBe('');
     expect(screen.queryByText('399419.8034 km')).toBeNull();
@@ -306,6 +314,37 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByRole('status').textContent).toContain('135.0871°');
     expect(screen.getByText(/Lihat 21 ta’dil/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Wasat Syams (S) (°)'), {target:{value:'0'}});
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('calculates the book global solar peak from explicit elements, without claiming visibility', () => {
+    render(<SolarEclipseBookManual t={context.t} />);
+    fireEvent.click(screen.getByText(/Lembar puncak gerhana Matahari global kitab/));
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
+    expect(screen.getByRole('alert').textContent).toMatch(/Isi semua/);
+    for (const [name,value] of [['A0','-0.06240'],['B0','0.25389'],['A1','0.55020'],['B1','0.17210'],['R0','0.53887'],['R1','-0.00007'],['S0','-0.00723'],['S1','-0.00007'],['TD (jam ET / ET hours)','2'],['ΔT (detik / seconds)','69.6']]) {
+      fireEvent.change(screen.getByLabelText(name),{target:{value}});
+    }
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
+    expect(screen.getByRole('status').textContent).toContain('01:57:08.99');
+    expect(screen.getByRole('status').textContent).toContain('hari relatif TD +0');
+    expect(screen.getByText(/tidak memastikan gerhana terjadi/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('A0'),{target:{value:''}});
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('loads a solar eclipse book row with explicit Delta T and clears its provenance when edited', () => {
+    render(<SolarEclipseBookManual t={context.t} />);
+    fireEvent.click(screen.getByText(/Lembar puncak gerhana Matahari global kitab/));
+    fireEvent.change(screen.getByLabelText('Tahun Masehi pada tabel'),{target:{value:'2016'}});
+    fireEvent.change(screen.getByLabelText('Baris elemen kitab'),{target:{value:'2016-03-09'}});
+    expect(screen.getByLabelText('A0').value).toBe('-0.0624');
+    expect(screen.getByLabelText('ΔT (detik / seconds)').value).toBe('');
+    fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'69.6'}});
+    fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
+    expect(screen.getByRole('status').textContent).toContain('2016-03-09 · 01:57:08.99');
+    fireEvent.change(screen.getByLabelText('A0'),{target:{value:'0'}});
+    expect(screen.getByLabelText('Baris elemen kitab').value).toBe('');
     expect(screen.queryByRole('status')).toBeNull();
   });
 
@@ -346,8 +385,8 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     const contextLine = document.querySelector('.hisab-result-context');
     const original = contextLine.textContent;
     const originalTimes = document.querySelector('.hisab-time-strip').textContent;
-    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'biak' } });
-    fireEvent.change(document.querySelectorAll('select')[0], { target: { value: '1' } });
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], { target: { value: 'biak' } });
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[0], { target: { value: '1' } });
     expect(contextLine.textContent).toBe(original);
     expect(document.querySelector('.hisab-time-strip').textContent).toBe(originalTimes);
     expect(original).toMatch(/Tasikmalaya.*WIB/);
@@ -356,7 +395,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
   it('rejects empty coordinates instead of treating them as zero', async () => {
     context.tell.mockClear();
     render(<Hisab />);
-    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'custom' } });
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], { target: { value: 'custom' } });
     fireEvent.change(screen.getByPlaceholderText('Observatorium…'), { target: { value: 'Uji' } });
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
     await waitFor(() => expect(context.tell).toHaveBeenCalledWith(expect.stringMatching(/Lengkapi lokasi khusus/)));
@@ -365,7 +404,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('offers GPS and editable manual coordinates as two location methods', () => {
     render(<Hisab />);
-    fireEvent.change(document.querySelectorAll('select')[1], { target: { value: 'custom' } });
+    fireEvent.change(document.querySelectorAll('.hisab-form-grid select')[1], { target: { value: 'custom' } });
     expect(screen.getByRole('button', { name: /Gunakan GPS/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Isi manual/i })).toBeTruthy();
     expect(screen.getByText(/Sumber: input manual/i)).toBeTruthy();
@@ -488,9 +527,45 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     context.data.account = null;
   });
 
+  it('does not draw a qibla bearing at the Kaaba or its antipode', () => {
+    render(<KalkulatorLapangan />);
+    fireEvent.change(screen.getByLabelText('Lintang'), {target:{value:'21.4225'}});
+    fireEvent.change(screen.getByLabelText('Bujur'), {target:{value:'39.8262'}});
+    expect(screen.getByRole('status').textContent).toMatch(/tidak terdefinisi/i);
+    expect(screen.queryByRole('img', {name:/Kompas arah kiblat/i})).toBeNull();
+    fireEvent.change(screen.getByLabelText('Lintang'), {target:{value:'-21.4225'}});
+    fireEvent.change(screen.getByLabelText('Bujur'), {target:{value:'-140.1738'}});
+    expect(screen.getByRole('status').textContent).toMatch(/tidak terdefinisi/i);
+  });
+
+  it('shows RA in hours and omits the moon when it is outside the western field', () => {
+    render(<Astronomi />);
+    fireEvent.change(screen.getByLabelText('Tanggal'), {target: {value: '2026-12-21'}});
+    expect(screen.getByText('3.33 h')).toBeTruthy();
+    expect(screen.queryByRole('img', {name: /Posisi Bulan dalam bidang barat/})).toBeNull();
+    expect(screen.getByText(/Bulan di luar bidang atau di bawah ufuk/)).toBeTruthy();
+  });
+
+  it('places a western moon at the computed azimuth and altitude', () => {
+    render(<Astronomi />);
+    fireEvent.change(screen.getByLabelText('Tanggal'), {target: {value: '2026-12-09'}});
+    const marker = screen.getByRole('img', {name: /Posisi Bulan dalam bidang barat/});
+    expect(parseFloat(marker.style.left)).toBeCloseTo(13.4315, 3);
+    expect(parseFloat(marker.style.bottom)).toBeCloseTo(10.3072, 3);
+  });
+
+  it('handles an empty astronomy date without fabricating data', () => {
+    render(<Astronomi />);
+    fireEvent.change(screen.getByLabelText('Tanggal'), {target: {value: ''}});
+    expect(screen.getByRole('alert').textContent).toMatch(/tanggal/i);
+    expect(screen.getByRole('button', {name: /Perbarui simulasi/}).disabled).toBe(true);
+    expect(screen.queryByRole('img', {name: /Posisi Bulan dalam bidang barat/})).toBeNull();
+    expect(document.querySelector('.technical-grid b').textContent).toBe('—');
+  });
+
   it('evaluates MABIMS at sunset rather than the freely selected simulation time', () => {
     render(<Astronomi />);
-    expect(screen.getByText(/MABIMS saat sunset/i)).toBeTruthy();
+    expect(screen.getByText(/MABIMS.*saat sunset/i)).toBeTruthy();
     expect(screen.getByText(/Kriteria saat sunset/i)).toBeTruthy();
   });
 

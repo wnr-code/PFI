@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI } from '../state.jsx';
-import { zone } from '../lib/astro.js';
+import { hijri, HIJRI, HIJRI_EN, zone } from '../lib/astro.js';
 import { api } from '../lib/api.js';
 import { CalendarDays, ChevronLeft, ChevronRight, MoonStar, MapPin, Clock, Info, Trash2 } from 'lucide-react';
 
@@ -15,20 +15,12 @@ function localISO(date = new Date(), loc) {
   return local.toISOString().slice(0, 10);
 }
 
-function hijriLabel(date, locale = 'id-ID', loc, month = 'long') {
-  try {
-    return new Intl.DateTimeFormat(locale + '-u-ca-islamic-umalqura', {
-      timeZone: zone(loc), day: 'numeric', month, year: 'numeric',
-    }).format(date);
-  } catch {
-    try {
-      return new Intl.DateTimeFormat('en-u-ca-islamic', {
-        timeZone: zone(loc), day: 'numeric', month, year: 'numeric',
-      }).format(date);
-    } catch {
-      return '';
-    }
-  }
+function hijriParts(date, loc) {
+  try { return hijri(date, loc); } catch { return null; }
+}
+function hijriLabel(date, locale = 'id-ID', loc) {
+  const h = hijriParts(date, loc);
+  return h ? `${h.day} ${(locale === 'en' ? HIJRI_EN : HIJRI)[h.month - 1]} ${h.year}` : (locale === 'en' ? 'Umm al-Qura unavailable' : 'Kalender Umm al-Qura tidak tersedia');
 }
 
 export default function Kalender() {
@@ -61,7 +53,7 @@ export default function Kalender() {
         day,
         iso,
         hijri: hijriLabel(date, lang === 'en' ? 'en' : 'id-ID', loc),
-        hijriDay: new Intl.DateTimeFormat((lang === 'en' ? 'en' : 'id-ID') + '-u-ca-islamic-umalqura', { timeZone: zone(loc), day: 'numeric' }).format(date),
+        hijriDay: hijriParts(date, loc)?.day ?? null,
         today: iso === todayISO,
       };
     });
@@ -169,13 +161,13 @@ export default function Kalender() {
           {cells.map((cell, index) => cell ? (
             <button
               key={cell.iso}
-              aria-label={`${cell.day} ${monthTitle} · ${cell.hijri} ${t('Hijriah', 'Hijri')}`}
+              aria-label={`${cell.day} ${monthTitle} · ${cell.hijri}${cell.hijriDay === null ? '' : ' ' + t('Hijriah', 'Hijri')}`}
               className={`calendar-day ${selected === cell.iso ? 'selected' : ''} ${cell.today ? 'today' : ''}`}
               onClick={() => setSelected(cell.iso)}
               aria-pressed={selected === cell.iso}
             >
               <b>{cell.day}</b>
-              <small>{cell.hijriDay} H</small>
+              <small>{cell.hijriDay === null ? '—' : `${cell.hijriDay} H`}</small>
               {cell.today && <i />}
             </button>
           ) : <div className="calendar-day empty" key={'empty-' + index} />)}
