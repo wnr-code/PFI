@@ -19,3 +19,15 @@ test('outside a shadow boundary yields null, without clamping into a false point
  const r=limits({...row,deltaT:69.6,utHours:1/3,R0:3});
  assert.equal(r.penumbra.north,null);assert.equal(r.penumbra.south,null);assert.ok(r.central.north);
 });
+
+test('preserves source branch names when the northern branch has lower latitude',()=>{
+ const row=table.items.find(x=>x.dateTD==='2021-12-04');
+ const result=limits({...row,deltaT:70,utHours:row.TD});
+ assert.ok(result.central.north && result.central.south);
+ assert.ok(result.central.north.latitude < result.central.south.latitude);
+ // Do not relabel or sort: these are the printed formula branches and the
+ // longitudes differ, so latitude alone does not establish path orientation.
+ close(result.central.north.latitude,-78.70445149633731);
+ close(result.central.south.latitude,-70.76980872141537);
+ assert.notEqual(result.central.north.longitude,result.central.south.longitude);
+});

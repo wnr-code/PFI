@@ -42,3 +42,17 @@ test('zone-time day rollover is reported without wrapping away the date change',
   assert.equal(result.zoneTime.dayOffset,1);
   assert.equal(result.lmt.dayOffset,0);
 });
+
+
+test('grazing the sunset altitude at either extremum is not a sunset crossing',()=>{
+ const input={...examples[0].input,latitude:0},base=ghurubWasatyKitab(input);
+ // With positive declination, the northern boundary touches at lower
+ // culmination, the southern boundary at upper culmination.
+ const north=90-base.declination+base.solarAltitude;
+ const south=base.solarAltitude-90+base.declination;
+ for(const latitude of [north,south]) assert.throws(()=>ghurubWasatyKitab({...input,latitude}),/batas singgung/);
+ assert.doesNotThrow(()=>ghurubWasatyKitab({...input,latitude:north-.001}));
+ assert.throws(()=>ghurubWasatyKitab({...input,latitude:north+.001}),/Ghurub tidak terjadi/);
+ assert.doesNotThrow(()=>ghurubWasatyKitab({...input,latitude:south+.001}));
+ assert.throws(()=>ghurubWasatyKitab({...input,latitude:south-.001}),/Ghurub tidak terjadi/);
+});

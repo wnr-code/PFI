@@ -40,3 +40,11 @@ test('all 21 transcribed tables preserve continuity and expected trigonometric s
   assert.throws(()=>dataMatahariBulanKitab({...samples[0].input,A:360}),RangeError);
   assert.throws(()=>dataMatahariBulanKitab({...samples[0].input,O:-1}),RangeError);
 });
+
+
+test('rejects undefined right ascension at a celestial pole',()=>{
+  // Artificial but previously accepted input rotates the ecliptic pole by 90°.
+  assert.throws(()=>dataMatahariBulanKitab({S:90,m:0,M:0,A:0,N:0,D:0,O:90}),/Asensio rekta tidak terdefinisi/);
+  const nearPole=dataMatahariBulanKitab({S:89,m:0,M:0,A:0,N:0,D:0,O:90});
+  assert.ok(Number.isFinite(nearPole.solarRightAscension));
+});

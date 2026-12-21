@@ -33,3 +33,18 @@ test('table coverage, boundaries and east/west longitude correction', () => {
   assert.ok(east.result.A < samples[0].expected.A);
   assert.equal(west.result.h,samples[0].expected.h);
 });
+
+
+test('longitude-second rounding is symmetric east and west at half-second boundaries',()=>{
+ const base=samples[0].input;
+ for (const n of [0,1,10,100]) {
+  const difference=(n+0.5)/240;
+  const west=dataGerakKitab({...base,longitude:113.25-difference});
+  const east=dataGerakKitab({...base,longitude:113.25+difference});
+  assert.equal(west.longitudeSeconds,n+1);
+  assert.equal(east.longitudeSeconds,-(n+1));
+ }
+ const less=.4999/240;
+ assert.equal(dataGerakKitab({...base,longitude:113.25-less}).longitudeSeconds,0);
+ assert.equal(Math.abs(dataGerakKitab({...base,longitude:113.25+less}).longitudeSeconds),0);
+});

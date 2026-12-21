@@ -12,5 +12,9 @@ it('interpolates supplied table rows, fills peak, and clears derived values on c
  expect(Number(screen.getByLabelText('Koefisien P′1 manual').value)).toBeCloseTo(-.124498,9);expect(Number(screen.getByLabelText('Koefisien P′2 manual').value)).toBeCloseTo(.992146,9);
  fireEvent.click(screen.getByRole('button',{name:'Hitung perkiraan puncak lokal kitab'}));expect(screen.getByText('Perkiraan puncak lokal bersyarat')).toBeTruthy();
  fireEvent.change(screen.getByLabelText('Elevasi koefisien (m)'),{target:{value:'1'}});expect(screen.queryByText('Perkiraan puncak lokal bersyarat')).toBeNull();expect(screen.getByLabelText('Koefisien P′1 manual').value).toBe('');
- fireEvent.click(screen.getByRole('button',{name:'Interpolasi dan isi koefisien'}));fireEvent.change(screen.getByLabelText('Lintang lokasi puncak (°)'),{target:{value:'-7.3'}});expect(screen.getByLabelText('Koefisien P′2 manual').value).toBe('');
+ fireEvent.click(screen.getByRole('button',{name:'Interpolasi dan isi koefisien'}));
+ fireEvent.change(screen.getByLabelText('Koefisien P′1 manual'),{target:{value:'-.125'}});
+ expect(screen.getByLabelText('Koefisien P′2 manual').value).toBe('');
+ fireEvent.click(screen.getByRole('button',{name:'Interpolasi dan isi koefisien'}));
+ fireEvent.change(screen.getByLabelText('Lintang lokasi puncak (°)'),{target:{value:'-7.3'}});expect(screen.getByLabelText('Koefisien P′2 manual').value).toBe('');
 });

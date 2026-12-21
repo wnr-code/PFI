@@ -25,8 +25,11 @@ export function ghurubWasatyKitab({year, month, day, solarMonth, solarDay, latit
   const dip = (1.76/60) * Math.sqrt(elevation);
   const solarAltitude = -(semiDiameter + 34.5/60 + dip);
   const cosHourAngle = -Math.tan(rad(latitude))*Math.tan(rad(declination)) + Math.sin(rad(solarAltitude))/(Math.cos(rad(latitude))*Math.cos(rad(declination)));
-  if (!Number.isFinite(cosHourAngle) || cosHourAngle < -1-1e-12 || cosHourAngle > 1+1e-12) throw new RangeError('Ghurub tidak terjadi untuk parameter tabel ini.');
-  const hourAngle = deg(Math.acos(Math.max(-1,Math.min(1,cosHourAngle))));
+  // At ±1 the diurnal path only touches the selected altitude at an
+  // extremum: there is no descending crossing. Reject a tiny neighbourhood
+  // as an application safeguard against rounding deciding that boundary.
+  if (!Number.isFinite(cosHourAngle) || Math.abs(cosHourAngle) >= 1-1e-12) throw new RangeError('Ghurub tidak terjadi atau tepat pada batas singgung untuk parameter tabel ini.');
+  const hourAngle = deg(Math.acos(cosHourAngle));
   const lmtHours = 12 + hourAngle / 15 - equationSeconds / 3600;
   const zoneHours = lmtHours + zone - longitude / 15;
   const split = hours => {

@@ -65,3 +65,16 @@ test('qibla uses great-circle direction on a spherical Earth', () => {
   const north = qibla({...target,lat:23});
   assert.ok(Math.abs(north.angle - 180) < 1e-10);
 });
+
+
+test('qibla at a geographic pole has no unique north-referenced bearing',()=>{
+ for(const lat of [-90,90]){
+  const a=qibla({lat,lon:-180}),b=qibla({lat,lon:110});
+  assert.equal(a.angle,null);assert.equal(b.angle,null);assert.equal(a.reason,'geographic-pole');
+  assert.ok(Math.abs(a.km-b.km)<1e-8);
+  const expected=6371*Math.abs(lat-21.4225)*Math.PI/180;
+  assert.ok(Math.abs(a.km-expected)<1e-8);
+  assert.ok(Number.isFinite(qibla({lat:lat>0?89.999:-89.999,lon:110}).angle));
+ }
+ for(const bad of [{lat:91,lon:0},{lat:0,lon:181},{lat:NaN,lon:0},null])assert.throws(()=>qibla(bad),RangeError);
+});

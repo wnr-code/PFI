@@ -43,3 +43,19 @@ test('local SQL integration: coordinator transfer checks membership and private 
     const map = await call('/api/rukyat-map'); assert.deepEqual(await map.json(), []);
   } finally { globalThis.fetch = originalFetch; db.close(); }
 });
+
+test('saved hisab preserves reference-eve mode and signed conjunction timing',async()=>{
+ const {db,env}=await setup(),originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:'observer',email:'observer@example.test',user_metadata:{name:'Observer'}});
+ try {
+  const request=new Request('https://pfi.test/api/hisab',{method:'POST',headers:{authorization:'Bearer observer','content-type':'application/json'},body:JSON.stringify({site:'tasik',start:'2026-02-18',method:'comparison',observationMode:'reference-eve'})});
+  const response=await worker.fetch(request,env,{});assert.equal(response.status,200);
+  const result=await response.json();assert.equal(result.saved,true);assert.ok(result.age<0);assert.equal(result.meets,null);
+  const stored=JSON.parse(db.prepare('SELECT result FROM calculations WHERE id=?').get(result.id).result);
+  assert.equal(stored.observationMode,'reference-eve');assert.equal(stored.sunset,result.sunset);assert.equal(stored.meets,null);
+  const manualRequest=new Request('https://pfi.test/api/hisab',{method:'POST',headers:{authorization:'Bearer observer','content-type':'application/json'},body:JSON.stringify({site:'tasik',start:'2026-02-18',method:'comparison',observationMode:'manual-date',observationDate:'2026-02-19'})});
+  const manualResponse=await worker.fetch(manualRequest,env,{});assert.equal(manualResponse.status,200);
+  const manual=await manualResponse.json(),manualStored=JSON.parse(db.prepare('SELECT result FROM calculations WHERE id=?').get(manual.id).result);
+  assert.equal(manualStored.observationMode,'manual-date');assert.equal(manualStored.observationDate,'2026-02-19');assert.equal(manualStored.sunset,manual.sunset);
+ } finally {globalThis.fetch=originalFetch;db.close();}
+});

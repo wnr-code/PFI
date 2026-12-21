@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { canReviewEntity, canViewGroup, canViewPost, ensureUserSchema, groupSlug, usernameBase, HISAB_METHODS, normalizeHisabSite, normalizeRukyatDetails, uploadContentLengthStatus } from '../worker/index.js';
-import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, lunar, meetsMabims, sunsetTime, agenda, monthEvents, prayers, isoDay } from '../src/lib/astro.js';
+import { SITES, calculateHisab, clock, formatLocal, hijri, eclipseTimeline, eclipsePhaseAt, hisabDateContext, lunar, meetsMabims, sunsetTime, agenda, monthEvents, prayers, isoDay, koreksiTinggiHilalKitab, periodNearObservationDate } from '../src/lib/astro.js';
 
 test('Worker health endpoint verifies D1 schema and authentication configuration', async () => {
   const requiredTables = [
@@ -273,7 +273,8 @@ test('real-time eclipse timeline activates only inside observed contact times', 
   const during = eclipseTimeline(new Date('2024-04-08T18:42:00Z'), dallas).find((event) => event.body === 'Sun');
   assert.equal(during.active, true);
   assert.ok(during.progress > 0 && during.progress < 1);
-  assert.ok(['beginning', 'peak', 'ending'].includes(during.phase));
+  assert.equal(during.phase, 'total');
+  assert.equal(during.geometricPhase, 'total');
   const ordinaryInstant = new Date('2024-04-10T18:42:00Z');
   const ordinaryDay = eclipseTimeline(ordinaryInstant, dallas);
   assert.equal(ordinaryDay.some((event) => event.active), false);
@@ -316,7 +317,7 @@ test('Ad-Durrul Aniq correction chain preserves signs, units, and algebraic orde
     assert.equal(k.muktsulApplicable, true);
     assert.ok(Math.abs(k.muktsulMinutes - k.geocentricAltitude * 4) < 1e-12);
     assert.equal(k.meets, meetsMabims(k.topocentricAltitude, k.elongation));
-    assert.match(k.illuminationSource, /hybrid.*not yet transcribed/i);
+    assert.match(k.illuminationSource, /hybrid.*not integrated/i);
   }
 });
 
@@ -500,4 +501,135 @@ test('meridian-based midday and shadow times are unavailable at the geographic p
   const values=Object.fromEntries(prayers('2026-03-20',{lat,lon:0,elev:0,offset:0}).map(([name,,d])=>[name,d]));
   assert.equal(values.Zuhur,undefined);assert.equal(values.Asar,undefined);
  }
+});
+
+
+test('hybrid book horizon rejects unspecified hc minus parallax boundary', () => {
+  assert.deepEqual(koreksiTinggiHilalKitab(-0.1,0.2,0.03,0.25),{secondaryCorrectionsApplied:false,topocentricAltitude:-0.1});
+  assert.ok(Math.abs(koreksiTinggiHilalKitab(0.5,0.2,0.03,0.25).topocentricAltitude-0.48)<1e-12);
+  assert.throws(()=>koreksiTinggiHilalKitab(0,0.2,0.03,0.25),/tidak ditentukan/);
+  assert.throws(()=>koreksiTinggiHilalKitab(1e-11,0.2,0.03,0.25),/tidak ditentukan/);
+});
+
+test('new observation sites preserve cited coordinates, elevation, offsets and stable IDs',()=>{
+ const cases=[['bmkg-bali',-(8+44/60+19/3600),115+10/60+43/3600,54,8],['pekalongan-ppnp',-(6+51/60+32.86/3600),109+41/60+32.47/3600,6,7],['bandung-albiruni',-(6+54/60+12/3600),107+36/60+32/3600,750,7],['pob-cibeas',-(7+4/60+26.2/3600),106+31/60+52.7/3600,137,7],['bosscha-itb',-(6+49/60),107+36/60,1310,7]];
+ assert.equal(new Set(SITES.map(s=>s.id)).size,SITES.length);
+ for(const [id,lat,lon,elev,offset] of cases){
+  const site=SITES.find(s=>s.id===id);assert.ok(site);assert.equal(site.lat,lat);assert.equal(site.lon,lon);assert.equal(site.elev,elev);assert.equal(site.offset,offset);assert.match(site.sourceUrl,/^https:\/\//);
+  assert.equal(normalizeHisabSite(id).id,id);
+  assert.ok(Number.isFinite(sunsetTime('2026-11-19',site)?.getTime()));
+ }
+});
+
+
+test('eclipse phase uses contact intervals, not simply before or after maximum',()=>{
+ const s='2024-04-08T17:00:00.000Z',e='2024-04-08T20:00:00.000Z';
+ const c={partialBegin:'2024-04-08T17:30:00.000Z',partialEnd:'2024-04-08T19:30:00.000Z',totalBegin:'2024-04-08T18:00:00.000Z',totalEnd:'2024-04-08T19:00:00.000Z'};
+ const at=(time,body='Moon',kind='total')=>eclipsePhaseAt(`2024-04-08T${time}:00.000Z`,body,kind,s,e,c);
+ assert.equal(at('16:59'),null);assert.equal(at('17:00'),'contact');
+ assert.equal(at('17:15'),'penumbral');assert.equal(at('17:30'),'contact');
+ assert.equal(at('17:45'),'partial');assert.equal(at('18:00'),'contact');
+ assert.equal(at('18:30'),'total');assert.equal(at('19:00'),'contact');
+ assert.equal(at('19:15'),'partial');assert.equal(at('19:45'),'penumbral');
+ assert.equal(at('20:00'),'contact');assert.equal(at('20:01'),null);
+ assert.equal(at('17:15','Sun','total'),'partial');
+ assert.equal(at('18:30','Sun','annular'),'annular');
+ const tasik=SITES.find(x=>x.id==='tasik');
+ const below=eclipseTimeline(new Date('2026-03-03T08:46:00Z'),tasik).find(x=>x.body==='Moon');
+ assert.equal(below.phase,'below-horizon');assert.equal(below.geometricPhase,'penumbral');
+ const total=eclipseTimeline(new Date('2026-03-03T11:30:00Z'),tasik).find(x=>x.body==='Moon');
+ assert.equal(total.phase,'total');
+});
+
+
+test('discloses when the first sunset after conjunction is not the reference eve',()=>{
+ const site=SITES.find(x=>x.id==='tasik');
+ const p={start:'2026-02-18',year:1447,month:9,day:1},r=calculateHisab(p,site);
+ assert.equal(isoDay(r.conj,site),'2026-02-17');
+ assert.equal(isoDay(r.sunset,site),'2026-02-18');
+ assert.deepEqual(hisabDateContext(p,site,r.sunset),{referenceDate:'2026-02-18',observationDate:'2026-02-18',offsetFromReferenceEveDays:1});
+ const normal=calculateHisab({start:'2013-08-08',year:1434,month:10,day:1},site);
+ assert.equal(hisabDateContext(normal.period,site,normal.sunset).offsetFromReferenceEveDays,0);
+});
+
+test('reference eve evaluates the requested sunset without treating pre-conjunction as a new crescent',async()=>{
+ const site=SITES.find(s=>s.id==='tasik'), period={start:'2026-02-18',year:1447,month:9,day:1};
+ const result=calculateHisab(period,site,'comparison','reference-eve');
+ assert.equal(isoDay(result.sunset,site),'2026-02-17');
+ assert.equal(result.observationMode,'reference-eve');
+ assert.ok(result.age<0);assert.equal(result.meets,null);assert.equal(result.models.modern.meets,null);
+ assert.equal(result.models.adDurrul.meets,null);assert.equal(result.models.adDurrul.muktsulApplicable,false);
+ assert.equal(result.models.adDurrul.muktsulReason,'before-conjunction');
+ assert.equal(result.models.adDurrul.estimatedMoonset,null);
+ assert.throws(()=>calculateHisab(period,site,'comparison','invented'),/Pilihan sunset tidak valid/);
+ const post=body=>worker.fetch(new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),{},{});
+ const response=await post({site:'tasik',start:period.start,method:'comparison',observationMode:'reference-eve'});
+ assert.equal(response.status,200);const saved=await response.json();
+ assert.equal(saved.observationMode,'reference-eve');assert.equal(saved.sunset,result.sunset);assert.equal(saved.meets,null);
+ assert.equal((await post({site:'tasik',start:period.start,method:'comparison',observationMode:'other'})).status,400);
+ const fallback=await post({site:'tasik',start:period.start,method:'comparison'});
+ assert.equal((await fallback.json()).observationMode,'after-conjunction');
+});
+
+test('reference-eve sunset after conjunction retains the normal threshold calculation',()=>{
+ const site=SITES.find(s=>s.id==='tasik'),p={start:'2013-08-08',year:1434,month:10,day:1};
+ const r=calculateHisab(p,site,'comparison','reference-eve');
+ assert.ok(r.age>0);assert.equal(r.models.modern.meets,meetsMabims(r.moon.alt,r.elongation));
+ assert.equal(r.models.adDurrul.muktsulReason,null);
+});
+
+test('hisab API reports unavailable polar sunset as unprocessable, not a server crash',async()=>{
+ const request=new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'custom',location:{city:'Kutub',lat:90,lon:0,elev:0,offset:0},start:'2026-07-15',method:'comparison',observationMode:'reference-eve'})});
+ const response=await worker.fetch(request,{},{});
+ assert.equal(response.status,422);
+ assert.match(JSON.stringify(await response.json()),/Matahari terbenam tidak ditemukan/);
+});
+
+test('manual observation date is explicit, validated, and preserved by the API',async()=>{
+ const site=SITES.find(s=>s.id==='tasik'),p={start:'2026-02-18',year:1447,month:9,day:1};
+ const result=calculateHisab(p,site,'comparison','manual-date','2026-02-19');
+ assert.equal(isoDay(result.sunset,site),'2026-02-19');
+ assert.equal(result.observationMode,'manual-date');assert.equal(result.observationDate,'2026-02-19');
+ assert.ok(result.age>0);assert.equal(result.meets,meetsMabims(result.moon.alt,result.elongation));
+ const before=calculateHisab(p,site,'comparison','manual-date','2026-02-16');
+ assert.ok(before.age<0);assert.equal(before.meets,null);assert.equal(before.models.adDurrul.muktsulReason,'before-conjunction');
+ for(const bad of ['',undefined,'2026-02-30','2026-02-24','not-a-date']) assert.throws(()=>calculateHisab(p,site,'comparison','manual-date',bad),/Tanggal pengamatan/);
+ const call=observationDate=>worker.fetch(new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'tasik',start:p.start,method:'comparison',observationMode:'manual-date',observationDate})}),{},{});
+ const response=await call('2026-02-19');assert.equal(response.status,200);const data=await response.json();
+ assert.equal(data.observationMode,'manual-date');assert.equal(data.observationDate,'2026-02-19');assert.equal(data.sunset,result.sunset);
+ assert.equal((await call('2026-02-30')).status,422);assert.equal((await call('2026-02-24')).status,422);
+});
+
+
+test('manual date resolves the matching reference month across years and zones',()=>{
+ for(const offset of [-12,0,7,14]) {
+  const site={...SITES[0],offset};
+  for(const date of ['2026-02-13','2026-02-17','2026-02-19','2026-02-23'])
+   assert.deepEqual(periodNearObservationDate(date,9,site),{start:'2026-02-18',day:1,month:9,year:1447});
+  assert.deepEqual(periodNearObservationDate('2013-07-08',9,site),{start:'2013-07-09',day:1,month:9,year:1434});
+ }
+ for(const bad of ['2026-02-12','2026-02-24']) assert.throws(()=>periodNearObservationDate(bad,9,SITES[0]),/Tidak ada tanggal 1/);
+ for(const bad of ['', '2026-02-30','2026-2-18']) assert.throws(()=>periodNearObservationDate(bad,9,SITES[0]),/tidak valid/);
+ assert.throws(()=>periodNearObservationDate('2026-02-18',10,SITES[0]),/Tidak ada tanggal 1/);
+});
+
+
+test('hybrid refraction below application cutoff is unavailable, never fabricated as zero',()=>{
+ const p={start:'2026-02-18',year:1447,month:9,day:1},site=SITES[0];
+ const k=calculateHisab(p,site,'comparison','manual-date','2026-02-16').models.adDurrul;
+ assert.ok(k.geocentricAltitude < -4.3);assert.equal(k.refraction,null);
+ assert.equal(k.secondaryCorrectionsApplied,false);assert.equal(k.topocentricAltitude,k.parallaxCorrectedAltitude);
+ const nearby=calculateHisab(p,site,'comparison','manual-date','2026-02-17').models.adDurrul;
+ assert.ok(Number.isFinite(nearby.refraction));assert.equal(nearby.secondaryCorrectionsApplied,false);
+});
+
+test('book azimuth keeps literal source subtraction even across zero degrees',()=>{
+ const p={start:'2026-07-15',year:1448,month:2,day:1};
+ const site={...SITES[0],lat:63,lon:-180,elev:0,offset:0};
+ const k=calculateHisab(p,site,'comparison','manual-date','2026-07-10').models.adDurrul;
+ assert.ok(k.moon.az<30 && k.sun.az>300);
+ assert.equal(k.azimuthDifference,k.moon.az-k.sun.az);
+ assert.ok(k.azimuthDifference < -300);assert.ok(k.azimuthComparison.shortest>0);
+ assert.equal(k.position,'south');assert.equal(k.azimuthComparison.crossesSeam,true);
+ assert.ok(Math.abs(Math.cos(k.azimuthDifference*Math.PI/180)-Math.cos(k.azimuthComparison.shortest*Math.PI/180))<1e-12);
 });

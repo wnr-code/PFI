@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { pilihPengamatanKitab } from '../lib/adDurrulObservation.js';
 
-export function PilihPengamatanKitab({t,motion,onApply,onInvalidate}) {
+export function PilihPengamatanKitab({t,motion,active,onApply,onInvalidate}) {
   const [input,setInput]=useState({latitude:'',elevation:'',zone:''});
   const [result,setResult]=useState(null);
   const [error,setError]=useState('');
   useEffect(()=>{setResult(null);setError('');},[motion.year,motion.month,motion.longitude]);
+  useEffect(()=>{if(!active)setResult(null);},[active]);
   useEffect(()=>{if(result && (motion.day !== String(result.observationDay) || motion.time !== result.sunset.lmt.time)) setResult(null);},[motion.day,motion.time,result]);
   const edit=(key,value)=>{onInvalidate();setInput(current=>({...current,[key]:value}));setResult(null);setError('');};
   const calculate=()=>{
     try{
       if([motion.year,motion.month,motion.longitude,...Object.values(input)].some(v=>!v.trim())) throw new Error('Lengkapi tahun dan bulan yang berakhir, lokasi, elevasi serta zona waktu.');
       const output=pilihPengamatanKitab({year:Number(motion.year),month:Number(motion.month),longitude:Number(motion.longitude),latitude:Number(input.latitude),elevation:Number(input.elevation),zone:Number(input.zone)});
-      setResult(output);setError('');onApply(output);
+      setResult(output);setError('');onApply(output,{latitude:Number(input.latitude),elevation:Number(input.elevation)});
     } catch(e){setResult(null);setError(e.message || t('Pemilihan tanggal tidak berhasil.','Could not select an observation date.'));}
   };
   return <details className="ghurub-kit book-observation">

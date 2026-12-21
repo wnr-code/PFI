@@ -42,7 +42,7 @@ export function puncakLokalMatahariKitab(input={}) {
  const magnitude=(rp-m)/(rp+sp);
  const altitude=deg(Math.asin(Math.max(-1,Math.min(1,sin(latitude)*sin(s.d)+cos(latitude)*cos(s.d)*cos(s.H)))));
  const x=sin(s.d)*cos(latitude)-cos(s.d)*sin(latitude)*cos(s.H),y=-cos(s.d)*sin(s.H);
- const azimuth=Math.hypot(x,y)<1e-12?null:((deg(Math.atan2(y,x))%360)+360)%360;
+ const azimuth=Math.abs(latitude)===90||Math.hypot(x,y)<1e-12?null:((deg(Math.atan2(y,x))%360)+360)%360;
  return {trace,tk:offset,...clock(TD+offset-deltaT/3600),altitude,azimuth,magnitude,rp,sp,m,kind:jenisLokalMatahariKitab(magnitude,m,sp)};
 }
 
@@ -53,7 +53,7 @@ export function kontakLokalMatahariKitab(input={}) {
  const position=(d,H)=>{
   const altitude=deg(Math.asin(Math.max(-1,Math.min(1,sin(latitude)*sin(d)+cos(latitude)*cos(d)*cos(H)))));
   const x=sin(d)*cos(latitude)-cos(d)*sin(latitude)*cos(H),y=-cos(d)*sin(H);
-  return {altitude,azimuth:Math.hypot(x,y)<1e-12?null:((deg(Math.atan2(y,x))%360+360)%360)};
+  return {altitude,azimuth:Math.abs(latitude)===90||Math.hypot(x,y)<1e-12?null:((deg(Math.atan2(y,x))%360+360)%360)};
  };
  const n=Math.sqrt(s.n2),cross=s.a*s.v-s.u*s.b;
  const ratio=cross/(n*peak.rp);

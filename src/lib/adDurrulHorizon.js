@@ -1,5 +1,6 @@
 import { dataMatahariBulanKitab } from './adDurrulHilal.js';
 import { nurulHilalAdDurrul } from './adDurrul.js';
+import { bookAzimuthDifference } from './angles.js';
 
 const rad = d => d * Math.PI / 180;
 const deg = r => r * 180 / Math.PI;
@@ -9,6 +10,17 @@ const tan = d => Math.tan(rad(d));
 const clamp = n => Math.max(-1, Math.min(1, n));
 const norm = n => ((n % 360) + 360) % 360;
 const signed = n => norm(n + 180) - 180;
+
+// North/east components of the horizontal unit vector. At zenith/nadir
+// both vanish, so azimuth and the book's azimuth-dependent terms are undefined.
+export function azimuthHorizonKitab(latitude, declination, hourAngle) {
+  if (![latitude, declination, hourAngle].every(Number.isFinite) || Math.abs(latitude)>90 || Math.abs(declination)>90) throw new RangeError('Koordinat untuk azimut tidak valid.');
+  if (Math.abs(latitude)===90) throw new RangeError('Azimut tidak terdefinisi di kutub geografis tanpa acuan meridian.');
+  const north = cos(latitude)*sin(declination)-sin(latitude)*cos(declination)*cos(hourAngle);
+  const east = -cos(declination)*sin(hourAngle);
+  if (Math.hypot(north,east)<1e-12) throw new RangeError('Azimut tidak terdefinisi di zenit atau nadir.');
+  return norm(deg(Math.atan2(east,north)));
+}
 
 // Ad-Durrul Aniq printed pp. 25–29, 41–43: a worksheet evaluated with
 // book motion at the estimated local mean sunset, not a modern ephemeris.
@@ -26,17 +38,19 @@ export function horizonHilalKitab({motion, latitude, longitude, elevation} = {})
   const dip = (1.76 / 60) * Math.sqrt(elevation);
   const hm = -(sdSun + 34.5 / 60 + dip);
   const cosGm = -tan(latitude)*tan(data.solarDeclination) + sin(hm)/(cos(latitude)*cos(data.solarDeclination));
-  if (!Number.isFinite(cosGm) || cosGm < -1 || cosGm > 1) throw new RangeError('Ghurub tidak tersedia untuk lokasi dan data tersebut.');
-  const gm = deg(Math.acos(clamp(cosGm)));
+  // A tangent at noon/midnight is not a descending sunset crossing.
+  // Reject the numerical boundary consistently with ghurubWasatyKitab.
+  if (!Number.isFinite(cosGm) || Math.abs(cosGm) >= 1-1e-12) throw new RangeError('Ghurub tidak tersedia atau tepat pada batas singgung untuk lokasi dan data tersebut.');
+  const gm = deg(Math.acos(cosGm));
   const e = signed(motion.S - data.solarRightAscension) / 15;
   const sunsetLmtHours = 12 + gm/15 - e;
-  // atan2 uses north=0°, east=90°, south=180°, west=270°.
-  const azimuth = (hourAngle, dec) => norm(deg(Math.atan2(-sin(hourAngle), cos(latitude)*tan(dec)-sin(latitude)*cos(hourAngle))));
-  const azSun = azimuth(gm, data.solarDeclination);
+  // North=0°, east=90°; do not assign an arbitrary azimuth at zenith/nadir.
+  const azSun = azimuthHorizonKitab(latitude, data.solarDeclination, gm);
   const gc = norm(motion.ST - data.lunarRightAscension + longitude);
   const hc = deg(Math.asin(clamp(sin(latitude)*sin(data.lunarDeclination)+cos(latitude)*cos(data.lunarDeclination)*cos(gc))));
-  const azMoon = azimuth(gc, data.lunarDeclination);
-  const z = signed(azMoon - azSun);
+  const azMoon = azimuthHorizonKitab(latitude, data.lunarDeclination, gc);
+  const azimuthComparison = bookAzimuthDifference(azMoon, azSun);
+  const z = azimuthComparison.raw;
   const hp = deg(Math.asin(clamp(6378.14/data.lunarDistanceKm)));
   const parallax = hp*cos(hc);
   const afterParallax = hc-parallax;
@@ -52,5 +66,5 @@ export function horizonHilalKitab({motion, latitude, longitude, elevation} = {})
   const illumination = nurulHilalAdDurrul({elongation,lunarAnomaly:motion.A,solarAnomaly:motion.m});
   const y = hc-hm;
   const angularDistance = deg(Math.acos(clamp(cos(z)*cos(y))));
-  return {data,sdSun,dip,hm,gm,e,sunsetLmtHours,azSun,gc,hc,azMoon,z,hp,parallax,afterParallax,corrected,refraction,sdMoon,hcPrime,elongation,elongationBook,illumination,y,angularDistance};
+  return {data,sdSun,dip,hm,gm,e,sunsetLmtHours,azSun,gc,hc,azMoon,z,azimuthComparison,hp,parallax,afterParallax,corrected,refraction,sdMoon,hcPrime,elongation,elongationBook,illumination,y,angularDistance};
 }
