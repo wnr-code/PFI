@@ -188,6 +188,8 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hitung Sekarang/i }));
     fireEvent.click(await screen.findByRole('tab', { name: /^Ad-Durrul Aniq$/i }));
     expect(await screen.findByText(/Urutan perhitungan dan rujukan/i)).toBeTruthy();
+    expect(screen.getByRole('region', { name: /Ijtimak tabel kitab/i })).toBeTruthy();
+    expect(screen.getByText(/Data hilal di bawah tetap menggunakan sunset dan ephemeris modern/i)).toBeTruthy();
     expect(screen.getByText('P = HP × cos hc')).toBeTruthy();
     expect(screen.getByText('C = acos(cos z × cos Y)')).toBeTruthy();
     const info = await screen.findByRole('button', { name: /Tinggi geosentris · informasi/i });
