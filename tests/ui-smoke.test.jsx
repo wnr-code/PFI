@@ -718,6 +718,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     context.close.mockClear();
     render(<AuthModal />);
     expect(screen.getByRole('button', { name: /Lanjutkan dengan Google/i })).toBeTruthy();
+    expect(screen.getByRole('link', {name:'Kebijakan Privasi'}).getAttribute('href')).toBe('/kebijakan-privasi');
     expect(document.querySelector('input[type="password"]')).toBeFalsy();
     expect(screen.getByText(/tidak pernah meminta kata sandi Google/i)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Cloudflare D1|R2|Supabase/i);

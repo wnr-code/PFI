@@ -54,7 +54,7 @@ export function AuthModal() {
         <button ref={buttonRef} type="button" className="btn-google" onClick={signIn} disabled={busy || !configured}><LogIn size={19}/>{busy ? t('Menghubungkan…', 'Connecting…') : t('Lanjutkan dengan Google', 'Continue with Google')}</button>
         {!configured && <p className="demo-note">{t('Administrator perlu mengisi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY untuk mengaktifkan Google OAuth.', 'The administrator must configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable Google OAuth.')}</p>}
         <div className="auth-data-policy"><b>{t('Privasi saat masuk', 'Sign-in privacy')}</b><span>{t('Google digunakan hanya untuk memverifikasi identitas Anda', 'Google is used only to verify your identity')}</span><span>{t('Laporan, foto, dan aktivitas dikelola oleh PFI', 'Reports, photos, and activity are managed by PFI')}</span></div>
-        <p className="demo-footer">{t('PFI tidak pernah meminta kata sandi Google Anda.', 'PFI never asks for your Google password.')}</p>
+        <p className="demo-footer">{t('PFI tidak pernah meminta kata sandi Google Anda.', 'PFI never asks for your Google password.')} <a href="/kebijakan-privasi">{t('Kebijakan Privasi','Privacy Policy')}</a></p>
       </div>
     </section>
   </div>;

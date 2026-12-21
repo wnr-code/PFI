@@ -11,6 +11,10 @@ import { go } from '../src/state.jsx';
 afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme; delete document.documentElement.dataset.redVision; vi.restoreAllMocks(); });
 const view = () => render(<ThemeProvider><Topbar/><Pengaturan/></ThemeProvider>);
 describe('local appearance', () => {
+  it('offers a public privacy policy from settings', () => {
+    view();
+    expect(screen.getByRole('link',{name:/Kebijakan Privasi/}).getAttribute('href')).toBe('/kebijakan-privasi');
+  });
   it('shows only the five requested palettes and defaults to Monochrome', () => {
     view();
     const group = screen.getByRole('group',{name:'Pilihan tema'});

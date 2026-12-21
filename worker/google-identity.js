@@ -1,0 +1,50 @@
+// Foundations only: not connected to any HTTP endpoint or login button yet.
+// Google OpenID Connect: https://developers.google.com/identity/openid-connect/openid-connect
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+const GOOGLE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+const GOOGLE_AUTHORIZATION_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const randomValue = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+};
+const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+
+// Store these values server-side, bind the transaction to the initiating
+// browser, expire it promptly, and consume it once before using a callback.
+// Generating them alone does NOT implement a secure OAuth flow.
+export async function createGoogleTransaction({ clientId, redirectUri }) {
+  if (typeof clientId !== 'string' || !clientId.trim()) throw new TypeError('Google client ID diperlukan.');
+  let redirect;
+  try { redirect = new URL(redirectUri); } catch { throw new TypeError('Redirect URI tidak valid.'); }
+  if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.search || redirect.hash || redirect.pathname !== '/api/auth/google/callback') {
+    throw new TypeError('Redirect URI Google harus HTTPS dan menggunakan path callback yang ditentukan.');
+  }
+  const state = randomValue(), nonce = randomValue(), verifier = randomValue();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const authorizationUrl = new URL(GOOGLE_AUTHORIZATION_ENDPOINT);
+  authorizationUrl.search = new URLSearchParams({
+    client_id: clientId.trim(), redirect_uri: redirect.href, response_type: 'code', scope: 'openid email profile',
+    state, nonce, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256', prompt: 'select_account',
+  }).toString();
+  return { state, nonce, verifier, authorizationUrl: authorizationUrl.href };
+}
+
+// `keySet` permits a local test JWKS only; production callers must use the
+// default hard-coded Google JWKS, never a key URL from a request or token.
+export async function verifyGoogleIdToken(token, { clientId, nonce }, keySet = GOOGLE_JWKS) {
+  if (typeof token !== 'string' || !token || typeof clientId !== 'string' || !clientId.trim() || typeof nonce !== 'string' || !nonce) {
+    throw new TypeError('Token, client ID dan nonce diperlukan.');
+  }
+  const { payload } = await jwtVerify(token, keySet, {
+    issuer: ['https://accounts.google.com', 'accounts.google.com'],
+    audience: clientId.trim(), algorithms: ['RS256'],
+    requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce'],
+    maxTokenAge: '15m', clockTolerance: 30,
+  });
+  if (payload.nonce !== nonce || typeof payload.sub !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(payload.sub)) throw new Error('Identitas Google tidak valid.');
+  // Google requires azp to identify this client when multiple audiences occur.
+  if ((Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== clientId.trim()) || (payload.azp != null && payload.azp !== clientId.trim())) throw new Error('Authorized party tidak valid.');
+  if (typeof payload.email !== 'string' || !payload.email || payload.email_verified !== true) throw new Error('Email Google terverifikasi diperlukan.');
+  return { provider: 'google', subject: payload.sub, email: payload.email, name: typeof payload.name === 'string' ? payload.name : '', picture: typeof payload.picture === 'string' ? payload.picture : '' };
+}
