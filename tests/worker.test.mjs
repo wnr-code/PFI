@@ -512,7 +512,7 @@ test('hybrid book horizon rejects unspecified hc minus parallax boundary', () =>
 });
 
 test('new observation sites preserve cited coordinates, elevation, offsets and stable IDs',()=>{
- const cases=[['bmkg-bali',-(8+44/60+19/3600),115+10/60+43/3600,54,8],['pekalongan-ppnp',-(6+51/60+32.86/3600),109+41/60+32.47/3600,6,7],['bandung-albiruni',-(6+54/60+12/3600),107+36/60+32/3600,750,7],['pob-cibeas',-(7+4/60+26.2/3600),106+31/60+52.7/3600,137,7],['bosscha-itb',-(6+49/60),107+36/60,1310,7]];
+ const cases=[['cirebon-baro-gebang',-(6+48/60+22.58/3600),108+43/60+50.96/3600,2,7],['bmkg-bali',-(8+44/60+19/3600),115+10/60+43/3600,54,8],['pekalongan-ppnp',-(6+51/60+32.86/3600),109+41/60+32.47/3600,6,7],['bandung-albiruni',-(6+54/60+12/3600),107+36/60+32/3600,750,7],['pob-cibeas',-(7+4/60+26.2/3600),106+31/60+52.7/3600,137,7],['bosscha-itb',-(6+49/60),107+36/60,1310,7]];
  assert.equal(new Set(SITES.map(s=>s.id)).size,SITES.length);
  for(const [id,lat,lon,elev,offset] of cases){
   const site=SITES.find(s=>s.id===id);assert.ok(site);assert.equal(site.lat,lat);assert.equal(site.lon,lon);assert.equal(site.elev,elev);assert.equal(site.offset,offset);assert.match(site.sourceUrl,/^https:\/\//);
@@ -632,4 +632,23 @@ test('book azimuth keeps literal source subtraction even across zero degrees',()
  assert.ok(k.azimuthDifference < -300);assert.ok(k.azimuthComparison.shortest>0);
  assert.equal(k.position,'south');assert.equal(k.azimuthComparison.crossesSeam,true);
  assert.ok(Math.abs(Math.cos(k.azimuthDifference*Math.PI/180)-Math.cos(k.azimuthComparison.shortest*Math.PI/180))<1e-12);
+});
+
+test('Baro Gebang preset reaches the Worker calculation with the same numerical results as its manual coordinates', async () => {
+  const site = SITES.find(s => s.id === 'cirebon-baro-gebang');
+  const post = async body => {
+    const response = await worker.fetch(new Request('https://pfi.test/api/hisab', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }), {}, {});
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const common = { start: '2022-05-02', method: 'comparison', observationMode: 'reference-eve' };
+  const preset = await post({ ...common, site: site.id });
+  const manual = await post({ ...common, site: 'custom', location: site });
+  assert.equal(preset.sunset, manual.sunset);
+  assert.equal(preset.conj, manual.conj);
+  assert.deepEqual(preset.moon, manual.moon);
+  assert.equal(preset.elongation, manual.elongation);
+  assert.deepEqual(preset.models, manual.models);
 });
