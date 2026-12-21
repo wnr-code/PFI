@@ -12,10 +12,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 const authHarness = vi.hoisted(() => ({ callback: null }));
 
-vi.mock('../src/lib/supabase.js', () => ({
-  isAuthConfigured: () => true,
-  supabase: { auth: { getSession: vi.fn(async () => ({ data: { session: null } })) } },
-}));
 vi.mock('../src/lib/api.js', () => ({
   authApi: {
     getIdentitySession: vi.fn(async () => ({ data: { session: null } })),
@@ -24,7 +20,8 @@ vi.mock('../src/lib/api.js', () => ({
       queueMicrotask(() => callback('INITIAL_SESSION', null));
       return { data: { subscription: { unsubscribe() {} } } };
     }),
-    signOut: vi.fn(),
+    signOut: vi.fn(async () => {}),
+    isExplicitlySignedOut: vi.fn(() => false),
   },
   api: vi.fn(async (path) => path === '/api/session' ? { account: null } : []),
   offlineStore: vi.fn(),
@@ -36,7 +33,7 @@ import { api, authApi } from '../src/lib/api.js';
 
 function Status() { const { ready, loc, events, data, logout } = usePFI(); return <><div>{ready ? 'ready' : 'loading'}|{loc.city}|{events.length}|{data.account?.email || 'anonymous'}</div><button onClick={logout}>logout</button></>; }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.clearAllMocks(); authApi.getIdentitySession.mockResolvedValue({ data: { session: null } }); authApi.isExplicitlySignedOut.mockReturnValue(false); });
 
 describe('PFI provider lifecycle', () => {
   it('moves from loading to ready after Cloudflare session initialization', async () => {
@@ -48,7 +45,7 @@ describe('PFI provider lifecycle', () => {
   it('loads member groups and agendas and clears them on logout', async () => {
     function MemberData() { const { data, logout } = usePFI(); return <><div data-testid="member-data">{data.groups.join(',')}|{data.agendas.map((a) => a.title).join(',')}</div><button onClick={logout}>logout</button></>; }
     window.scrollTo = vi.fn();
-    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'token' } } });
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { direct: true, expiresAt: 123 } } });
     api.mockImplementation(async (path) => path === '/api/session'
       ? { account: { id: 'member', name: 'Member', email: 'member@example.com' }, groups: ['g1'], history: [] }
       : path === '/api/agendas' ? [{ title: 'Rukyat bersama' }] : []);
@@ -58,9 +55,9 @@ describe('PFI provider lifecycle', () => {
     expect(screen.getByTestId('member-data').textContent).toBe('|');
   });
 
-  it('shows the PFI account after a Google identity session is established', async () => {
+  it('shows the PFI account after a direct Google session is established', async () => {
     window.scrollTo = vi.fn();
-    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'token' } } });
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { direct: true, expiresAt: 123 } } });
     api.mockImplementation(async (path) => path === '/api/session'
       ? { account: { id: 'google-user-1', name: 'Pengamat PFI', email: 'pengamat@example.com' }, prefs: {} }
       : []);
@@ -70,7 +67,7 @@ describe('PFI provider lifecycle', () => {
 
   it('does not let a delayed signed-in event restore the account after logout', async () => {
     window.scrollTo = vi.fn();
-    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'token' } } });
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { direct: true } } });
     api.mockImplementation(async (path) => path === '/api/session'
       ? { account: { id: 'google-user-3', name: 'Akun Keluar', email: 'keluar@example.com' }, prefs: {} }
       : []);
@@ -78,27 +75,22 @@ describe('PFI provider lifecycle', () => {
     await waitFor(() => expect(screen.getByText(/keluar@example\.com$/)).toBeTruthy());
     fireEvent.click(screen.getByText('logout'));
     await waitFor(() => expect(screen.getByText(/anonymous$/)).toBeTruthy());
-    await act(async () => authHarness.callback('SIGNED_IN', { access_token: 'stale-token' }));
+    authApi.getIdentitySession.mockResolvedValue({ data: { session: { direct: true } } });
+    await act(async () => authHarness.callback('SIGNED_IN', { direct: true }));
     expect(screen.getByText(/anonymous$/)).toBeTruthy();
   });
 
-  it('shows verified Google identity while D1 profile provisioning catches up', async () => {
+  it('does not invent a browser identity when the D1 profile is unavailable', async () => {
     window.scrollTo = vi.fn();
-    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: {
-      access_token: 'fresh-google-token',
-      user: { id: 'google-fallback', email: 'fallback@example.com', user_metadata: { name: 'Identitas Google' } },
-    } } });
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { direct: true } } });
     api.mockImplementation(async (path) => path === '/api/session' ? { account: null, prefs: {} } : []);
     render(<Provider><Status /></Provider>);
-    await waitFor(
-      () => expect(screen.getByText(/^ready\|Tasikmalaya\|.*\|fallback@example\.com$/)).toBeTruthy(),
-      { timeout: 2500 }
-    );
+    await waitFor(() => expect(screen.getByText(/^ready\|Tasikmalaya\|.*\|anonymous$/)).toBeTruthy(), { timeout: 2500 });
   });
 
   it('retries a temporarily unavailable profile without discarding Google login', async () => {
     window.scrollTo = vi.fn();
-    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { access_token: 'fresh-token' } } });
+    authApi.getIdentitySession.mockResolvedValueOnce({ data: { session: { direct: true } } });
     let sessionRequests = 0;
     api.mockImplementation(async (path) => {
       if (path !== '/api/session') return [];

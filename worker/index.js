@@ -3,6 +3,15 @@
 // Project support: https://trakteer.id/lanteraku/tip
 // AI-assisted implementation; reviewed and maintained by the project maintainer.
 import { SITES, calculateHisab, hijri, localTime } from '../src/lib/astro.js';
+import {
+  ensureUserSchema, ensureUsername, findUserProfile, normalizeUsername, normalizeWhatsApp,
+} from './user-schema.js';
+import {
+  GOOGLE_CALLBACK_PATH, beginGoogleLogin, googleCallback, googleLogout, googleSession,
+  guardGoogleCsrf, findGoogleSessionUser, googleConfig,
+} from './google-auth.js';
+
+export { ensureUserSchema, usernameBase, usernameCandidate } from './user-schema.js';
 
 /**
  * PFI Cloudflare Worker API (migration phase 1).
@@ -11,8 +20,8 @@ import { SITES, calculateHisab, hijri, localTime } from '../src/lib/astro.js';
  * tested at this stage. Do not point production traffic at it until the
  * remaining legacy routes have been migrated and integration-tested.
  *
- * Required Worker vars/secrets:
- *   SUPABASE_URL, SUPABASE_ANON_KEY
+ * Required Google vars/secrets for authentication:
+ *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI
  * Bindings:
  *   falaq (D1), r2falaq (R2)
  */
@@ -40,19 +49,8 @@ function publicDiagnostic(error) {
   if (/UNIQUE constraint failed/i.test(message)) return { code: 'DATABASE_UNIQUE_CONFLICT', detail: 'Data akun bertabrakan dengan akun yang sudah tersimpan.' };
   if (/no such table|no such column|has no column named/i.test(message)) return { code: 'DATABASE_SCHEMA_MISMATCH', detail: 'Struktur basis data Production belum sesuai dengan aplikasi.' };
   if (/D1|SQLITE|database/i.test(message)) return { code: 'DATABASE_OPERATION_FAILED', detail: 'Penyimpanan profil akun gagal diproses.' };
-  if (/Supabase identity verification is not configured/i.test(message)) return { code: 'IDENTITY_NOT_CONFIGURED', detail: 'Konfigurasi verifikasi identitas belum lengkap.' };
   if (/fetch|network|upstream/i.test(message)) return { code: 'IDENTITY_UPSTREAM_FAILED', detail: 'Layanan verifikasi identitas tidak dapat dihubungi.' };
   return { code: 'INTERNAL_ERROR', detail: 'Terjadi kesalahan internal yang belum dikenali.' };
-}
-
-// Accept both Worker runtime names and the existing Vite-prefixed names.
-// These values must be configured as runtime bindings in Cloudflare Preview;
-// build-time frontend variables alone are not exposed to the Worker.
-function supabaseRuntimeConfig(env) {
-  return {
-    url: String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim(),
-    anonKey: String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || '').trim(),
-  };
 }
 
 // Pending rukyat reports are private to their owner and authorized reviewers.
@@ -71,7 +69,8 @@ export function normalizeHisabSite(siteId, location) {
 }
 
 export function canViewPost(post, profile) {
-  if (post?.type !== 'rukyat' || post.status === 'verified') return true;
+  if (!post) return false;
+  if (post.type !== 'rukyat' || post.status === 'verified') return true;
   return Boolean(profile && (profile.id === post.user_id || ['reviewer', 'admin'].includes(profile.role)));
 }
 
@@ -214,128 +213,39 @@ function uuid() {
   return crypto.randomUUID();
 }
 
-async function identity(request, env) {
-  const value = request.headers.get('authorization') || '';
-  const match = value.match(/^Bearer\s+(.+)$/i);
-  if (!match) return null;
-  const auth = supabaseRuntimeConfig(env);
-  if (!auth.url || !auth.anonKey) {
-    throw new Error('Supabase identity verification is not configured.');
-  }
-
-  // Ask Supabase Auth to validate the access token. Never trust user metadata
-  // or decode a JWT without verifying its signature.
-  const response = await fetch(new URL('/auth/v1/user', auth.url), {
-    headers: {
-      apikey: auth.anonKey,
-      authorization: `Bearer ${match[1]}`,
-    },
-  });
-  if (!response.ok) {
-    const reason = await response.text().catch(() => '');
-    console.error('PFI identity token rejected', { status: response.status, reason: reason.slice(0, 300) });
-    return null;
-  }
-  const user = await response.json();
-  if (!user?.id || !user?.email) {
-    console.error('PFI identity response is incomplete', { hasId: Boolean(user?.id), hasEmail: Boolean(user?.email) });
-    return null;
-  }
-  return { id: user.id, email: user.email, name: user.user_metadata?.name || user.user_metadata?.full_name || user.email, avatarUrl: user.user_metadata?.avatar_url || user.user_metadata?.picture || '' };
-}
-
-const requiredUserColumns = {
-  name: "TEXT NOT NULL DEFAULT ''",
-  org: "TEXT NOT NULL DEFAULT ''",
-  bio: "TEXT NOT NULL DEFAULT ''",
-  avatar_url: "TEXT NOT NULL DEFAULT ''",
-  cover_theme: "TEXT NOT NULL DEFAULT 'orbit'",
-  role: "TEXT NOT NULL DEFAULT 'observer'",
-  verification: "TEXT NOT NULL DEFAULT 'none'",
-  evidence: "TEXT NOT NULL DEFAULT ''",
-  review_note: "TEXT NOT NULL DEFAULT ''",
-  prefs: "TEXT NOT NULL DEFAULT '{}'",
-  created: "TEXT NOT NULL DEFAULT ''",
-  updated: "TEXT NOT NULL DEFAULT ''",
-  username: "TEXT NOT NULL DEFAULT ''",
-  username_updated_at: "TEXT NOT NULL DEFAULT ''",
-};
-
-export function usernameBase(name) {
-  const slug = String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
-  return slug.length >= 3 ? slug : 'pengamat';
-}
-
-async function ensureUsername(database, userId, name) {
-  const current = await database.prepare('SELECT username FROM users WHERE id = ?').bind(userId).first();
-  if (current?.username) return current.username;
-  const base = usernameBase(name);
-  for (let suffix = 1; suffix <= 9999; suffix += 1) {
-    const candidate = suffix === 1 ? base : `${base}-${suffix}`;
-    try {
-      const result = await database.prepare("UPDATE users SET username = ?, updated = datetime('now') WHERE id = ? AND username = ''")
-        .bind(candidate, userId).run();
-      if (result?.meta?.changes || result?.success) {
-        const saved = await database.prepare('SELECT username FROM users WHERE id = ?').bind(userId).first();
-        if (saved?.username) return saved.username;
-      }
-    } catch (error) {
-      if (!/UNIQUE constraint failed/i.test(String(error?.message || error))) throw error;
-    }
-  }
-  throw new Error('Username unik tidak dapat dibuat.');
-}
-
-// Early Production used an older users table. CREATE TABLE IF NOT EXISTS does
-// not add newer columns, so upgrade only the missing, statically defined fields
-// while preserving every existing account and related row.
-export async function ensureUserSchema(database) {
-  if (!database?.prepare) throw new Error('D1 binding is unavailable');
-  const result = await database.prepare('PRAGMA table_info(users)').all();
-  const existing = new Set((result.results || []).map((column) => column.name));
-  if (!existing.has('id') || !existing.has('email')) {
-    throw new Error('D1 schema mismatch: users.id and users.email are required');
-  }
-  for (const [column, definition] of Object.entries(requiredUserColumns)) {
-    if (!existing.has(column)) {
-      await database.prepare(`ALTER TABLE users ADD COLUMN ${column} ${definition}`).run();
-    }
-  }
-  await database.prepare("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username <> ''").run();
-}
-
 async function profileFor(request, env) {
-  const who = await identity(request, env);
-  if (!who) return null;
+  // Only the server-validated, HttpOnly Google session can establish identity.
+  // Authorization headers and unverified browser claims are never accepted.
+  const googleWho = await findGoogleSessionUser(request, env);
+  if (!googleWho) return null;
 
   await ensureUserSchema(env.falaq);
-  const upsert = env.falaq.prepare(`
-    INSERT INTO users (id, email, name, avatar_url, created)
-    VALUES (?, ?, ?, ?, datetime('now'))
-    ON CONFLICT(id) DO UPDATE SET
-      email = excluded.email,
-      name = CASE WHEN users.name = '' THEN excluded.name ELSE users.name END,
-      avatar_url = CASE WHEN users.avatar_url = '' THEN excluded.avatar_url ELSE users.avatar_url END,
-      updated = datetime('now')
-    WHERE users.email != excluded.email OR users.name = '' OR users.avatar_url = ''
-  `).bind(who.id, who.email, who.name, who.avatarUrl);
-  const select = env.falaq.prepare(
-    'SELECT id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created,prefs FROM users WHERE id = ?'
-  ).bind(who.id);
-
-  // D1 batch guarantees the profile read runs after its upsert on the same
-  // database transaction. Separate write/read calls can observe different
-  // points when D1 routing or replication is active.
-  const [, profileResult] = await env.falaq.batch([upsert, select]);
-  let profile = profileResult?.results?.[0] || null;
-  if (profile && !profile.username) {
-    await ensureUsername(env.falaq, who.id, profile.name || who.name);
-    profile = await env.falaq.prepare(
-      'SELECT id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created,prefs FROM users WHERE id = ?'
-    ).bind(who.id).first();
+  let profile = await findUserProfile(env.falaq, googleWho.id);
+  if (!profile) return null;
+  if (!profile.username) {
+    await ensureUsername(env.falaq, profile.id, profile.name || profile.email);
+    profile = await findUserProfile(env.falaq, profile.id);
   }
   return profile;
+}
+
+const POST_DETAIL_FIELDS = [
+  'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
+  'instrument', 'visibility', 'elevation', 'accuracyMeters',
+];
+
+function publicPostDetails(value) {
+  let details = value;
+  if (typeof details === 'string') {
+    try { details = JSON.parse(details || '{}'); } catch { details = {}; }
+  }
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return {};
+  const safe = {};
+  for (const field of POST_DETAIL_FIELDS) {
+    const fieldValue = details[field];
+    if (fieldValue === null || ['string', 'number', 'boolean'].includes(typeof fieldValue)) safe[field] = fieldValue;
+  }
+  return safe;
 }
 
 async function postView(env, post, profile) {
@@ -352,10 +262,11 @@ async function postView(env, post, profile) {
       ? env.falaq.prepare('SELECT 1 AS yes FROM likes WHERE post_id = ? AND user_id = ?').bind(post.id, userId).first()
       : null,
   ]);
-  let details = {};
-  try { details = JSON.parse(post.details || '{}'); } catch { details = {}; }
+  // Legacy rows can contain arbitrary JSON. Never serialize unknown fields or
+  // nested objects: only approved scalar observation metadata is public.
+  const safeDetails = publicPostDetails(post.details);
   return {
-    ...details,
+    ...safeDetails,
     id: post.id,
     author: post.author,
     authorId: post.user_id,
@@ -544,6 +455,24 @@ export default {
     }
 
     try {
+      // Cookie-authenticated mutations need a session-bound CSRF token. OAuth
+      // start/callback are GET navigations and are protected by state/browser
+      // binding instead.
+      const csrfResponse = await guardGoogleCsrf(request, env);
+      if (csrfResponse) return csrfResponse;
+
+      if (url.pathname === '/api/auth/google/start' && request.method === 'GET') {
+        return await beginGoogleLogin(request, env);
+      }
+      if (url.pathname === GOOGLE_CALLBACK_PATH && request.method === 'GET') {
+        return await googleCallback(request, env);
+      }
+      if (url.pathname === '/api/auth/google/session' && request.method === 'GET') {
+        return await googleSession(request, env);
+      }
+      if (url.pathname === '/api/auth/google/logout' && request.method === 'POST') {
+        return await googleLogout(request, env);
+      }
       if (url.pathname === '/api/health' && request.method === 'GET') {
         // Report real dependency readiness without exposing credentials or IDs.
         const requiredTables = [
@@ -551,8 +480,13 @@ export default {
           'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
           'institution_applications', 'partner_institutions', 'institution_application_reviews',
         ];
+        const google = googleConfig(env);
+        const tablesToCheck = google.configured
+          ? [...requiredTables, 'google_identity_links', 'google_oauth_transactions', 'google_sessions']
+          : requiredTables;
         let database = 'unavailable';
-        let missingTables = [...requiredTables];
+        let missingTables = [...tablesToCheck];
+        let missingColumns = [];
         try {
           if (!env.falaq?.prepare) throw new Error('D1 binding is unavailable');
           const ping = await env.falaq.prepare('SELECT 1 AS ok').first();
@@ -560,28 +494,33 @@ export default {
           database = 'ok';
           const result = await env.falaq.prepare(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN (" +
-            requiredTables.map(() => '?').join(',') + ')'
-          ).bind(...requiredTables).all();
+            tablesToCheck.map(() => '?').join(',') + ')'
+          ).bind(...tablesToCheck).all();
           const found = new Set((result.results || []).map((row) => row.name));
-          missingTables = requiredTables.filter((name) => !found.has(name));
+          missingTables = tablesToCheck.filter((name) => !found.has(name));
+          if (google.configured && !missingTables.includes('google_sessions')) {
+            const columns = await env.falaq.prepare('PRAGMA table_info(google_sessions)').all();
+            const columnNames = new Set((columns.results || []).map((column) => column.name));
+            missingColumns = columnNames.has('csrf_hash') ? [] : ['google_sessions.csrf_hash'];
+          }
         } catch (error) {
           console.error('PFI health check failed:', error?.message || error);
         }
-        const auth = supabaseRuntimeConfig(env);
-        const authConfigured = Boolean(auth.url && auth.anonKey);
-        const authentication = authConfigured ? 'configured'
-          : auth.url ? 'missing_key' : auth.anonKey ? 'missing_url' : 'missing_configuration';
+        const authentication = google.configured ? 'google_direct_configured'
+          : google.clientConfigured ? 'missing_redirect_uri' : 'missing_configuration';
         const storageConfigured = Boolean(
           env.r2falaq && typeof env.r2falaq.put === 'function' && typeof env.r2falaq.get === 'function'
         );
-        const schemaReady = missingTables.length === 0;
-        const ready = database === 'ok' && schemaReady && authConfigured;
+        const schemaReady = missingTables.length === 0 && missingColumns.length === 0;
+        const ready = database === 'ok' && schemaReady && google.configured;
         return json({
           status: ready ? 'ok' : 'degraded',
           runtime: 'cloudflare-workers',
           database,
-          schema: { ready: schemaReady, missingTables },
+          schema: { ready: schemaReady, missingTables, ...(google.configured ? { missingColumns } : {}) },
           authentication,
+          googleAuthentication: google.configured ? 'configured'
+            : google.clientConfigured ? 'missing_redirect_uri' : 'missing_configuration',
           photoStorage: storageConfigured ? 'configured' : 'missing_binding',
           migrationPhase: 1,
         }, ready ? 200 : 503);
@@ -599,6 +538,7 @@ export default {
             id: profile.id, name: profile.name, username: profile.username, email: profile.email,
             org: profile.org, bio: profile.bio, avatarUrl: profile.avatar_url, coverTheme: profile.cover_theme, role: profile.role,
             verification: profile.verification, reviewNote: profile.review_note,
+            whatsapp: profile.whatsapp || '', onboardingRequired: Boolean(profile.onboarding_required),
             created: profile.created,
           },
           prefs: JSON.parse(profile.prefs || '{}'),
@@ -695,8 +635,7 @@ export default {
           ORDER BY p.created DESC LIMIT ?
         `).bind(limit).all();
         return json((rows.results || []).map((row) => {
-          let details = {};
-          try { details = JSON.parse(row.details || '{}'); } catch { /* Invalid details cannot locate a marker. */ }
+          const details = publicPostDetails(row.details);
           return {
             id: row.id, author: row.author, title: row.title, body: row.body, city: row.city,
             date: row.created, type: 'rukyat', status: 'verified', group: '',
@@ -841,14 +780,39 @@ export default {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk untuk mengubah profil.');
         const body = await request.json().catch(() => null);
-        if (!body || typeof body !== 'object') return fail(400, 'Data profil tidak valid.');
-        const name = typeof body.name === 'string' ? body.name.trim() : '';
-        const org = typeof body.org === 'string' ? body.org.trim() : '';
-        const bio = typeof body.bio === 'string' ? body.bio.trim() : '';
-        const avatarUrl = typeof body.avatarUrl === 'string' ? body.avatarUrl.trim() : '';
-        const coverTheme = typeof body.coverTheme === 'string' ? body.coverTheme : 'orbit';
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Data profil tidak valid.');
+        // Omitted fields retain their stored values. This keeps ordinary profile
+        // edits and cover/avatar changes from accidentally clearing identity data.
+        const rawName = body.name === undefined ? profile.name : body.name;
+        const rawOrg = body.org === undefined ? profile.org : body.org;
+        const rawBio = body.bio === undefined ? profile.bio : body.bio;
+        const rawAvatarUrl = body.avatarUrl === undefined ? profile.avatar_url : body.avatarUrl;
+        const rawCoverTheme = body.coverTheme === undefined ? profile.cover_theme : body.coverTheme;
+        if ([rawName, rawOrg, rawBio, rawAvatarUrl, rawCoverTheme].some(value => typeof value !== 'string')) {
+          return fail(400, 'Data profil tidak valid.');
+        }
+        const name = rawName.trim();
+        const org = rawOrg.trim();
+        const bio = rawBio.trim();
+        const avatarUrl = rawAvatarUrl.trim();
+        const coverTheme = rawCoverTheme || 'orbit';
         const allowedCoverThemes = ['orbit','meteors','rings','constellation'];
         if (!allowedCoverThemes.includes(coverTheme)) return fail(400, 'Pilihan sampul profil tidak valid.');
+        let username = profile.username || '';
+        if ('username' in body) {
+          username = typeof body.username === 'string' && body.username.trim() === ''
+            ? '' : normalizeUsername(body.username);
+          if (username === null) return fail(400, 'Username harus 3–30 karakter dengan huruf kecil, angka, atau tanda hubung.');
+        }
+        let whatsapp = profile.whatsapp || '';
+        if ('whatsapp' in body) {
+          whatsapp = normalizeWhatsApp(body.whatsapp);
+          if (whatsapp === null) return fail(400, 'Nomor WhatsApp tidak valid. Gunakan 7–15 digit dengan format internasional.');
+        }
+        const completeOnboarding = body.completeOnboarding === true;
+        if (completeOnboarding && (!username || !whatsapp)) {
+          return fail(400, 'Nama, username, dan nomor WhatsApp wajib diisi untuk menyelesaikan onboarding.');
+        }
         let safeAvatarUrl = '';
         if (avatarUrl) {
           if (avatarUrl.startsWith(`/api/avatars/${encodeURIComponent(profile.id)}`)) safeAvatarUrl = avatarUrl.split('?')[0];
@@ -860,12 +824,21 @@ export default {
         if (name.length < 2 || name.length > 80 || org.length > 120 || bio.length > 360 || safeAvatarUrl.length > 1000) {
           return fail(400, 'Nama, organisasi, atau bio tidak sesuai batas karakter.');
         }
-        await env.falaq.prepare('UPDATE users SET name=?,org=?,bio=?,avatar_url=?,cover_theme=?,updated=? WHERE id=?')
-          .bind(name, org, bio, safeAvatarUrl, coverTheme, new Date().toISOString(), profile.id).run();
+        const onboardingRequired = completeOnboarding ? 0 : Boolean(profile.onboarding_required) ? 1 : 0;
+        try {
+          await env.falaq.prepare('UPDATE users SET name=?,org=?,bio=?,avatar_url=?,cover_theme=?,username=?,whatsapp=?,onboarding_required=?,updated=? WHERE id=?')
+            .bind(name, org, bio, safeAvatarUrl, coverTheme, username, whatsapp, onboardingRequired, new Date().toISOString(), profile.id).run();
+        } catch (error) {
+          if (/UNIQUE constraint failed:\s*users\.username|users_username_unique/i.test(String(error?.message || error))) {
+            return fail(409, 'Username sudah digunakan. Pilih username lain.');
+          }
+          throw error;
+        }
         const updated = await env.falaq.prepare(
-          'SELECT id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created FROM users WHERE id=?'
+          'SELECT id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created,whatsapp,onboarding_required FROM users WHERE id=?'
         ).bind(profile.id).first();
-        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: updated.role, verification: updated.verification, reviewNote: updated.review_note, created: updated.created });
+        if (!updated) return fail(404, 'Profil tidak ditemukan.');
+        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: updated.role, verification: updated.verification, reviewNote: updated.review_note, whatsapp: updated.whatsapp || '', onboardingRequired: Boolean(updated.onboarding_required), created: updated.created });
       }
 
       if (url.pathname === '/api/preferences' && request.method === 'PUT') {
@@ -1175,8 +1148,9 @@ export default {
         if (!profile) return fail(401, 'Silakan masuk.');
         const agenda = await env.falaq.prepare('SELECT * FROM agendas WHERE id=?').bind(agendaMatch[1]).first();
         if (!agenda) return fail(404, 'Agenda tidak ditemukan.');
+        const member = await env.falaq.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').bind(agenda.group_id, profile.id).first();
         const coord = await env.falaq.prepare('SELECT 1 AS yes FROM group_coordinators WHERE group_id=? AND user_id=?').bind(agenda.group_id, profile.id).first();
-        if (!coord || agenda.created_by !== profile.id) return fail(403, 'Hanya koordinator pembuat agenda yang dapat menghapusnya.');
+        if (!member || !coord || agenda.created_by !== profile.id) return fail(403, 'Hanya koordinator pembuat agenda yang masih menjadi anggota dapat menghapusnya.');
         await env.falaq.prepare('DELETE FROM agendas WHERE id=?').bind(agenda.id).run();
         return json({ ok: true });
       }

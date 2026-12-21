@@ -6,18 +6,19 @@
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
 import {build} from 'esbuild';
-import {mkdirSync, copyFileSync, readdirSync, writeFileSync, rmSync} from 'node:fs';
+import {existsSync,mkdirSync, copyFileSync, readdirSync, writeFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 
 async function main(){
+  // Runtime OAuth settings stay on the server. Only public frontend API URL
+  // configuration is defined into the static bundle; never define secrets.
+  if(existsSync('.env.production'))process.loadEnvFile('.env.production');
   rmSync('dist',{recursive:true,force:true});
   mkdirSync('dist/assets/fonts',{recursive:true});
   mkdirSync('dist/images',{recursive:true});
   const fileLoader={'.woff2':'file','.webp':'file','.png':'file'};
   const define={
     'import.meta.env.PROD':'true',
-    'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(process.env.VITE_SUPABASE_URL||'https://boennhvuoptogvcocbpx.supabase.co'),
-    'import.meta.env.VITE_SUPABASE_ANON_KEY':JSON.stringify(process.env.VITE_SUPABASE_ANON_KEY||'sb_publishable_hM2Sdb3-WgLzc6-tgKc9Yg_wRyEHMtW'),
     'import.meta.env.VITE_API_URL':JSON.stringify(process.env.VITE_API_URL||''),
   };
   await build({

@@ -41,11 +41,15 @@ Jangan mengubah binding Production. Preview memakai resource yang sudah disiapka
 ## Environment variables dan secrets
 
 Build variables frontend:
-- `VITE_API_URL=/`
-- `VITE_SUPABASE_URL`: URL project Supabase yang digunakan aplikasi.
-- `VITE_SUPABASE_ANON_KEY`: publishable key Supabase.
+- `VITE_API_URL=/` (opsional; same-origin adalah default). Client ID Google tidak
+  perlu dimasukkan ke build Preview.
 
-Pastikan Preview memakai API same-origin. Worker menerima nama runtime `SUPABASE_URL` dan `SUPABASE_ANON_KEY`; sebagai kompatibilitas, Worker juga membaca `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` bila nama utama tidak tersedia. Nilai tersebut harus benar-benar tersedia sebagai **runtime variables/secrets pada Worker Preview**. Variabel build frontend saja tidak otomatis tersedia di runtime Worker. Jangan menaruh service-role key di konfigurasi ini. Periksa status `/api/health`: `missing_url` berarti URL runtime tidak tersedia, `missing_key` berarti publishable/anon key runtime tidak tersedia, dan `configured` berarti keduanya terbaca (belum membuktikan login berhasil).
+Worker Preview memerlukan **runtime variables/secrets** berikut:
+- `GOOGLE_CLIENT_ID`: Client ID Google untuk Worker Preview.
+- `GOOGLE_CLIENT_SECRET`: secret Worker, bukan nilai frontend.
+- `GOOGLE_REDIRECT_URI`: callback HTTPS Preview yang sama persis dengan Google OAuth client.
+
+Pastikan Preview memakai API same-origin. Variabel build frontend saja tidak otomatis tersedia di runtime Worker. Periksa status `/api/health`: `google_direct_configured` berarti konfigurasi Google terbaca, `missing_redirect_uri` berarti callback belum lengkap, dan `missing_configuration` berarti Client ID/secret belum lengkap. Status tersebut belum membuktikan login Google berhasil end-to-end.
 
 ## Pemeriksaan setelah Preview dibuat
 

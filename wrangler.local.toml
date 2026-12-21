@@ -19,6 +19,7 @@ migrations_dir = "migrations"
 binding = "r2falaq"
 bucket_name = "pfi-local-only"
 
-[vars]
-SUPABASE_URL = "https://boennhvuoptogvcocbpx.supabase.co"
-SUPABASE_ANON_KEY = "sb_publishable_hM2Sdb3-WgLzc6-tgKc9Yg_wRyEHMtW"
+# Direct Google login is disabled until a local HTTPS callback/client is
+# configured. Never put GOOGLE_CLIENT_SECRET in this local file.
+# GOOGLE_CLIENT_ID = ""
+# GOOGLE_REDIRECT_URI = "https://pfi.test/api/auth/google/callback"
