@@ -168,7 +168,7 @@ export function Topbar() {
         <LayoutDashboard size={14} />
         <button onClick={() => go('beranda')}>{t('Ruang Kerja', 'Workspace')}</button>
         <ChevronRight size={12} />
-        <strong>{label}</strong>
+        <div className="crumb-current"><span>PFI / {t('OBSERVATORIUM', 'OBSERVATORY')}</span><strong>{label}</strong></div>
       </div>
       <div className="top-actions">
         <button type="button" className="theme-toggle" role="switch" aria-checked={theme === 'day'} aria-label={t('Tema siang', 'Day theme')} title={theme === 'day' ? t('Ganti ke tema malam','Switch to night theme') : t('Ganti ke tema siang','Switch to day theme')} onClick={() => setTheme(theme === 'day' ? 'night' : 'day')}>

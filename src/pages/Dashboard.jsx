@@ -39,15 +39,16 @@ export default function Dashboard() {
       <section className="observatory-hero" aria-labelledby="dashboard-title">
         <div className="observatory-hero-copy">
           <div className="eyebrow"><i /> {t('OBSERVATORIUM FALAQ DIGITAL', 'DIGITAL FALAQ OBSERVATORY')}</div>
-          <h1 id="dashboard-title">{t('Amati langit, lengkapi ilmu Falaq dengan presisi.', 'Observe the sky, advance Falaq with precision.')}</h1>
+          <h1 id="dashboard-title">{t('Ilmu Falaq, lebih dekat dengan langit.', 'Bringing Falaq closer to the sky.')}</h1>
           <p>{t('Ruang kerja astronomi Islam untuk hisab, simulasi hilal, dan koordinasi rukyat Indonesia.', 'An Islamic astronomy workspace for calculation, crescent simulation, and observation coordination across Indonesia.')}</p>
+          <div className="hero-location"><MapPin size={14} aria-hidden="true"/><span>{t('Titik pengamatan', 'Observation site')} · <b>{loc.city}</b></span></div>
           <div className="hero-date"><CalendarDays size={15} /><span>{dateFmt(now, loc, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><i /> <b>{hijri}</b></div>
           <div className="hero-actions">
             <button className="btn primary" onClick={() => go('hisab')}><Calculator size={17} />{t('Mulai hisab', 'Start calculation')}</button>
             <button className="btn secondary" onClick={() => go('peta')}><MapPin size={17} />{t('Buka peta rukyat', 'Open observation map')}</button>
           </div>
         </div>
-        <div className="lunar-instrument" aria-label={`${t('Iluminasi bulan', 'Moon illumination')} ${Math.round(moon.illumination)}%`}>
+        <div className="lunar-instrument" role="img" aria-label={`${t('Ilustrasi fase bulan, iluminasi', 'Moon phase illustration, illumination')} ${Math.round(moon.illumination)}%`}>
           <div className="lunar-orbit orbit-one" /><div className="lunar-orbit orbit-two" />
           <div className="lunar-body"><Moon size={64} /></div>
           <span className="lunar-marker marker-a" /><span className="lunar-marker marker-b" />
