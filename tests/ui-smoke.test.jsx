@@ -70,9 +70,9 @@ describe('PFI UI smoke tests in Happy DOM', () => {
   it('renders the dashboard with current astronomy data', () => {
     render(<Dashboard />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/ilmu falaq/i);
-    expect(screen.getByText(/Fase Bulan/i)).toBeTruthy();
+    expect(screen.getByRole('heading', {name:'Jelajahi fase Bulan'})).toBeTruthy();
     expect(screen.getByText(/Titik pengamatan/).textContent).toContain(loc.city);
-    expect(screen.getByRole('img', { name: /Ilustrasi fase bulan, iluminasi/i })).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: /Ilustrasi fase bulan, iluminasi/i })).toHaveLength(2);
     expect(screen.queryByRole('heading', { name: /Kamus istilah Falaq/i })).toBeFalsy();
   });
 
