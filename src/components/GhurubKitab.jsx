@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { ghurubWasatyKitab } from '../lib/adDurrulSunset.js';
 
-export function GhurubKitab({ t, motion, onApply, onInvalidate }) {
+export function GhurubKitab({ t, motion, active, onApply, onInvalidate }) {
   const [input,setInput] = useState({solarMonth:'',solarDay:'',latitude:'',elevation:'',zone:''});
   const [result,setResult] = useState(null);
   const [error,setError] = useState('');
   useEffect(() => {setResult(null);setError('');},[motion.year,motion.month,motion.day,motion.longitude]);
+  useEffect(() => {if(!active)setResult(null);},[active]);
   const edit = (key,value) => { if(result) onInvalidate();setInput(current=>({...current,[key]:value}));setResult(null);setError(''); };
   const calculate = () => {
     try {
       if ([motion.year,motion.month,motion.day,motion.longitude,...Object.values(input)].some(v=>!v.trim())) throw new Error('missing');
       const output=ghurubWasatyKitab(Object.fromEntries(Object.entries({...motion,...input}).map(([k,v])=>[k,Number(v)])));
       if(output.lmt.dayOffset!==0) throw new Error('LMT day change');
-      setResult(output);setError('');onApply(output.lmt.time);
+      setResult(output);setError('');onApply(output.lmt.time,{latitude:Number(input.latitude),elevation:Number(input.elevation)});
     } catch {
       setResult(null);
       setError(t('Periksa tanggal, lokasi, zona waktu dan elevasi. Ghurub mungkin tidak terjadi pada parameter ini atau berada di luar hari LMT.', 'Check dates, location, time zone and elevation. Sunset may not occur for these parameters or may lie outside the LMT day.'));

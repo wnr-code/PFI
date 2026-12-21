@@ -624,7 +624,11 @@ export default {
         if (period.day !== 1) return fail(400, 'Pilih hari pertama bulan Hijriah.');
         const method = body.method;
         if (!HISAB_METHODS.includes(method)) return fail(400, 'Metode hisab belum didukung. Gunakan perbandingan dua model dengan kriteria MABIMS.');
-        const result = calculateHisab({ start, ...period }, site, method);
+        const observationMode = body.observationMode ?? 'after-conjunction';
+        if (!['after-conjunction','reference-eve','manual-date'].includes(observationMode)) return fail(400, 'Pilihan sunset tidak valid.');
+        let result;
+        try { result = calculateHisab({ start, ...period }, site, method, observationMode, body.observationDate); }
+        catch (error) { if (error instanceof RangeError) return fail(422, error.message); throw error; }
         result.engine = 'Astronomy Engine 2.1.19';
 
         const profile = await profileFor(request, env);

@@ -34,9 +34,18 @@ export function dataMatahariBulanKitab({ S, m, M, A, N, D, O } = {}) {
   const lunarLatitude = sum(['B1','B2','B3','B4']);
   const lunarDistanceKm = 385000.56 + sum(['r1','r2','r3','r4']);
   const rad = degrees => degrees * Math.PI / 180, deg = radians => radians * 180 / Math.PI;
-  const solarDeclination = deg(Math.asin(Math.sin(rad(solarLongitude))*Math.sin(rad(O))));
-  const solarRightAscension = normalize(deg(Math.atan2(Math.sin(rad(solarLongitude))*Math.cos(rad(O)), Math.cos(rad(solarLongitude)))));
-  const lunarDeclination = deg(Math.asin(Math.sin(rad(lunarLatitude))*Math.cos(rad(O)) + Math.cos(rad(lunarLatitude))*Math.sin(rad(O))*Math.sin(rad(lunarLongitude))));
-  const lunarRightAscension = normalize(deg(Math.atan2(Math.sin(rad(lunarLongitude))*Math.cos(rad(O))-Math.tan(rad(lunarLatitude))*Math.sin(rad(O)), Math.cos(rad(lunarLongitude)))));
+  // Equatorial Cartesian components avoid tan(beta) and reveal the pole,
+  // where right ascension is mathematically undefined.
+  const equatorial = (longitude, latitude) => {
+    const l=rad(longitude), b=rad(latitude), o=rad(O);
+    const x=Math.cos(b)*Math.cos(l);
+    const y=Math.cos(b)*Math.sin(l)*Math.cos(o)-Math.sin(b)*Math.sin(o);
+    const z=Math.sin(b)*Math.cos(o)+Math.cos(b)*Math.sin(l)*Math.sin(o);
+    if (Math.hypot(x,y)<1e-12) throw new RangeError('Asensio rekta tidak terdefinisi di kutub langit.');
+    return {declination:deg(Math.asin(Math.max(-1,Math.min(1,z)))),rightAscension:normalize(deg(Math.atan2(y,x)))};
+  };
+  const sun=equatorial(solarLongitude,0), moon=equatorial(lunarLongitude,lunarLatitude);
+  const solarDeclination=sun.declination, solarRightAscension=sun.rightAscension;
+  const lunarDeclination=moon.declination, lunarRightAscension=moon.rightAscension;
   return { input:{S,m,M,A,N,D,O}, corrections, solarLongitude, solarDistanceAU, solarDeclination, solarRightAscension, lunarLongitude, lunarLatitude, lunarDistanceKm, lunarDeclination, lunarRightAscension };
 }

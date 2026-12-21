@@ -25,3 +25,24 @@ test('local classification follows strict book inequalities and leaves equality 
  assert.equal(classify(.5,0,0),null);
  assert.throws(()=>classify(NaN,0,0),/tidak valid/);
 });
+
+test('local shadow velocity agrees with a numerical derivative in hours',()=>{
+ const radians=Math.PI/180, sin=x=>Math.sin(x*radians), cos=x=>Math.cos(x*radians);
+ for(const e of examples){
+  const input={...row(e.date),...e}, result=calc(input);
+  // Direct finite differences without reusing a/b; tolerance permits the
+  // book's rounded 0.01745329 rather than exact π/180.
+  function uv(t){
+   const H=input.W0+input.W1*t+input.longitude-.00417807*input.deltaT;
+   const d=input.d0+input.d1*t;
+   const p=input.P2*sin(H);
+   const q=input.P1*cos(d)-input.P2*cos(H)*sin(d);
+   return [input.A0+input.A1*t-p,input.B0+input.B1*t-q];
+  }
+  for(const step of result.trace){
+   const h=1e-4,plus=uv(step.offset+h),minus=uv(step.offset-h);
+   close(step.a,(plus[0]-minus[0])/(2*h),1e-7);
+   close(step.b,(plus[1]-minus[1])/(2*h),1e-7);
+  }
+ }
+});

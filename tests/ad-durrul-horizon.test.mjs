@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dataGerakKitab} from '../src/lib/adDurrulMotion.js';
-import {horizonHilalKitab} from '../src/lib/adDurrulHorizon.js';
+import {horizonHilalKitab, azimuthHorizonKitab} from '../src/lib/adDurrulHorizon.js';
+import {dataMatahariBulanKitab} from '../src/lib/adDurrulHilal.js';
 
 const dms=(d,m,s)=>d+m/60+s/3600;
 // Independent printed outputs, not modern ephemeris; pp. 28–29, 42–43, 49–50, 55–56.
@@ -23,4 +24,42 @@ test('rejects invalid or missing site and motion inputs',()=>{
  const motion=dataGerakKitab(examples[0].motion).result;
  const valid={motion,latitude:-7.2,longitude:113.25,elevation:5};
  for(const patch of [{motion:{...motion,ST:360}},{latitude:90},{latitude:NaN},{longitude:181},{elevation:-1}]) assert.throws(()=>horizonHilalKitab({...valid,...patch}),RangeError);
+});
+
+
+test('azimuth is undefined at zenith and nadir, rather than an arbitrary direction',()=>{
+ assert.throws(()=>azimuthHorizonKitab(30,30,0), /Azimut tidak terdefinisi/);
+ assert.throws(()=>azimuthHorizonKitab(30,-30,180), /Azimut tidak terdefinisi/);
+ assert.ok(Math.abs(azimuthHorizonKitab(0,0,90)-270)<1e-10);
+ assert.ok(Math.abs(azimuthHorizonKitab(0,0,270)-90)<1e-10);
+ const motion=dataGerakKitab(examples[0].motion).result;
+ const lunar=dataMatahariBulanKitab(motion);
+ assert.throws(()=>horizonHilalKitab({motion:{...motion,ST:lunar.lunarRightAscension},latitude:lunar.lunarDeclination,longitude:0,elevation:5}),/Azimut tidak terdefinisi/);
+});
+
+
+test('book horizon rejects tangent solar altitude without inventing a crossing',()=>{
+ const input=examples[0],motion=dataGerakKitab(input.motion).result,data=dataMatahariBulanKitab(motion);
+ const hm=-(15/60+59.63/3600)/data.solarDistanceAU-34.5/60-(1.76/60)*Math.sqrt(input.elev);
+ const north=90-data.solarDeclination+hm,south=hm-90+data.solarDeclination;
+ const horizon=latitude=>horizonHilalKitab({motion,latitude,longitude:input.motion.longitude,elevation:input.elev});
+ for(const latitude of [north,south]) assert.throws(()=>horizon(latitude),/batas singgung/);
+ assert.doesNotThrow(()=>horizon(north-.001));assert.throws(()=>horizon(north+.001),/Ghurub tidak tersedia/);
+ assert.doesNotThrow(()=>horizon(south+.001));assert.throws(()=>horizon(south-.001),/Ghurub tidak tersedia/);
+});
+
+test('book horizon z is the literal azimuth subtraction',()=>{
+ for(const sample of examples){
+  const motion=dataGerakKitab(sample.motion).result;
+  const h=horizonHilalKitab({motion,latitude:sample.lat,longitude:sample.motion.longitude,elevation:sample.elev});
+  assert.equal(h.z,h.azMoon-h.azSun);
+  assert.equal(h.z,h.azimuthComparison.raw);
+ }
+});
+
+test('book azimuth has no unique geographic north at the exact poles',()=>{
+ for(const lat of [-90,90]){
+  assert.throws(()=>azimuthHorizonKitab(lat,15,30),/kutub geografis/);
+  assert.ok(Number.isFinite(azimuthHorizonKitab(lat*.999999,15,30)));
+ }
 });

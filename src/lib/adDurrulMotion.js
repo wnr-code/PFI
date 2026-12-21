@@ -30,7 +30,11 @@ export function dataGerakKitab({ year, month, day, hour, minute, second, longitu
   ];
   // Difference of Sampang longitude minus observer longitude (1° = 4 min).
   // Rounded to whole seconds to match the book's seconds table precision.
-  const longitudeSeconds = Math.round((113.25 - longitude) * 240);
+  const rawLongitudeSeconds = (113.25 - longitude) * 240;
+  // Round half away from zero, symmetrically east/west. A 1e-10-second
+  // allowance compensates floating-point representation around half seconds;
+  // this is an application convention, not a rule stated by the book.
+  const longitudeSeconds = Math.sign(rawLongitudeSeconds) * Math.round(Math.abs(rawLongitudeSeconds) + 1e-10);
   const direction = Math.sign(longitudeSeconds), absolute = Math.abs(longitudeSeconds);
   const adjustment = { hours:Math.floor(absolute / 3600), minutes:Math.floor(absolute % 3600 / 60), seconds:absolute % 60 };
   const changes = [tables.hours[adjustment.hours],tables.minutes[adjustment.minutes],tables.seconds[adjustment.seconds]];

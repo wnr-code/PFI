@@ -17,3 +17,13 @@ test('rejects invalid input and preserves UT day rollover',()=>{
  const e=examples[0],input={...row(e.date),...e};const r=calc(input);assert.equal(r.partial.start.dayOffset,-1);assert.equal(r.partial.end.dayOffset,0);
  assert.throws(()=>calc({...input,P1:2}),/tidak valid/);
 });
+
+test('exact geographic pole retains local solar contacts but not arbitrary azimuth',()=>{
+ const input={...table.items.find(r=>r.dateTD==='2021-12-04'),deltaT:70,latitude:-90,longitude:0,P1:-.9966472,P2:0};
+ const a=calc(input),b= calc({...input,longitude:90});
+ assert.ok(a.partial);assert.equal(a.peak.azimuth,null);
+ assert.equal(a.partial.start.azimuth,null);assert.equal(a.partial.end.azimuth,null);
+ assert.ok(Number.isFinite(a.peak.altitude));
+ assert.ok(Math.abs(a.peak.altitude-b.peak.altitude)<1e-10);
+ assert.ok(Number.isFinite( calc({...input,latitude:-89.9999}).peak.azimuth));
+});

@@ -13,5 +13,10 @@ it('fills elements, calculates a central-axis candidate, and clears stale output
  fireEvent.change(screen.getByLabelText('Jam UT desimal relatif hari TD'),{target:{value:String(1/3)}});
  fireEvent.click(screen.getByRole('button',{name:'Hitung titik sumbu kitab'}));expect(screen.getByText('Titik geometris sumbu kitab')).toBeTruthy();
  expect(screen.getByText('101.72637°')).toBeTruthy();
+ expect(screen.getByText('Tinggi rumus kitab')).toBeTruthy();
+ expect(screen.getByText('Tinggi alternatif konsisten θ')).toBeTruthy();
+ expect(screen.getByText(/Perbedaan sumber: hlm. 92/)).toBeTruthy();
+ expect(screen.getByText('14.54287°')).toBeTruthy();
+ expect(screen.getByText('14.25308°')).toBeTruthy();
  fireEvent.change(screen.getByLabelText('d0'),{target:{value:'5'}});expect(screen.queryByText('Titik geometris sumbu kitab')).toBeNull();
 });

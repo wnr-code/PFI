@@ -24,11 +24,17 @@ export function titikJalurSentralKitab(input={}) {
  const x=-y*ds+m*dc;
  if (Math.hypot(A,x)<1e-12 || Math.abs(Math.cos(rad(latitude)))<1e-12) throw new RangeError('Bujur tidak terdefinisi pada geometri ini.');
  const theta=deg(Math.atan2(A,x)),longitude=signed(theta-W+0.004178*deltaT);
- const hourAngle=W+longitude;
- const altitude=deg(Math.asin(Math.max(-1,Math.min(1,sin(latitude)*sin(d)+cos(latitude)*cos(d)*cos(hourAngle)))));
- const north=sin(d)*cos(latitude)-cos(d)*sin(latitude)*cos(hourAngle),east=-cos(d)*sin(hourAngle);
- const azimuth=Math.hypot(north,east)<1e-12?null:(deg(Math.atan2(east,north))+360)%360;
- return {tm,A,B,d,W,rho,y,m,latitude,longitude,altitude,azimuth};
+ // Printed p.92 uses t=W+longitude, even though its longitude formula
+ // includes +0.004178 ΔT. Preserve that value and separately expose the
+ // θ-consistent alternative; the two conventions must not be conflated.
+ const horizontal=hourAngle=>{
+  const altitude=deg(Math.asin(Math.max(-1,Math.min(1,sin(latitude)*sin(d)+cos(latitude)*cos(d)*cos(hourAngle)))));
+  const north=sin(d)*cos(latitude)-cos(d)*sin(latitude)*cos(hourAngle),east=-cos(d)*sin(hourAngle);
+  const azimuth=Math.hypot(north,east)<1e-12?null:(deg(Math.atan2(east,north))+360)%360;
+  return {altitude,azimuth};
+ };
+ const book=horizontal(W+longitude),thetaConsistent=horizontal(theta);
+ return {tm,A,B,d,W,rho,y,m,latitude,longitude,altitude:book.altitude,azimuth:book.azimuth,thetaConsistent};
 }
 
 // Printed p. 92: geometric central-axis duration, width and magnitude.
@@ -53,6 +59,7 @@ export function ukuranJalurSentralKitab(input={}) {
 
 // Printed pp. 92–94: boundary points for a single selected instant.
 // A missing intersection is reported as null, never clamped to the horizon.
+// north/south retain the source branch names, not a guarantee of latitude order.
 export function batasJalurSentralKitab(input={}) {
  const size=ukuranJalurSentralKitab(input),{point,L1,L2}=size;
  const {A,B,d,W,rho}=point,{A1,B1,W1,Z0,Z1,deltaT}=input;

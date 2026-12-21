@@ -17,7 +17,25 @@ export function kontakGerhanaBulanKitab(input={}) {
   const peak=puncakGerhanaBulanKitab(input);
   const L3=L30+L31*peak.T;
   if (!Number.isFinite(L3) || L3<0 || L3>peak.L2) throw new RangeError('Elemen menghasilkan radius fase total tidak valid.');
+  // With the book's magnitude definitions, the internal-contact radius must
+  // equal L2 − 2 Sc. Otherwise classification and calculated phase durations
+  // can contradict one another. Allow for input rounding (three decimal places)
+  // in each printed element and rate; this is an application safeguard.
+  const radiusTolerance = 0.0021 * (1 + Math.abs(peak.T));
+  if (Math.abs(L3 - (peak.L2 - 2 * peak.Sc)) > radiusTolerance) {
+    throw new RangeError('L3 tidak konsisten dengan L2 − 2 Sc; periksa elemen dari baris yang sama.');
+  }
   const delta=(input.x0*input.y1-input.y0*input.x1)/peak.n;
+  // Nominal magnitude and L3 describe the same totality boundary. Inputs
+  // within the coefficient-rounding allowance may still fall on opposite
+  // sides of that boundary. Do not silently report a partial eclipse with a
+  // total-contact intersection, or totality without one: request review.
+  const totalMargin=L3-Math.abs(delta);
+  const boundaryEpsilon=1e-9*Math.max(1,L3,Math.abs(delta));
+  if ((peak.kind==='total'&&totalMargin < -boundaryEpsilon) ||
+      (peak.kind==='partial'&&totalMargin > boundaryEpsilon)) {
+    throw new RangeError('Jenis magnitudo dan batas kontak total bertentangan; periksa pembulatan dan elemen baris yang sama.');
+  }
   const H=M0+M1*peak.T+longitude-0.00417807*deltaT;
   const dm=dm0+dm1*peak.T;
   function position(offset){
@@ -25,7 +43,7 @@ export function kontakGerhanaBulanKitab(input={}) {
     if (!Number.isFinite(hourAngle) || !Number.isFinite(dec) || dec < -90 || dec > 90) throw new RangeError('Deklinasi kontak di luar rentang yang valid.');
     const altitude=degrees(Math.asin(Math.max(-1,Math.min(1,sin(latitude)*sin(dec)+cos(latitude)*cos(dec)*cos(hourAngle)))));
     const x=sin(dec)*cos(latitude)-cos(dec)*sin(latitude)*cos(hourAngle),y=-cos(dec)*sin(hourAngle);
-    return {altitude,azimuth:Math.hypot(x,y)<1e-12?null:norm(degrees(Math.atan2(y,x)))};
+    return {altitude,azimuth:Math.abs(latitude)===90||Math.hypot(x,y)<1e-12?null:norm(degrees(Math.atan2(y,x)))};
   }
   function contact(offset){return {offsetHours:offset,...clock(peak.utHours+offset),...position(offset)};}
   const groups={};
