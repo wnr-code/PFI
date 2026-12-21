@@ -1163,3 +1163,78 @@ html[data-red-vision="on"]{filter:url(#pfi-red-only)}
 .sky-panel .simulated-moon small{left:20px}
 @media(max-width:700px){.sky-panel .simulated-moon small{left:auto;top:-20px}}
 .field-time-notice{color:var(--field-muted,#b8cad0);font-size:12px;line-height:1.5;margin:0 2px 8px}
+
+/* Guidelines: readable document layout and touch-friendly navigation. */
+.pfi-settings .settings-intro{margin:0}
+.pfi-settings .settings-intro h2{font-size:16px;line-height:1.3}
+.pfi-settings .settings-guide-featured{border-color:var(--field-accent,var(--gold));margin:0}
+.pfi-settings .settings-guide-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:8px 2px 0}
+.settings-guide-heading span{display:block;color:var(--field-accent,var(--gold));font-size:10px;font-weight:800;letter-spacing:.1em}
+.settings-guide-heading h2{font-size:20px;line-height:1.3;margin-top:3px}
+.settings-guide-heading small{flex:none;color:var(--field-muted,#b8cad0);font-size:12px}
+.settings-guide-card{min-height:88px;transition:border-color .18s,transform .18s,background .18s}
+.settings-guide-card:hover{border-color:var(--field-accent,var(--gold));transform:translateY(-2px)}
+.settings-guide-card:focus-visible,.policy-back:focus-visible,.policy-contents a:focus-visible,.policy-action a:focus-visible{outline:3px solid var(--field-accent,var(--gold));outline-offset:3px}
+
+.pfi-policy-page{max-width:980px;margin-inline:auto;gap:16px}
+.pfi-policy-page :is(.policy-hero,.policy-boundary,.policy-contents,.policy-action,.policy-foot,.institution-prep){min-width:0}
+.policy-back{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border:1px solid var(--field-border,#38524f);border-radius:10px;background:var(--field-panel,#122533);color:var(--field-ink,#edf3f1);font-size:13px;font-weight:700}
+.policy-hero{padding:clamp(22px,4vw,36px);border:1px solid var(--field-border,#38524f);border-radius:var(--field-radius,16px);background:var(--field-hero,#1b3c3d);color:var(--field-ink,#edf3f1)}
+.policy-hero-icon{display:grid;place-items:center;width:46px;height:46px;margin-bottom:20px;border:1px solid var(--field-border,#38524f);border-radius:12px;background:var(--field-raised,#203d42);color:var(--field-accent,#dec184)}
+.policy-hero h1{max-width:780px;margin:10px 0;font-size:clamp(27px,4vw,40px);line-height:1.12;letter-spacing:-.035em;overflow-wrap:anywhere}
+.policy-hero p{max-width:700px;color:var(--field-muted,#c5d5d1);font-size:15px;line-height:1.65}
+.policy-hero .btn{margin-top:18px}
+.policy-boundary,.policy-action{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border:1px solid var(--field-border,#38524f);border-radius:var(--field-radius,12px);background:var(--field-panel,#122533);color:var(--field-ink,#edf3f1)}
+.policy-boundary>svg,.policy-action>svg,.policy-foot>svg{flex:none;margin-top:2px;color:var(--field-accent,#dec184)}
+.policy-boundary p,.policy-action p{color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.65}
+.policy-action b{display:block;font-size:15px;line-height:1.4}.policy-action p{margin-top:5px}
+.policy-action a{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--field-accent,#dec184);font-size:13px;font-weight:750;text-decoration:underline;text-underline-offset:3px}
+.policy-contents{padding:18px;border:1px solid var(--field-border,#38524f);border-radius:var(--field-radius,12px);background:var(--field-panel,#122533);color:var(--field-ink,#edf3f1)}
+.policy-contents h2{font-size:15px;line-height:1.4}
+.policy-contents>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin-top:10px}
+.policy-contents a{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;padding:7px 5px;color:var(--field-ink,#edf3f1);font-size:13px;line-height:1.4}
+.policy-contents a:hover{text-decoration:underline;text-underline-offset:3px}.policy-contents a span{flex:none;color:var(--field-accent,#dec184);font-size:11px;font-weight:800}
+.policy-blocks{display:grid;gap:12px}
+.policy-block{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;gap:16px;padding:clamp(18px,3vw,24px);scroll-margin-top:84px}
+.policy-index{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--field-border,#38524f);border-radius:10px;background:var(--field-raised,#203d42);color:var(--field-accent,#dec184);font-size:12px;font-weight:800}
+.policy-block h2{font-size:17px;line-height:1.4}.policy-block p{margin-top:7px;color:var(--field-muted,#b8cad0);font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+.policy-foot{display:flex;align-items:flex-start;gap:10px;padding:4px 2px;color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6}
+.institution-prep{padding:clamp(18px,3vw,24px)}
+.institution-prep-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px}.institution-prep-head b{font-size:16px}.institution-prep-head p{margin-top:4px;color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6}
+.institution-prep .policy-boundary,.institution-application-status{margin-bottom:16px}
+.institution-application-status,.institution-draft-result{padding:14px;border:1px solid var(--field-border,#38524f);border-radius:10px;background:var(--field-raised,#203d42)}
+.institution-application-status p{margin-top:5px;color:var(--field-muted,#b8cad0)}
+.institution-prep-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.institution-prep-grid .field+.field{margin:0}.institution-field-wide,.institution-prep-actions{grid-column:1/-1}
+.pfi-policy-page .field{min-width:0}.pfi-policy-page .field>span{font-size:13px;font-weight:700;color:var(--field-ink,#edf3f1)}
+.pfi-policy-page .field :is(input,select,textarea){width:100%;min-width:0;background:var(--field-raised,#203d42);border-color:var(--field-border,#38524f);color:var(--field-ink,#edf3f1);font-size:16px}
+.pfi-policy-page .field textarea{resize:vertical}.institution-prep-actions{display:flex;flex-wrap:wrap;gap:10px}
+.institution-draft-result{margin-top:16px}.institution-draft-result .btn{margin-top:10px}
+.institution-prep-disclaimer{display:flex;align-items:flex-start;gap:8px;margin-top:16px;color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6}.institution-prep-disclaimer svg{flex:none;margin-top:2px;color:var(--field-accent,#dec184)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.settings-guide-heading,.settings-guide-heading small){color:var(--solar-ink)}
+@media(max-width:600px){
+ .pfi-policy-page{gap:12px}.policy-hero{padding:22px 18px}.policy-hero-icon{margin-bottom:16px}.policy-hero p{font-size:14px}
+ .policy-contents>div{grid-template-columns:1fr;gap:0}.policy-block{grid-template-columns:34px minmax(0,1fr);gap:12px;padding:18px 15px}.policy-index{width:34px;height:34px}.policy-block h2{font-size:16px}
+ .institution-prep-grid{grid-template-columns:1fr}.institution-field-wide,.institution-prep-actions{grid-column:auto}.institution-prep-actions .btn{width:100%}
+ .settings-guide-card:hover{transform:none}
+}
+@media(prefers-reduced-motion:reduce){.settings-guide-card{transition:none}}
+:root[data-theme="solar"]:not([data-red-vision="on"]) :is(.policy-foot,.settings-guide-heading span){color:var(--solar-muted)}
+
+/* Page-specific refinements: prevent dashboard agenda styles clipping calendar content. */
+.calendar-page .agenda-item{min-width:0;width:100%;align-items:flex-start;margin-bottom:10px;scroll-snap-align:none}
+.calendar-page .agenda-date{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--field-raised,#203d42);color:var(--field-accent,var(--gold))}
+.calendar-page .agenda-content{display:flex;min-width:0;flex:1;flex-direction:column;gap:6px}
+.calendar-page .agenda-content>b{overflow:visible;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.calendar-page .agenda-content p{color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+.calendar-page .agenda-content small{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--field-muted,#b8cad0);font-size:12px}
+.calendar-agenda-hint{color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.5}
+.glossary-page .glossary-intro{color:var(--field-ink,#edf3f1);background:var(--field-panel,#122533);border-color:var(--field-border,#38524f);font-size:13px}
+.glossary-page .glossary-search input{width:100%;min-width:0;font-size:16px}
+.glossary-page .glossary-search button{width:44px;height:44px;right:2px}
+.glossary-page .glossary-item summary{display:flex;align-items:center;min-height:48px;color:var(--field-ink,#edf3f1);font-size:14px;line-height:1.4}
+.glossary-page .glossary-item p{color:var(--field-muted,#b8cad0);font-size:13px;line-height:1.65}
+.glossary-page .glossary-item summary:focus-visible,.glossary-page .glossary-search button:focus-visible{outline:3px solid var(--field-accent,var(--gold));outline-offset:2px}
+:root[data-theme="solar"]:not([data-red-vision="on"]) .glossary-page .glossary-intro{color:var(--solar-ink);background:var(--solar-surface);border-color:var(--solar-border)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) .calendar-page .card:not(.calendar-card) :is(.calendar-subtitle,.calendar-empty span){color:var(--field-muted)}
+:root[data-theme="solar"]:not([data-red-vision="on"]) .calendar-page .calendar-note{color:var(--solar-muted)}

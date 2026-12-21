@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePFI } from '../state.jsx';
 import { api } from '../lib/api.js';
 import { ArrowLeft, BookOpen, CheckCircle2, Info, ShieldCheck, ClipboardCopy, ClipboardCheck, Building2 } from 'lucide-react';
@@ -93,7 +93,7 @@ function InstitutionPrepForm({t,lang,account,tell}){
    ? ['Institution name','Institution type','City / region','Representative name','Representative position','Official contact','Website / public profile','Partnership purpose']
    : ['Nama lembaga','Jenis lembaga','Kota / wilayah','Nama perwakilan','Jabatan perwakilan','Kontak resmi','Situs / profil publik','Tujuan kemitraan'];
   const values=[form.institution,form.type,form.region,form.representative,form.position,form.contact,form.website,form.purpose];
-  const result='DRAF PERSIAPAN PENGAJUAN KEMITRAAN PFI\\n'+labels.map((label,i)=>label+': '+(values[i].trim()||'-')).join('\\n')+'\\n\\n'+(english?'This is a preparation draft only.':'Ini hanya draf persiapan, belum dikirim ke PFI.');
+  const result='DRAF PERSIAPAN PENGAJUAN KEMITRAAN PFI\n'+labels.map((label,i)=>label+': '+(values[i].trim()||'-')).join('\n')+'\n\n'+(english?'This is a preparation draft only.':'Ini hanya draf persiapan, belum dikirim ke PFI.');
   setDraft(result);setCopied(false);return result;
  };
  const copyDraft=async()=>{
@@ -159,11 +159,17 @@ function InstitutionPrepForm({t,lang,account,tell}){
 }
 function PedomanPage({kind}){
  const {t,lang,data,tell}=usePFI(); const g=GUIDES[kind]; const en=lang==='en';
+ const jumpToSection=(event,id)=>{
+  const section=document.getElementById(id);
+  if (!section) return;
+  event.preventDefault(); section.focus({preventScroll:true}); section.scrollIntoView({block:'start'});
+ };
  return <div className="page-wrap pfi-policy-page">
   <a className="policy-back" href="/pengaturan"><ArrowLeft size={16}/>{t('Kembali ke Pusat Pedoman','Back to Guidelines Centre')}</a>
   <header className="policy-hero"><div className="policy-hero-icon"><BookOpen size={23}/></div><div className="eyebrow"><i/>{t('PEDOMAN PLATFORM PFI','PFI PLATFORM GUIDELINE')}</div><h1>{en?g.en:g.title}</h1><p>{en?g.introEn:g.intro}</p></header>
   <div className="policy-boundary"><Info size={18}/><p>{t('Pedoman ini menjelaskan prosedur internal platform PFI. Pedoman tidak menggantikan aturan lembaga mitra, keputusan pemerintah, atau kewenangan otoritas keagamaan dan pendidikan.','This guideline describes PFI platform procedures. It does not replace partner institution rules, government decisions, or religious and educational authorities.')}</p></div>
-  <div className="policy-blocks">{g.blocks.map(([title,body,titleEn,bodyEn],i)=><section className="card policy-block" key={title}><div className="policy-index">{String(i+1).padStart(2,'0')}</div><div><h2>{en?titleEn:title}</h2><p>{en?bodyEn:body}</p></div></section>)}</div>
+  <nav className="policy-contents" aria-label={t('Daftar isi pedoman','Guideline contents')}><h2>{t('Di halaman ini','On this page')}</h2><div>{g.blocks.map(([title,,titleEn],i)=><a href={`#bagian-${i+1}`} onClick={event=>jumpToSection(event,`bagian-${i+1}`)} key={title}><span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>{en?titleEn:title}</a>)}</div></nav>
+  <div className="policy-blocks">{g.blocks.map(([title,body,titleEn,bodyEn],i)=><section className="card policy-block" id={`bagian-${i+1}`} tabIndex={-1} key={title}><div className="policy-index" aria-hidden="true">{String(i+1).padStart(2,'0')}</div><div><h2>{en?titleEn:title}</h2><p>{en?bodyEn:body}</p></div></section>)}</div>
   {kind==='verification'&&<section className="policy-action"><ShieldCheck size={19}/><div><b>{t('Siap mengajukan verifikasi pengamat?','Ready to request observer verification?')}</b><p>{t('Buka Profil, baca persyaratan di atas, lalu isi formulir verifikasi. Pengajuan akan menunggu petugas yang ditugaskan.','Open Profile, review the requirements above, then complete the verification form. Your request will wait for an assigned reviewer.')}</p><a href="/profil">{t('Buka Profil dan ajukan','Open Profile to apply')} →</a></div></section>}
   {kind==='institution'&&<><section className="policy-action"><BookOpen size={19}/><div><b>{t('Lembaga ingin bermitra dengan PFI?','Want your institution to partner with PFI?')}</b><p>{t('Siapkan informasi dasar melalui draf di bawah. Setelah itu, kirimkan melalui kanal resmi PFI yang diumumkan pengelola. Draf ini bukan pendaftaran resmi.','Prepare basic information using the draft below, then send it through an official PFI channel announced by administrators. This draft is not an official application.')}</p></div></section><InstitutionPrepForm t={t} lang={lang} account={data.account} tell={tell}/></>}
   {kind==='expertise'&&<section className="policy-action"><ShieldCheck size={19}/><div><b>{t('Penilaian keahlian terpisah dari verifikasi akun','Expertise review is separate from account verification')}</b><p>{t('Formulir verifikasi akun saat ini tidak otomatis mengajukan pengakuan keahlian. Jangan menganggap status akun terverifikasi sebagai sertifikasi ahli.','The current account verification form does not automatically request expertise recognition. Do not treat account verification as expert certification.')}</p></div></section>}

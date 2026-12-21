@@ -1,6 +1,6 @@
 """Re-extract available tables in an isolated temp dir; never alter the checkout.
 Requires PyMuPDF: PYTHONPATH=... python3 scripts/verify-ad-durrul-tables.py
-Checks five general datasets and solar eclipse element pp. 260–314; not lunar eclipse tables or interpretation of text.
+Checks five general datasets and solar eclipse element pp. 258–314; not independent validation or interpretation of text.
 """
 import hashlib
 import json
@@ -106,3 +106,13 @@ raw=subprocess.run([sys.executable,str(root/'scripts/extract-ad-durrul-solar-ecl
 solar=json.loads(raw)
 if solar!=json.loads((root/'src/lib/data/ad-durrul-solar-eclipses.json').read_text()): raise SystemExit('MISMATCH solar eclipse elements')
 print(f"MATCH solar eclipse elements: {len(solar['items'])} rows (pp. 260–314)")
+
+raw=subprocess.run([sys.executable,str(root/'scripts/extract-ad-durrul-solar-eclipses.py'),'--historical'],check=True,capture_output=True,text=True).stdout
+historical=json.loads(raw)
+if historical!=json.loads((root/'src/lib/data/ad-durrul-solar-eclipses-historical.json').read_text()): raise SystemExit('MISMATCH historical solar eclipse elements')
+print(f"MATCH historical solar eclipse elements: {len(historical['items'])} rows (pp. 258–259); calendar convention not verified")
+
+raw=subprocess.run([sys.executable,str(root/'scripts/extract-ad-durrul-lunar-eclipses.py')],check=True,capture_output=True,text=True).stdout
+lunar=json.loads(raw)
+if lunar!=json.loads((root/'src/lib/data/ad-durrul-lunar-eclipses.json').read_text()): raise SystemExit('MISMATCH lunar eclipse elements')
+print(f"MATCH lunar eclipse elements: {len(lunar['items'])} rows (pp. 316–350); not independent validation")
