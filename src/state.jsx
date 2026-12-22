@@ -24,6 +24,8 @@ const DIRECT_AUTH_ERRORS = {
   terlalu_banyak_percobaan: 'Terlalu banyak percobaan login. Coba lagi beberapa saat nanti.',
   google_dibatalkan: 'Login Google dibatalkan.',
   google_code_exchange_failed: 'Google tidak dapat mempertukarkan kode login. Silakan mulai login lagi; jika berlanjut, hubungi administrator.',
+  network_error: 'Google tidak dapat dihubungi. Periksa koneksi lalu coba lagi.',
+  invalid_response: 'Respons Google tidak valid. Silakan mulai login kembali; jika berlanjut, hubungi administrator.',
   invalid_request: 'Permintaan login Google tidak valid. Silakan mulai login kembali.',
   invalid_client: 'Google menolak konfigurasi Client ID/Secret. Periksa konfigurasi OAuth application dan coba lagi.',
   invalid_grant: 'Kode login Google tidak valid, kedaluwarsa, atau sudah digunakan. Silakan mulai login kembali.',
@@ -95,8 +97,11 @@ export function Provider({ children }) {
     const url = new URL(window.location.href);
     const authError = url.searchParams.get('auth_error');
     const signedIn = url.searchParams.has('masuk');
-    if (authError) tell(DIRECT_AUTH_ERRORS[authError] || 'Login Google gagal. Silakan coba lagi.');
-    else if (signedIn) tell('Login Google berhasil. Profil PFI sedang dimuat.');
+    if (authError) {
+      const message = DIRECT_AUTH_ERRORS[authError] || 'Login Google gagal. Silakan coba lagi.';
+      const diagnosticCode = /^[a-z0-9_]{1,64}$/.test(authError) ? authError : 'unknown';
+      tell(`${message} Kode: ${diagnosticCode}`);
+    } else if (signedIn) tell('Login Google berhasil. Profil PFI sedang dimuat.');
     if (authError || signedIn) {
       url.searchParams.delete('auth_error');
       url.searchParams.delete('masuk');
