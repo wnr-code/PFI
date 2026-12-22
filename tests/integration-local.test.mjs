@@ -61,6 +61,11 @@ test('local SQL integration: coordinator transfer checks membership and private 
     const payload = { type: 'rukyat', title: 'Pengamatan', body: 'Uji lapangan', city: 'Tasik', details: { latitude: -7.4, longitude: 108.1, elevation: 700, observedAt: '2026-11-19T18:00:00+07:00', timeZone: 'WIB', instrument: 'Teleskop', weather: 'Cerah', visibility: 'Tidak terlihat' } };
     const post = await call('/api/posts', 'POST', 'alice', payload); assert.equal(post.status, 201);
     const { id } = await post.json();
+    const ownerDetail = await call(`/api/posts/${id}`, 'GET', 'alice');
+    assert.equal(ownerDetail.status, 200);
+    assert.equal((await ownerDetail.json()).id, id);
+    assert.equal((await call(`/api/posts/${id}`)).status, 404);
+    assert.equal((await call(`/api/posts/${id}`, 'GET', 'bob')).status, 404);
     const form = new FormData(); form.append('photo', new Blob([new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1])], { type: 'image/png' }), 'test.png');
     const upload = await call(`/api/posts/${id}/photo`, 'POST', 'alice', form); assert.equal(upload.status, 201);
     const photo = await upload.json(); assert.equal(objects.size, 1);
@@ -96,6 +101,13 @@ test('legacy post metadata is not serialized into public API responses', async (
     assert.equal(post.reviewNote, '');
     assert.equal(post.preferences, undefined);
     assert.equal(Object.hasOwn(post, 'details'), false);
+    const detailResponse = await call('/api/posts/legacy-post');
+    assert.equal(detailResponse.status, 200);
+    const detail = await detailResponse.json();
+    assert.equal(detail.id, 'legacy-post');
+    assert.equal(detail.email, undefined);
+    assert.equal(detail.sessionToken, undefined);
+    assert.equal(detail.reviewNote, '');
   } finally { db.close(); }
 });
 

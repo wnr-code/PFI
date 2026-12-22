@@ -8,6 +8,7 @@ import { bookMoonsetUncertain } from './bookMoonset.js';
  */
 import{dateFmt,clock,formatLocal,zlabel,num,HIJRI,HIJRI_EN,hisabDateContext}from'./astro.js';
 import {formatDms} from './angles.js';
+const PDF_TAGLINE={id:'PRESISI DALAM HISAB, HARMONI DALAM UKHUWAH',en:'PRECISION IN HISAB, HARMONY IN UKHUWAH'};
 export function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 export const periodName=(p,lang)=>`${(lang==='en'?HIJRI_EN:HIJRI)[p.month-1]} ${p.year} H`;
 const reportWhen=(r,d,lang='id')=>`${dateFmt(d,r.loc,lang)} · ${formatLocal(d,r.loc,lang,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})} ${zlabel(r.loc)}`;
@@ -69,41 +70,9 @@ export async function exportReport(r,lang='id',format='pdf',options={}){if(!opti
  c.font='20px Arial';c.fillStyle='#726040';c.fillText(note,54,y+24);
  return new Promise((resolve,reject)=>can.toBlob(blob=>{if(!blob){reject(new Error('Gagal membuat gambar laporan.'));return;}download(blob,file+'.png');resolve();},'image/png'));
  }
- const{jsPDF}=await import('jspdf');const pdf=new jsPDF();
- const logoBytes=await fetch('/images/pfi-brand.png').then(async response=>response.ok?new Uint8Array(await response.arrayBuffer()):null).catch(()=>null);
- const header=()=>{pdf.setFillColor(5,22,43);pdf.rect(0,0,210,49,'F');pdf.setFillColor(8,58,91);pdf.rect(0,43,210,6,'F');pdf.setFillColor(205,157,53);pdf.rect(0,43,210,1.2,'F');if(logoBytes)pdf.addImage(logoBytes,'PNG',14,6,36,36,undefined,'FAST');pdf.setTextColor(226,184,79);pdf.setFontSize(8);pdf.setFont('helvetica','bold');pdf.text('PLATFORM FALAK INDONESIA',logoBytes?58:18,14);pdf.setTextColor(139,175,205);pdf.setFontSize(7);pdf.setFont('helvetica','normal');pdf.text(lang==='id'?'PRESISI DALAM HISAB, HARMONI DALAM UKHUWAH':'PRECISION IN HISAB, HARMONY IN UKHUWAH',logoBytes?58:18,20);pdf.setTextColor(255);pdf.setFontSize(20);pdf.setFont('helvetica','bold');pdf.text(title,logoBytes?58:18,34);pdf.setFont('helvetica','normal');};
- header();let y=61;
- const sectionHeader=(section,x,width,atY,continued=false)=>{pdf.setFillColor(235,241,246);pdf.roundedRect(x,atY-4.5,width,8,1.5,1.5,'F');pdf.setTextColor(30,70,101);pdf.setFontSize(7.5);pdf.setFont('helvetica','bold');pdf.text(`${section.title.toUpperCase()}${continued?` (${lang==='id'?'LANJUTAN':'CONTINUED'})`:''}`,x+3,atY+.8);pdf.setFont('helvetica','normal');};
- // Compact layouts flow through columns/pages instead of forcing all rows
- // onto a single page, where long source notes could overlap the footer.
- if(layout==='two-column'||layout==='single'){
-  const two=layout==='two-column',width=two?84:174,labelWidth=two?32:58,valueWidth=width-labelWidth-2;
-  let column=0,maxY=61;y=61;
-  const advance=()=>{maxY=Math.max(maxY,y);if(two&&column===0){column=1;y=61;}else{pdf.addPage();header();column=0;y=61;maxY=61;}};
-  const x=()=>two?(column===0?18:108):18;
-  for(const section of sections){
-   if(y+18>252)advance();
-   sectionHeader(section,x(),width,y);y+=8;
-   for(const [a,b] of section.rows){
-    pdf.setFontSize(two?6.8:7.3);
-    const labels=pdf.splitTextToSize(String(a),labelWidth-2);
-    const values=pdf.splitTextToSize(String(b).replaceAll('·',' | '),valueWidth);
-    const rowHeight=Math.max(5.4,Math.max(labels.length,values.length)*3+1.5);
-    if(y+rowHeight>252){advance();sectionHeader(section,x(),width,y,true);y+=8;}
-    pdf.setTextColor(95,105,121);pdf.text(labels,x(),y);
-    pdf.setTextColor(24,38,61);pdf.text(values,x()+labelWidth+2,y);
-    pdf.setDrawColor(228,232,237);pdf.line(x(),y+rowHeight-2,x()+width,y+rowHeight-2);y+=rowHeight;
-   }
-   y+=4;
-  }
-  y=Math.max(y,maxY);
- }else{
-  for(const section of sections){if(y+18>252){pdf.addPage();header();y=61;}sectionHeader(section,18,174,y);y+=13;for(const[a,b]of section.rows){pdf.setFontSize(9.5);const labelLines=pdf.splitTextToSize(String(a),58),valueLines=pdf.splitTextToSize(String(b).replaceAll('·',' | '),110),rowHeight=Math.max(9.3,Math.max(labelLines.length,valueLines.length)*4.3+3.5);if(y+rowHeight>252){pdf.addPage();header();y=61;sectionHeader(section,18,174,y,true);y+=13;}pdf.setTextColor(95,105,121);pdf.text(labelLines,18,y);pdf.setTextColor(24,38,61);pdf.text(valueLines,79,y);pdf.setDrawColor(223,228,235);pdf.line(18,y+rowHeight-3.5,192,y+rowHeight-3.5);y+=rowHeight;}y+=4;}
- }
-
+ const{buildReportPdf}=await import('./pdf-report.js');
  const notes=lang==='id'?'Koordinat katalog atau pengguna (datum tidak selalu terverifikasi); tinggi Bulan toposentris; elongasi geosentris. PFI hanya menyediakan perangkat lunak perhitungan dan tidak menerbitkan atau mengesahkan data ini. Penerbit yang tercantum bertanggung jawab memeriksa ketepatan data sebelum menggunakan atau menyebarkannya. Hasil ini bukan penetapan resmi awal bulan.':'Catalogue or user coordinates (datum not always verified); topocentric lunar altitude; geocentric elongation. PFI provides calculation software only and does not publish or endorse this data. The named publisher is responsible for reviewing its accuracy before use or distribution. This is not an official month decision.';
- pdf.setFontSize(layout==='auto'?8.5:6.5);const noteLines=pdf.splitTextToSize(notes,174),noteHeight=noteLines.length*(layout==='auto'?3.8:3);if(y+noteHeight>255){pdf.addPage();header();y=61;}pdf.setTextColor(75,89,108);pdf.text(noteLines,18,y+2);
- const issuedAt=options.issuedAt?new Date(options.issuedAt):new Date(),dateLocale=lang==='en'?'en-GB':'id-ID',issuedText=Number.isFinite(issuedAt.getTime())?issuedAt.toLocaleDateString(dateLocale,{day:'numeric',month:'long',year:'numeric'}):'—';
- const verified=publisher?.verification==='verified',publisherName=publisher?.name||(lang==='id'?'Pengguna tidak masuk':'Signed-out user'),organization=publisher?.org||'—',verificationText=verified?(lang==='id'?'Terverifikasi PFI':'PFI verified'):(lang==='id'?'Belum terverifikasi':'Not verified'),profileUrl=publisher?.id?'https://pfi.cgs.my.id/profil':'https://pfi.cgs.my.id/';
- const totalPages=pdf.getNumberOfPages();for(let page=1;page<=totalPages;page++){pdf.setPage(page);pdf.setDrawColor(205,157,53);pdf.setLineWidth(.35);pdf.line(18,267,192,267);pdf.setTextColor(95,105,121);pdf.setFontSize(6.5);pdf.text(lang==='id'?'DITERBITKAN OLEH':'PUBLISHED BY',18,272);pdf.setTextColor(24,38,61);pdf.setFontSize(7.5);pdf.setFont('helvetica','bold');pdf.text(`${publisherName} | ${organization}`,18,276);pdf.setFont('helvetica','normal');pdf.setTextColor(verified?35:156,verified?132:99,verified?92:72);pdf.setFontSize(6.5);pdf.text(verificationText,18,280);pdf.setTextColor(41,122,166);pdf.text(profileUrl,18,284);pdf.setTextColor(95,105,121);pdf.text(lang==='id'?'TANGGAL PENERBITAN':'PUBLICATION DATE',132,272);pdf.setTextColor(24,38,61);pdf.setFontSize(7.5);pdf.setFont('helvetica','bold');pdf.text(issuedText,132,276);pdf.setFont('helvetica','normal');pdf.setTextColor(120);pdf.setFontSize(6.2);pdf.text(`ID: ${r.id}`,132,281);pdf.text(`${lang==='id'?'Halaman':'Page'} ${page}/${totalPages}`,132,285);}pdf.save(file+'.pdf');}
+ const pdf=await buildReportPdf({title,lang,sections,notes,layout,publisher,issuedAt:options.issuedAt,reportId:r.id,tagline:PDF_TAGLINE});
+ pdf.save(file+'.pdf');
+}
 export function exportEvent(e){const stamp=d=>new Date(d).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,''),esc=s=>s.replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');download(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//PFI//Falaq Calendar//ID','CALSCALE:GREGORIAN','BEGIN:VEVENT',`UID:${e.id}@pfi.local`,`DTSTAMP:${stamp(new Date())}`,`DTSTART:${stamp(e.date)}`,`DTEND:${stamp(+new Date(e.date)+1800000)}`,`SUMMARY:${esc(e.title)}`,`LOCATION:${esc(e.loc.city)}`,`DESCRIPTION:${esc(e.desc)}`,'BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:Agenda PFI','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')],{type:'text/calendar;charset=utf-8'}),'PFI-Agenda.ics');}

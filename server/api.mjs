@@ -132,6 +132,7 @@ export function createApi(db=database(),options={}){
   if(!canAccessLegacyPost(db,post,req.user))return res.status(req.user?403:401).json({error:'Postingan tidak dapat diakses.'});
   req.post=post;next();
  };
+ app.get('/posts/:id',findPost,(req,res)=>res.json(postView(req.post,req.user)));
  app.post('/posts/:id/like',auth,findPost,(req,res)=>{if(req.body.liked===true)db.prepare('INSERT OR IGNORE INTO likes VALUES(?,?)').run(req.params.id,req.user.id);else db.prepare('DELETE FROM likes WHERE post_id=? AND user_id=?').run(req.params.id,req.user.id);res.json(postView(req.post,req.user));});
  app.post('/posts/:id/comments',auth,throttle('comment',60),findPost,(req,res)=>{const value=text(req.body.text,1400,1);db.prepare('INSERT INTO comments VALUES(?,?,?,?,?)').run(randomUUID(),req.post.id,req.user.id,value,iso());res.status(201).json(postView(req.post,req.user));});
  app.post('/groups/:id',auth,(req,res)=>{const id=choice(req.params.id,Object.keys(groups));if(req.body.join===true)db.prepare('INSERT OR IGNORE INTO memberships VALUES(?,?)').run(id,req.user.id);else{db.exec('BEGIN');try{db.prepare('DELETE FROM memberships WHERE group_id=? AND user_id=?').run(id,req.user.id);db.prepare('DELETE FROM group_coordinators WHERE group_id=? AND user_id=?').run(id,req.user.id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}res.json({groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(req.user.id).map(r=>r.group_id)});});

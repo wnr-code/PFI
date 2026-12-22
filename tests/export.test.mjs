@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { calculateHisab, SITES } from '../src/lib/astro.js';
 import { exportReport, reportSections, resultRows, wrapCanvasText } from '../src/lib/export.js';
+import { buildReportPdf, wrapPdfText } from '../src/lib/pdf-report.js';
 
 test('hisab report export requires an accountable signed-in publisher', async () => {
   const site = SITES.find((item) => item.id === 'tasik');
@@ -152,6 +154,44 @@ test('PNG export draws wrapped report within its computed canvas height',async()
 test('report does not present unavailable refraction as zero',()=>{
  const r=calculateHisab({start:'2026-02-18',year:1447,month:9,day:1},SITES[0],'comparison','manual-date','2026-02-16');
  assert.equal(Object.fromEntries(reportSections(r,'id')[2].rows)['Refraksi'],'Tidak dihitung (hc ≤ −4,3°; batas aplikasi); tidak diterapkan');
+});
+
+test('PDF layout wraps Unicode and unbroken values with the embedded font metrics',async()=>{
+ const {jsPDF}=await import('jspdf');
+ const pdf=new jsPDF({unit:'mm',format:'a4'});
+ const regular=await readFile('public/fonts/DejaVuSans.ttf'),bold=await readFile('public/fonts/DejaVuSans-Bold.ttf');
+ pdf.addFileToVFS('DejaVuSans.ttf',regular.toString('base64'));pdf.addFont('DejaVuSans.ttf','PFIUnicode','normal');
+ pdf.addFileToVFS('DejaVuSans-Bold.ttf',bold.toString('base64'));pdf.addFont('DejaVuSans-Bold.ttf','PFIUnicode','bold');
+ pdf.setFont('PFIUnicode','normal');pdf.setFontSize(9.2);
+ const sample='Tinggi ≥ 3° dan elongasi − 6,4°; hc′ 12° 34′ 56.78″. '+'x'.repeat(180)+'\nBaris kedua';
+ const lines=wrapPdfText(pdf,sample,45,9.2);
+ assert.ok(lines.length>3);
+ assert.ok(lines.every(line=>pdf.getStringUnitWidth(line,{fontSize:9.2})*9.2/pdf.internal.scaleFactor<=45.001));
+ assert.equal(lines.join('').replace(/\s/g,''),sample.replace(/\s/g,''));
+});
+
+test('PDF report embeds Unicode fonts and paginates long content inside A4 bounds',async()=>{
+ const regular=await readFile('public/fonts/DejaVuSans.ttf'),bold=await readFile('public/fonts/DejaVuSans-Bold.ttf');
+ const pdf=await buildReportPdf({
+  title:'Laporan Hisab Awal Bulan',lang:'id',layout:'two-column',reportId:'layout-test',
+  publisher:{id:'test',name:'W'.repeat(80),org:'M'.repeat(120),verification:'verified'},issuedAt:'2026-12-18T00:00:00Z',logoBytes:null,
+  fontBytes:{regular,bold},
+  sections:[{title:'Ringkasan perhitungan',rows:[['Definisi ambang lokal','Tinggi ≥ 3° dan elongasi − 6,4°. hc′ 12° 34′ 56.78″'],['Nilai panjang','x'.repeat(12000)]]}],
+  notes:'Catatan ≥, −, °, prime ′ dan detik ″ harus tetap terbaca. '.repeat(100),
+ });
+ assert.ok(pdf.getNumberOfPages()>1);
+ assert.ok(pdf.getFontList().PFIUnicode.includes('normal'));
+ assert.ok(pdf.getFontList().PFIUnicode.includes('bold'));
+ const output=Buffer.from(pdf.output('arraybuffer')).toString('latin1');
+ assert.match(output,/Identity-H/);
+ for(const pageContent of pdf.internal.pages.slice(1)){
+  const content=pageContent.join('\n');
+  for(const match of content.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?) Td/g)){
+   const x=Number(match[1]),y=Number(match[2]);
+   assert.ok(x>=0&&x<=595.3,`text x outside A4: ${x}`);
+   assert.ok(y>=0&&y<=841.9,`text y outside A4: ${y}`);
+  }
+ }
 });
 
 test('report discloses the literal book azimuth and the seam ambiguity',()=>{

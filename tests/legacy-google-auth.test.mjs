@@ -210,6 +210,13 @@ test('legacy private posts, group posts, photos, and metadata enforce access con
     assert.equal(publicPost.sessionToken, undefined);
     assert.equal(publicPost.weather, undefined);
     assert.equal(publicPost.reviewNote, '');
+    const publicDetail = await fetch(`${base}/api/posts/public-post`);
+    assert.equal(publicDetail.status, 200);
+    assert.equal((await publicDetail.json()).id, 'public-post');
+    assert.equal((await fetch(`${base}/api/posts/pending-post`)).status, 401);
+    assert.equal((await fetch(`${base}/api/posts/pending-post`, { headers: { cookie: other.cookie } })).status, 403);
+    assert.equal((await fetch(`${base}/api/posts/pending-post`, { headers: { cookie: owner.cookie } })).status, 200);
+    assert.equal((await fetch(`${base}/api/posts/group-post`, { headers: { cookie: other.cookie } })).status, 200);
     assert.equal((await fetch(`${base}/api/photos/private-photo`)).status, 401);
     assert.equal((await fetch(`${base}/api/photos/private-photo`, { headers: { cookie: other.cookie } })).status, 403);
     const ownerPhoto = await fetch(`${base}/api/photos/private-photo`, { headers: { cookie: owner.cookie } });
