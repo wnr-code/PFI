@@ -29,7 +29,7 @@ async function main(){
     entryPoints:['src/styles.css'],outfile:'dist/assets/styles.css',bundle:true,minify:true,logLevel:'info',
     loader:fileLoader,
   });
-  for(const f of ['pfi.svg','manifest.webmanifest','theme-init.js','kebijakan-privasi.html'])copyFileSync('public/'+f,'dist/'+f);
+  for(const f of ['pfi.svg','manifest.webmanifest','theme-init.js','kebijakan-privasi.html','syarat-dan-ketentuan.html'])copyFileSync('public/'+f,'dist/'+f);
   for(const f of readdirSync('public/images'))copyFileSync(join('public/images',f),'dist/images/'+f);
   const srcFonts='node_modules/@fontsource-variable/plus-jakarta-sans/files';
   for(const f of readdirSync(srcFonts))if(f.endsWith('.woff2'))copyFileSync(join(srcFonts,f),'dist/assets/fonts/'+f);
