@@ -124,6 +124,18 @@ describe('Community API-backed interactions', () => {
     expect(screen.queryByRole('button', { name: 'Muat semua komentar' })).toBeNull();
   });
 
+  it('renders a social feed with stories, quick composer, and side rails', async () => {
+    render(<Komunitas/>);
+    expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
+    expect(document.querySelector('.community-social-layout')).toBeTruthy();
+    expect(document.querySelector('.community-left-rail')).toBeTruthy();
+    expect(document.querySelector('.community-right-rail')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Cerita pengamat' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Bagikan sesuatu dengan pengamat lain/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Buka sorotan 1' }));
+    expect(go).toHaveBeenCalledWith('komunitas/post-1');
+  });
+
   it('keeps public navigation and reading available while gating guest writes', async () => {
     context.data.account = null;
     context.page = 'komunitas';

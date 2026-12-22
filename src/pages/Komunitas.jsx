@@ -14,7 +14,7 @@ import {
 import { shareCommunityPost } from '../lib/community-share.js';
 import GroupManager from '../components/GroupManager.jsx';
 import {
-  ArrowLeft, Camera, CheckCircle2, ChevronRight, FileText, Heart,
+  ArrowLeft, Camera, CheckCircle2, ChevronRight, FileText, Heart, House,
   HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Share2, Telescope, UsersRound, X,
 } from 'lucide-react';
 
@@ -36,7 +36,7 @@ function typeInfo(type) {
   return TYPE_INFO[type] || TYPE_INFO.diskusi;
 }
 
-function AuthorAvatar({ entity, small = false }) {
+function AuthorAvatar({ entity, small = false, decorative = false }) {
   const { t } = usePFI();
   const identity = communityIdentity(entity);
   const [failed, setFailed] = useState(false);
@@ -45,7 +45,7 @@ function AuthorAvatar({ entity, small = false }) {
 
   return <div className={`avatar community-avatar${small ? ' small' : ''}`}>
     {identity.avatarUrl && !failed
-      ? <img src={identity.avatarUrl} alt={`${identity.name} — ${t('Foto profil', 'Profile photo')}`} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
+      ? <img src={identity.avatarUrl} alt={decorative ? '' : `${identity.name} — ${t('Foto profil', 'Profile photo')}`} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
       : <span aria-hidden="true">{identity.initial}</span>}
   </div>;
 }
@@ -129,6 +129,10 @@ function PostCard({ post, onLike, onOpen, onShare, busy }) {
   };
   return <article className={`community-post ${post.type}`}>
     <PostContent post={post}/>
+    <div className="community-post-social-stats">
+      <span><Heart size={14} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</span>
+      <button type="button" onClick={() => onOpen(post)}><MessageCircle size={14}/>{communityCommentCount(post)} {t('komentar', 'comments')}</button>
+    </div>
     <footer className="community-post-footer">
       <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{t('Terverifikasi', 'Verified')}</span> : post.type === 'rukyat' && post.status === 'pending' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
       <div className="community-post-actions">
@@ -221,7 +225,7 @@ export function PostDetail({ postId }) {
     finally { setBusy(false); }
   };
 
-  return <div className="page-wrap community-page post-detail-page page-enter">
+  return <div className="page-wrap community-page community-social-page post-detail-page page-enter">
     <button type="button" className="community-back" onClick={() => go('komunitas')}><ArrowLeft size={18}/>{t('Kembali ke Komunitas', 'Back to Community')}</button>
     {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={() => go('komunitas')}>{t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
       <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail/></article>
@@ -261,6 +265,89 @@ function photoDataUrl(file) {
     reader.onerror = () => reject(new Error('Foto tidak dapat dibaca.'));
     reader.readAsDataURL(file);
   });
+}
+
+function scrollToCommunitySection(id) {
+  const element = globalThis.document?.getElementById(id);
+  if (element?.tagName === 'DETAILS') element.open = true;
+  element?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
+function CommunityTopNav({ tab, onTab }) {
+  const { t } = usePFI();
+  return <nav className="community-social-nav" aria-label={t('Navigasi Komunitas', 'Community navigation')}>
+    <a className="community-social-brand" href="/komunitas" onClick={(event) => { event.preventDefault(); onTab('semua'); }}><UsersRound size={20}/><span>{t('Komunitas', 'Community')}</span></a>
+    <div className="community-social-nav-links">
+      <button type="button" className={tab === 'semua' ? 'active' : ''} aria-pressed={tab === 'semua'} onClick={() => onTab('semua')}><House size={17}/><span>{t('Linimasa', 'Feed')}</span></button>
+      <button type="button" onClick={() => scrollToCommunitySection('community-groups')}><UsersRound size={17}/><span>{t('Grup', 'Groups')}</span></button>
+      <button type="button" onClick={() => scrollToCommunitySection('community-about')}><FileText size={17}/><span>{t('Tentang', 'About')}</span></button>
+    </div>
+    <span className="community-social-nav-note"><CheckCircle2 size={15}/>{t('Ruang pengamat', 'Observer space')}</span>
+  </nav>;
+}
+
+function CommunityLeftRail({ tab, onTab }) {
+  const { data, t } = usePFI();
+  const identity = communityIdentity(data.account || { name: t('Tamu', 'Guest') });
+  return <aside className="community-left-rail" aria-label={t('Jelajahi Komunitas', 'Explore Community')}>
+    <section className="community-rail-card community-rail-profile">
+      <AuthorAvatar entity={data.account || { name: identity.name }} decorative/>
+      <div><b>{data.account ? identity.name : t('Masuk ke Komunitas', 'Join the Community')}</b><small>{data.account ? (identity.username ? `@${identity.username}` : t('Pengamat PFI', 'PFI observer')) : t('Lihat feed dan ikuti diskusi pengamat', 'View the feed and follow observer discussions')}</small></div>
+    </section>
+    <nav className="community-rail-card community-rail-nav" aria-label={t('Pintasan Komunitas', 'Community shortcuts')}>
+      <button type="button" className={tab === 'semua' ? 'active' : ''} onClick={() => onTab('semua')}><House size={18}/><span>{t('Linimasa', 'Feed')}</span></button>
+      <button type="button" onClick={() => scrollToCommunitySection('community-controls')}><Search size={18}/><span>{t('Cari kiriman', 'Search posts')}</span></button>
+      <button type="button" onClick={() => scrollToCommunitySection('community-groups')}><UsersRound size={18}/><span>{t('Kelompok', 'Groups')}</span></button>
+      <button type="button" onClick={() => scrollToCommunitySection('community-about')}><FileText size={18}/><span>{t('Tentang', 'About')}</span></button>
+    </nav>
+    <section className="community-rail-card community-rail-note"><CheckCircle2 size={19}/><p>{t('Bagikan catatan lapangan yang jelas, hormati sesama pengamat, dan verifikasi laporan sebelum dipercaya.', 'Share clear field notes, respect fellow observers, and verify reports before trusting them.')}</p></section>
+  </aside>;
+}
+
+function CommunityStories({ posts, onOpen }) {
+  const { t } = usePFI();
+  const stories = posts.slice(0, 5);
+  return <section className="community-stories" aria-label={t('Sorotan komunitas', 'Community stories')}>
+    <header><div><span>{t('SOROTAN', 'STORIES')}</span><h2>{t('Cerita pengamat', 'Observer stories')}</h2></div><small>{stories.length} {t('sorotan', 'stories')}</small></header>
+    {stories.length ? <div className="community-story-list">{stories.map((post, index) => {
+      const Icon = typeInfo(post.type).icon;
+      return <button type="button" className="community-story" key={post.id} aria-label={`${t('Buka sorotan', 'Open story')} ${index + 1}`} onClick={() => onOpen(post)}>
+        <span className="community-story-visual">{post.photo ? <img src={post.photo} alt="" loading="lazy"/> : <Icon size={30}/>}<span className="community-story-shade"/></span>
+        <span className="community-story-copy"><b>{t('Sorotan', 'Story')} {index + 1}</b><small>{t('Dari linimasa', 'From the feed')}</small></span>
+      </button>;
+    })}</div> : <p className="community-story-empty">{t('Sorotan akan muncul saat ada kiriman dari pengamat.', 'Stories will appear when observers share posts.')}</p>}
+  </section>;
+}
+
+function CommunityQuickComposer({ onOpen }) {
+  const { data, t } = usePFI();
+  return <section className="community-quick-composer" aria-label={t('Buat kiriman', 'Create post')}>
+    <div className="community-quick-composer-top">
+      <AuthorAvatar entity={data.account || { name: t('Tamu', 'Guest') }} decorative/>
+      <button type="button" className="community-quick-composer-input" onClick={() => onOpen()}>{data.account ? t('Bagikan sesuatu dengan pengamat lain…', 'Share something with other observers…') : t('Masuk untuk mulai berdiskusi…', 'Sign in to start a discussion…')}</button>
+    </div>
+    <div className="community-quick-composer-actions">
+      <button type="button" onClick={() => onOpen('diskusi')}><MessageCircle size={18}/><span>{t('Diskusi', 'Discussion')}</span></button>
+      <button type="button" onClick={() => onOpen('rukyat')}><Camera size={18}/><span>{t('Foto & rukyat', 'Photo & report')}</span></button>
+      <button type="button" onClick={() => onOpen('tanya')}><HelpCircle size={18}/><span>{t('Tanya', 'Question')}</span></button>
+    </div>
+  </section>;
+}
+
+function CommunityRightRail({ posts, groups }) {
+  const { t } = usePFI();
+  const reports = posts.filter((post) => post.type === 'rukyat').length;
+  return <aside className="community-right-rail" aria-label={t('Informasi Komunitas', 'Community information')}>
+    <section className="community-rail-card community-about-card" id="community-about">
+      <div className="community-rail-card-title"><FileText size={18}/><h2>{t('Tentang Komunitas', 'About Community')}</h2></div>
+      <p>{t('Ruang diskusi dan laporan lapangan untuk pengamat falaq di Indonesia.', 'A discussion and field-report space for falaq observers in Indonesia.')}</p>
+      <dl className="community-about-stats"><div><dt>{t('Kiriman', 'Posts')}</dt><dd>{posts.length}</dd></div><div><dt>{t('Laporan', 'Reports')}</dt><dd>{reports}</dd></div><div><dt>{t('Grup', 'Groups')}</dt><dd>{groups.length}</dd></div></dl>
+    </section>
+    <details className="community-rail-card community-groups-disclosure" id="community-groups" open>
+      <summary><UsersRound size={18}/><span>{t('Kelompok pengamat', 'Observer groups')}</span><ChevronRight size={16}/></summary>
+      <GroupManager/>
+    </details>
+  </aside>;
 }
 
 function CommunityFeed() {
@@ -410,15 +497,20 @@ function CommunityFeed() {
   const openPost = (post) => go(`komunitas/${post.id}`);
   const canChooseGroup = groups.filter((group) => data.account?.role === 'admin' || data.groups?.includes(group.id));
 
-  return <div className="page-wrap community-page page-enter">
+  return <div className="page-wrap community-page community-social-page page-enter">
     <section className="community-hero">
       <div><div className="eyebrow"><i /> {t('RUANG PENGAMAT', 'OBSERVER SPACE')}</div><h1>{t('Komunitas Falaq', 'Falaq Community')}</h1><p>{t('Diskusi, pertanyaan, catatan lapangan, dan laporan rukyat dari pengamat di seluruh Indonesia.', 'Discussions, questions, field notes, and crescent reports from observers across Indonesia.')}</p></div>
       <div className="community-summary" aria-label={t('Ringkasan komunitas', 'Community summary')}><span><b>{posts.length}</b>{t('kiriman', 'posts')}</span><span><b>{posts.filter((post) => post.type === 'rukyat').length}</b>{t('laporan rukyat', 'reports')}</span></div>
     </section>
 
-    <GroupManager />
+    <CommunityTopNav tab={tab} onTab={setTab}/>
+    <div className="community-social-layout">
+      <CommunityLeftRail tab={tab} onTab={setTab}/>
+      <div className="community-center-column">
+        <CommunityStories posts={posts} onOpen={openPost}/>
+        <CommunityQuickComposer onOpen={openComposer}/>
 
-    <section className="community-controls" aria-label={t('Pencarian dan filter kiriman', 'Post search and filters')}>
+    <section className="community-controls" id="community-controls" aria-label={t('Pencarian dan filter kiriman', 'Post search and filters')}>
       <label className="community-search"><Search size={18}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Cari kiriman, pengamat, atau lokasi…', 'Search posts, observers, or locations…')} aria-label={t('Cari kiriman', 'Search posts')}/>{query && <button type="button" onClick={() => setQuery('')} aria-label={t('Hapus pencarian', 'Clear search')}><X size={16}/></button>}</label>
       <div className="community-tabs" role="tablist" aria-label={t('Filter kiriman', 'Post filters')}>{TABS.map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}><item.icon size={16}/>{t(item.label, item.en)}<small>{item.id === 'semua' ? posts.length : posts.filter((post) => post.type === item.id).length}</small></button>)}</div>
     </section>
@@ -453,6 +545,10 @@ function CommunityFeed() {
     <section className="community-feed-head"><div><span>{t('LINIMASA', 'TIMELINE')}</span><h2>{tab === 'semua' ? t('Kiriman terbaru', 'Latest posts') : TABS.find((item) => item.id === tab)?.label}</h2></div><small>{filtered.length} {t('kiriman', 'posts')}</small></section>
 
     {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat linimasa…', 'Loading timeline…')}</b></div> : filtered.length === 0 ? <div className="community-state empty"><MessageCircle size={30}/><b>{query ? t('Tidak ada hasil', 'No results') : t('Belum ada kiriman', 'No posts yet')}</b><p>{query ? t('Coba kata kunci atau filter lain.', 'Try another keyword or filter.') : t('Mulai percakapan yang bermanfaat untuk sesama pengamat.', 'Start a useful conversation with fellow observers.')}</p>{!query && <button type="button" className="btn secondary" onClick={() => openComposer()}><Plus size={16}/>{t('Buat kiriman', 'Create post')}</button>}</div> : <div className="community-feed">{filtered.map((post) => <PostCard key={post.id} post={post} onLike={likePost} onOpen={openPost} onShare={sharePost} busy={busyId === post.id}/>)}</div>}
+
+      </div>
+      <CommunityRightRail posts={posts} groups={groups}/>
+    </div>
 
     <button type="button" className={`community-fab ${showComposer ? 'active' : ''}`} onClick={() => showComposer ? setShowComposer(false) : openComposer()} disabled={submitting} aria-label={showComposer ? t('Tutup formulir kiriman', 'Close post form') : t('Buat kiriman baru', 'Create new post')} title={showComposer ? t('Tutup', 'Close') : t('Buat kiriman', 'Create post')}>{showComposer ? <X size={25}/> : <Plus size={27}/>}</button>
   </div>;
