@@ -1,0 +1,49 @@
+/* @vitest-environment happy-dom */
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+
+const harness = vi.hoisted(() => ({ context: {}, go: vi.fn() }));
+vi.mock('../src/state.jsx', () => ({ usePFI: () => harness.context, go: harness.go }));
+vi.mock('../src/components/Shell.jsx', () => ({
+  Sidebar: () => <div />, Topbar: () => <div />, BottomNav: () => <div />,
+}));
+vi.mock('../src/components/AuthModal.jsx', () => ({ AuthModal: () => <div /> }));
+vi.mock('../src/pages/Dashboard.jsx', () => ({ default: () => <div>Dashboard route</div> }));
+vi.mock('../src/pages/Komunitas.jsx', () => ({ default: () => <div>Community route</div> }));
+vi.mock('../src/pages/Profil.jsx', () => ({ default: () => <div>Private profile route</div> }));
+vi.mock('../src/pages/Onboarding.jsx', () => ({ default: () => <div>Onboarding route</div> }));
+
+import App from '../src/App.jsx';
+
+beforeEach(() => {
+  harness.context = {
+    page: 'komunitas', route: 'komunitas/post-1', modal: null, toast: '', ready: true,
+    data: { account: null },
+  };
+  harness.go.mockReset();
+});
+afterEach(() => cleanup());
+
+describe('public Community application routes', () => {
+  it('keeps a community detail deep link readable by an anonymous visitor', () => {
+    render(<App />);
+    expect(screen.getByText('Community route')).toBeTruthy();
+    expect(harness.go).not.toHaveBeenCalled();
+  });
+
+  it('keeps the public member profile route outside the private profile guard', () => {
+    harness.context.page = 'u';
+    harness.context.route = 'u/pengamat';
+    render(<App />);
+    expect(screen.getByText('Private profile route')).toBeTruthy();
+    expect(harness.go).not.toHaveBeenCalled();
+  });
+
+  it.each(['profil', 'onboarding'])('still guards the %s route for anonymous visitors', async (page) => {
+    harness.context.page = page;
+    render(<App />);
+    expect(screen.getByText('Dashboard route')).toBeTruthy();
+    await waitFor(() => expect(harness.go).toHaveBeenCalledWith('beranda'));
+  });
+});

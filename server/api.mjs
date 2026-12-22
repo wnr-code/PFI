@@ -11,7 +11,7 @@ import {database} from './database.mjs';
 import {ensureLegacyGoogleSchema} from './google-schema.mjs';
 import {sqliteD1Adapter} from './d1-adapter.mjs';
 import {legacyGoogleProvisioner} from './legacy-google.mjs';
-import {legacyPostView,canAccessLegacyPost} from './post-security.mjs';
+import {legacyPostView,legacyPostViews,canAccessLegacyPost} from './post-security.mjs';
 import {googleFetchRequest,sendGoogleResponse} from './google-http.mjs';
 import {
   beginGoogleLogin,googleCallback,googleSession,googleLogout,guardGoogleCsrf,findGoogleSessionUser,googleConfig,
@@ -20,6 +20,28 @@ import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
 import {normalizeUsername,normalizeWhatsApp} from '../worker/user-schema.js';
 const sha=v=>createHash('sha256').update(v).digest('hex'),iso=()=>new Date().toISOString();
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
+function legacyAvatarMime(bytes){
+ const starts=(...values)=>values.every((value,index)=>bytes[index]===value);
+ if(starts(0xff,0xd8,0xff))return 'image/jpeg';
+ if(starts(0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a))return 'image/png';
+ if(bytes.length>=12&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')return 'image/webp';
+ return '';
+}
+async function legacyAvatarUpload(req){
+ const contentType=req.headers['content-type']||'';
+ if(!contentType.toLowerCase().startsWith('multipart/form-data')||!Buffer.isBuffer(req.body))fail(400,'Formulir avatar tidak valid.');
+ let form;
+ try{form=await new Request('http://legacy.local/api/profile/avatar',{method:'POST',headers:{'content-type':contentType},body:req.body}).formData();}
+ catch{fail(400,'Formulir avatar tidak valid.');}
+ const file=form?.get('avatar');
+ if(!file||typeof file.arrayBuffer!=='function')fail(400,'Pilih satu berkas avatar terlebih dahulu.');
+ if(file.size<1||file.size>2*1024*1024)fail(413,'Ukuran avatar maksimal 2 MB.');
+ const bytes=Buffer.from(await file.arrayBuffer());
+ const mime=legacyAvatarMime(bytes);
+ if(!mime)fail(415,'Format avatar harus JPEG, PNG, atau WebP.');
+ if(bytes.length>2*1024*1024)fail(413,'Ukuran avatar maksimal 2 MB.');
+ return {bytes,mime};
+}
 const text=(v,max,min=0)=>{if(typeof v!=='string'||v.trim().length<min||v.trim().length>max)fail(400,'Isi formulir belum sesuai. Periksa kembali panjang isian.');return v.trim();};
 const choice=(v,opts)=>{if(!opts.includes(v))fail(400,'Pilihan tidak valid.');return v;};
 const finite=(v,min,max)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)fail(400,'Koordinat di luar rentang.');return v;};
@@ -76,6 +98,19 @@ export function createApi(db=database(),options={}){
  });
  app.get('/session',(req,res)=>res.json(state(req.user)));
  app.put('/preferences',auth,(req,res)=>{const p={...JSON.parse(req.user.prefs),...prefs(req.body)};db.prepare('UPDATE accounts SET prefs=? WHERE id=?').run(JSON.stringify(p),req.user.id);res.json({ok:true});});
+ app.post('/profile/avatar',auth,express.raw({type:'multipart/form-data',limit:2*1024*1024+65536}),async(req,res)=>{
+  const {bytes,mime}=await legacyAvatarUpload(req),updated=iso(),avatarUrl=`/api/avatars/${encodeURIComponent(req.user.id)}`;
+  db.prepare(`INSERT INTO profile_avatars(user_id,mime,sha256,original,updated) VALUES(?,?,?,?,?)
+   ON CONFLICT(user_id) DO UPDATE SET mime=excluded.mime,sha256=excluded.sha256,original=excluded.original,updated=excluded.updated`)
+   .run(req.user.id,mime,sha(bytes),bytes,updated);
+  db.prepare('UPDATE accounts SET avatar_url=?,updated=? WHERE id=?').run(avatarUrl,updated,req.user.id);
+  res.status(201).json({avatarUrl:`${avatarUrl}?v=${Date.now()}`});
+ });
+ app.get('/avatars/:id',(req,res)=>{
+  const avatar=db.prepare('SELECT mime,original FROM profile_avatars WHERE user_id=?').get(req.params.id);
+  if(!avatar)return res.status(404).json({error:'Avatar tidak ditemukan.'});
+  res.set('Cache-Control','public, max-age=3600').type(avatar.mime).send(Buffer.from(avatar.original));
+ });
  app.put('/profile',auth,(req,res)=>{
   const current=req.user;
   const body=req.body;
@@ -104,7 +139,8 @@ export function createApi(db=database(),options={}){
   res.json(privateAccount(db.prepare('SELECT * FROM accounts WHERE id=?').get(current.id)));
  });
  app.post('/hisab',throttle('hisab',120,60000),(req,res)=>{const l=SITES.find(s=>s.id===req.body.site);if(!l)fail(400,'Lokasi tidak dikenal.');const start=text(req.body.start,10,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||start<'1900-01-01'||start>'2099-12-31')fail(400,'Tanggal di luar rentang.');const d=localTime(start,'12:00',l);if(Number.isNaN(+d))fail(400,'Tanggal tidak valid.');const h=hijri(d,l);if(h.day!==1)fail(400,'Pilih hari pertama bulan Hijriah.');const r=calculateHisab({start,...h},l,choice(req.body.method,['mabims','geometri']));r.engine='Astronomy Engine 2.1.19';if(req.user)db.prepare('INSERT INTO calculations VALUES(?,?,?,?)').run(r.id,req.user.id,JSON.stringify(r),r.created);res.json(r);});
- const postView=(p,u)=>legacyPostView(db,p,u);
+ const postView=(p,u,options)=>legacyPostView(db,p,u,options);
+ const postViews=(posts,u)=>legacyPostViews(db,posts,u);
  app.get('/rukyat-map',(req,res)=>res.json(db.prepare("SELECT * FROM posts WHERE type='rukyat' AND status='verified' AND COALESCE(group_id,'')='' ORDER BY created DESC LIMIT 500").all().map(p=>postView(p,null))));
  app.get('/posts',(req,res)=>{
   const u=req.user;let rows;
@@ -113,7 +149,7 @@ export function createApi(db=database(),options={}){
    (p.group_id IS NULL OR p.group_id='' OR EXISTS(SELECT 1 FROM memberships m WHERE m.group_id=p.group_id AND m.user_id=?))
    AND (p.type!='rukyat' OR p.status='verified' OR p.user_id=?) ORDER BY p.created DESC LIMIT 100`).all(u.id,u.id);
   else rows=db.prepare("SELECT * FROM posts p WHERE COALESCE(p.group_id,'')='' AND (p.type!='rukyat' OR p.status='verified') ORDER BY p.created DESC LIMIT 100").all();
-  res.json(rows.map(p=>postView(p,u)));
+  res.json(postViews(rows,u));
  });
  app.get('/photos/:id',(req,res)=>{
   const ph=db.prepare(`SELECT ph.mime,ph.original,p.user_id,p.status,p.type,p.group_id
@@ -132,7 +168,7 @@ export function createApi(db=database(),options={}){
   if(!canAccessLegacyPost(db,post,req.user))return res.status(req.user?403:401).json({error:'Postingan tidak dapat diakses.'});
   req.post=post;next();
  };
- app.get('/posts/:id',findPost,(req,res)=>res.json(postView(req.post,req.user)));
+ app.get('/posts/:id',findPost,(req,res)=>res.json(postView(req.post,req.user,{includeAllComments:req.query.comments==='all'})));
  app.post('/posts/:id/like',auth,findPost,(req,res)=>{if(req.body.liked===true)db.prepare('INSERT OR IGNORE INTO likes VALUES(?,?)').run(req.params.id,req.user.id);else db.prepare('DELETE FROM likes WHERE post_id=? AND user_id=?').run(req.params.id,req.user.id);res.json(postView(req.post,req.user));});
  app.post('/posts/:id/comments',auth,throttle('comment',60),findPost,(req,res)=>{const value=text(req.body.text,1400,1);db.prepare('INSERT INTO comments VALUES(?,?,?,?,?)').run(randomUUID(),req.post.id,req.user.id,value,iso());res.status(201).json(postView(req.post,req.user));});
  app.post('/groups/:id',auth,(req,res)=>{const id=choice(req.params.id,Object.keys(groups));if(req.body.join===true)db.prepare('INSERT OR IGNORE INTO memberships VALUES(?,?)').run(id,req.user.id);else{db.exec('BEGIN');try{db.prepare('DELETE FROM memberships WHERE group_id=? AND user_id=?').run(id,req.user.id);db.prepare('DELETE FROM group_coordinators WHERE group_id=? AND user_id=?').run(id,req.user.id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}res.json({groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(req.user.id).map(r=>r.group_id)});});

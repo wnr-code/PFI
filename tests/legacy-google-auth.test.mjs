@@ -197,6 +197,9 @@ test('legacy private posts, group posts, photos, and metadata enforce access con
     insertPost('public-post', 'other-id', 'diskusi', '', '', { latitude: 1, weather: { secret: 'private' }, email: 'secret@example.test', sessionToken: 'secret' }, 'reviewer-only');
     insertPost('pending-post', 'owner-id', 'rukyat', 'pending', '', { latitude: 2, sessionToken: 'secret' });
     insertPost('group-post', 'other-id', 'diskusi', '', 'nusantara', {});
+    db.prepare("UPDATE accounts SET username='pengamat-lain',avatar_url='https://example.test/other.jpg' WHERE id='other-id'").run();
+    db.prepare('INSERT INTO comments(id,post_id,user_id,body,created) VALUES(?,?,?,?,?)')
+      .run('public-comment', 'public-post', 'other-id', 'Komentar publik', new Date().toISOString());
     db.prepare('INSERT INTO photos(id,post_id,mime,sha256,original) VALUES(?,?,?,?,?)')
       .run('private-photo', 'pending-post', 'image/png', 'hash', Buffer.from([1, 2, 3]));
     const owner = await sessionFor(db, 'owner-id');
@@ -210,9 +213,16 @@ test('legacy private posts, group posts, photos, and metadata enforce access con
     assert.equal(publicPost.sessionToken, undefined);
     assert.equal(publicPost.weather, undefined);
     assert.equal(publicPost.reviewNote, '');
+    assert.equal(publicPost.authorUsername, 'pengamat-lain');
+    assert.equal(publicPost.authorAvatarUrl, 'https://example.test/other.jpg');
+    assert.equal(publicPost.commentCount, 1);
+    assert.equal(Object.hasOwn(publicPost, 'comments'), false);
     const publicDetail = await fetch(`${base}/api/posts/public-post`);
     assert.equal(publicDetail.status, 200);
-    assert.equal((await publicDetail.json()).id, 'public-post');
+    const publicDetailBody = await publicDetail.json();
+    assert.equal(publicDetailBody.id, 'public-post');
+    assert.equal(publicDetailBody.comments[0].authorUsername, 'pengamat-lain');
+    assert.equal(publicDetailBody.comments[0].authorAvatarUrl, 'https://example.test/other.jpg');
     assert.equal((await fetch(`${base}/api/posts/pending-post`)).status, 401);
     assert.equal((await fetch(`${base}/api/posts/pending-post`, { headers: { cookie: other.cookie } })).status, 403);
     assert.equal((await fetch(`${base}/api/posts/pending-post`, { headers: { cookie: owner.cookie } })).status, 200);
@@ -431,5 +441,39 @@ test('legacy onboarding has the same validation, persistence, and private WhatsA
     const memberBody = await members.json();
     assert.equal(memberBody.members[0].whatsapp, undefined);
     assert.equal(memberBody.members[0].onboardingRequired, undefined);
+  } finally { await context.close(); }
+});
+
+test('legacy avatar upload stores a validated public image and updates the profile', async () => {
+  const context = await setup(claims());
+  const { db, base } = context;
+  try {
+    db.prepare("INSERT INTO accounts(id,email,name,password,created) VALUES(?,?,?,?,?)")
+      .run('avatar-user', 'avatar@example.test', 'Pengamat Avatar', 'old-hash', new Date().toISOString());
+    const auth = await sessionFor(db, 'avatar-user');
+    const bytes = Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3,4]);
+    const upload = (value) => {
+      const form = new FormData();
+      form.append('avatar', new Blob([value], { type: 'image/png' }), 'avatar.png');
+      return fetch(`${base}/api/profile/avatar`, {
+        method: 'POST',
+        headers: { cookie: auth.cookie, 'x-pfi-request': 'workspace', 'x-pfi-csrf': auth.csrf },
+        body: form,
+      });
+    };
+    const response = await upload(bytes);
+    assert.equal(response.status, 201, await response.clone().text());
+    const body = await response.json();
+    assert.match(body.avatarUrl, /^\/api\/avatars\/avatar-user\?v=\d+$/);
+    const image = await fetch(`${base}${body.avatarUrl}`);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.deepEqual(new Uint8Array(await image.arrayBuffer()), bytes);
+    const profile = await fetch(`${base}/api/session`, { headers: { cookie: auth.cookie } });
+    assert.equal((await profile.json()).account.avatarUrl, '/api/avatars/avatar-user');
+
+    const invalid = await upload(Uint8Array.from([1, 2, 3, 4]));
+    assert.equal(invalid.status, 415);
+    assert.equal(db.prepare("SELECT mime FROM profile_avatars WHERE user_id='avatar-user'").get().mime, 'image/png');
   } finally { await context.close(); }
 });

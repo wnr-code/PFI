@@ -1,3 +1,20 @@
+export function communityIdentity(value = {}) {
+  const source = value && typeof value === 'object' ? value : {};
+  const author = source.author && typeof source.author === 'object' ? source.author : {};
+  const name = String(source.author && typeof source.author === 'string' ? source.author : author.name || source.name || 'PFI');
+  const username = String(source.authorUsername || source.username || author.username || '').replace(/^@/, '');
+  const avatarUrl = String(source.authorAvatarUrl || source.authorAvatar || source.avatarUrl || author.avatarUrl || author.avatar_url || '');
+  const initial = name.split(' ').filter(Boolean).map((word) => word[0]).join('').slice(0, 2) || '?';
+  return { name, username, avatarUrl, initial };
+}
+
+export function communityCommentCount(post) {
+  if (!post) return 0;
+  const count = Number(post.commentCount);
+  if (post.commentCount !== null && post.commentCount !== undefined && post.commentCount !== '' && Number.isFinite(count) && count >= 0) return count;
+  return Array.isArray(post.comments) ? post.comments.length : 0;
+}
+
 export function zoneForOffset(offsetHours) {
   const offset = Number(offsetHours);
   if (offset === 7) return 'WIB';

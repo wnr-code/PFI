@@ -51,7 +51,9 @@ const routes = {
 export default function App() {
   const { page, modal, toast, ready, data } = usePFI();
   const [copied, setCopied] = React.useState(false);
-  const privateRoute = page === 'komunitas' || page === 'profil' || page === 'onboarding';
+  // Community feeds and detail links are public. Only account-owned pages are
+  // guarded; public member routes (`u/:username`) remain readable as well.
+  const privateRoute = page === 'profil' || page === 'onboarding';
   const Page = privateRoute && !data.account ? Dashboard : (routes[page] || Dashboard);
   const hasErrorCode = /Kode:\s*\S+/.test(toast);
 

@@ -235,6 +235,7 @@ test('rukyat metadata requires explicit coordinates and timezone-aware time', ()
   assert.equal(normalizeRukyatDetails({ latitude: '91', longitude: '0', observedAt: '2026-11-19T18:30:00Z' }), null);
   assert.equal(normalizeRukyatDetails({ latitude: true, longitude: '0', observedAt: '2026-11-19T18:30:00Z' }), null);
   assert.equal(normalizeRukyatDetails({ latitude: '0', longitude: '0', observedAt: '2026-11-19T18:30:00Z', elevation: '9001' }), null);
+  assert.equal(normalizeRukyatDetails({ latitude: '0', longitude: '0', observedAt: '2999-01-01T00:00:00+07:00', timeZone: 'WIB' }), null);
 });
 
 
@@ -471,6 +472,9 @@ test('public rukyat map filters verified non-group reports before applying its l
   assert.match(query, /type = 'rukyat'/);
   assert.match(query, /status = 'verified'/);
   assert.match(query, /group_id IS NULL/);
+  assert.match(query, /LEFT JOIN users u ON u\.id = p\.user_id/);
+  assert.match(query, /u\.username AS author_username/);
+  assert.match(query, /u\.avatar_url AS author_avatar_url/);
   assert.equal(bound, 500);
 });
 

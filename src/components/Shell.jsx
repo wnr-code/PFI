@@ -67,7 +67,7 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
 
   const links = (items) =>
-    items.filter(([id]) => data.account || id !== 'komunitas').map(([id, idname, en, I]) => (
+    items.map(([id, idname, en, I]) => (
       <a
         href={routePath(id)}
         className={`nav-item ${page === id ? 'active' : ''}`}
@@ -227,11 +227,10 @@ export function Topbar() {
 }
 
 export function BottomNav() {
-  const { page, t, data } = usePFI();
-  const visibleNavigation = navMain.filter(([id]) => data.account || id !== 'komunitas');
+  const { page, t } = usePFI();
   return (
     <nav className="bottom-nav" aria-label={t('Navigasi bawah', 'Bottom navigation')}>
-      {visibleNavigation.map(([id, a, b, I]) => (
+      {navMain.map(([id, a, b, I]) => (
         <a
           key={id}
           href={routePath(id)}

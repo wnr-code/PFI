@@ -161,7 +161,8 @@ export function normalizeRukyatDetails(details) {
 
   const observedAt = typeof details.observedAt === 'string' ? details.observedAt.trim() : '';
   const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-  if (!timestampPattern.test(observedAt) || !Number.isFinite(Date.parse(observedAt))) return null;
+  const observedTime = Date.parse(observedAt);
+  if (!timestampPattern.test(observedAt) || !Number.isFinite(observedTime) || observedTime < 0 || observedTime > Date.now() + 60000) return null;
   const datePart = observedAt.slice(0, 10);
   const validCalendarDate = new Date(`${datePart}T12:00:00.000Z`);
   if (!Number.isFinite(validCalendarDate.getTime()) || validCalendarDate.toISOString().slice(0, 10) !== datePart) return null;
@@ -213,6 +214,26 @@ function uuid() {
   return crypto.randomUUID();
 }
 
+async function postIdentityColumns(env) {
+  // Read the existing schema instead of migrating it during a public GET.
+  // Lightweight D1 adapters may not expose PRAGMA; retain the current shape
+  // there and let the normal query error surface if the schema is incomplete.
+  const probe = env.falaq?.prepare?.('PRAGMA table_info(users)');
+  if (typeof probe?.all !== 'function') return { username: true, avatarUrl: true, coverTheme: true };
+  const result = await probe.all();
+  const existing = new Set((result.results || []).map((column) => column.name));
+  if (!existing.size) return { username: true, avatarUrl: true, coverTheme: true };
+  return { username: existing.has('username'), avatarUrl: existing.has('avatar_url'), coverTheme: existing.has('cover_theme') };
+}
+
+function postIdentitySelect(alias, columns) {
+  return [
+    `${alias}.name AS author`,
+    columns.username ? `${alias}.username AS authorUsername` : '',
+    columns.avatarUrl ? `${alias}.avatar_url AS authorAvatarUrl` : '',
+  ].filter(Boolean).join(',');
+}
+
 async function profileFor(request, env) {
   // Only the server-validated, HttpOnly Google session can establish identity.
   // Authorization headers and unverified browser claims are never accepted.
@@ -248,28 +269,59 @@ function publicPostDetails(value) {
   return safe;
 }
 
-async function postView(env, post, profile) {
+async function postView(env, post, profile, { includeComments = true, includeAllComments = false, summary = null, identityColumns = null } = {}) {
   const userId = profile?.id;
-  const [photo, likes, comments, liked] = await Promise.all([
-    env.falaq.prepare('SELECT id,sha256 FROM photos WHERE post_id = ?').bind(post.id).first(),
-    env.falaq.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id = ?').bind(post.id).first(),
-    env.falaq.prepare(`
-      SELECT c.id,c.body AS text,c.created AS date,u.name AS author
-      FROM comments c JOIN users u ON u.id = c.user_id
-      WHERE c.post_id = ? ORDER BY c.created LIMIT 150
-    `).bind(post.id).all(),
-    userId
-      ? env.falaq.prepare('SELECT 1 AS yes FROM likes WHERE post_id = ? AND user_id = ?').bind(post.id, userId).first()
-      : null,
+  const columns = identityColumns || await postIdentityColumns(env);
+  const identitySelect = postIdentitySelect('u', columns);
+  const authorSelect = [
+    'u.name AS name',
+    columns.username ? 'u.username AS username' : '',
+    columns.avatarUrl ? 'u.avatar_url AS avatar_url' : '',
+  ].filter(Boolean).join(',');
+  const authorQuery = summary
+    ? Promise.resolve(summary.author || null)
+    : post.user_id
+      ? env.falaq.prepare(`SELECT ${authorSelect} FROM users u WHERE u.id = ?`).bind(post.user_id).first()
+      : null;
+  const [photo, likes, commentCount, comments, liked, author] = await Promise.all([
+    summary ? Promise.resolve(summary.photo || null) : env.falaq.prepare('SELECT id,sha256 FROM photos WHERE post_id = ?').bind(post.id).first(),
+    summary ? Promise.resolve({ n: summary.likes || 0 }) : env.falaq.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id = ?').bind(post.id).first(),
+    summary ? Promise.resolve({ n: summary.commentCount || 0 }) : env.falaq.prepare('SELECT COUNT(*) AS n FROM comments WHERE post_id = ?').bind(post.id).first(),
+    includeComments
+      ? env.falaq.prepare(`
+          SELECT c.id,c.body AS text,c.created AS date,${identitySelect}
+          FROM comments c JOIN users u ON u.id = c.user_id
+          WHERE c.post_id = ? ORDER BY c.created ${includeAllComments ? '' : 'LIMIT 150'}
+        `).bind(post.id).all()
+      : Promise.resolve({ results: [] }),
+    summary
+      ? (summary.liked ? { yes: 1 } : null)
+      : userId
+        ? env.falaq.prepare('SELECT 1 AS yes FROM likes WHERE post_id = ? AND user_id = ?').bind(post.id, userId).first()
+        : null,
+    authorQuery,
   ]);
   // Legacy rows can contain arbitrary JSON. Never serialize unknown fields or
   // nested objects: only approved scalar observation metadata is public.
   const safeDetails = publicPostDetails(post.details);
+  const authorName = author?.name || post.author || 'PFI';
+  const authorUsername = author?.username || post.author_username || '';
+  const authorAvatarUrl = author?.avatar_url || post.author_avatar_url || '';
+  const commentRows = (comments?.results || []).map((comment) => ({
+    id: comment.id,
+    text: comment.text,
+    date: comment.date,
+    author: comment.author,
+    ...(comment.authorUsername ? { authorUsername: comment.authorUsername } : {}),
+    ...(comment.authorAvatarUrl ? { authorAvatarUrl: comment.authorAvatarUrl } : {}),
+  }));
   return {
     ...safeDetails,
     id: post.id,
-    author: post.author,
+    author: authorName,
     authorId: post.user_id,
+    ...(authorUsername ? { authorUsername } : {}),
+    ...(authorAvatarUrl ? { authorAvatarUrl } : {}),
     type: post.type,
     title: post.title,
     body: post.body,
@@ -280,11 +332,56 @@ async function postView(env, post, profile) {
     reviewNote: profile && (profile.id === post.user_id || ['reviewer', 'admin'].includes(profile.role)) ? post.review_note : '',
     photo: photo ? `/api/photos/${photo.id}` : null,
     photoHash: photo?.sha256 || null,
-    initial: (post.author || 'PFI').split(' ').slice(0, 2).map((part) => part[0]).join(''),
+    initial: authorName.split(' ').slice(0, 2).map((part) => part[0]).join(''),
     likes: likes?.n || 0,
     liked: Boolean(liked),
-    comments: comments?.results || [],
+    commentCount: commentCount?.n || 0,
+    ...(includeComments ? { comments: commentRows } : {}),
   };
+}
+
+// Feed summaries use a fixed number of queries rather than one query per card.
+// The detail serializer remains the single source of truth for response fields.
+async function postViews(env, posts, profile, { identityColumns = null } = {}) {
+  const rows = Array.isArray(posts) ? posts : [];
+  if (!rows.length) return [];
+  const columns = identityColumns || await postIdentityColumns(env);
+  const ids = rows.map((post) => post.id);
+  const userIds = [...new Set(rows.map((post) => post.user_id).filter(Boolean))];
+  const idPlaceholders = ids.map(() => '?').join(',');
+  const userPlaceholders = userIds.map(() => '?').join(',');
+  const authorFields = [
+    'u.id', 'u.name',
+    columns.username ? 'u.username' : '',
+    columns.avatarUrl ? 'u.avatar_url' : '',
+  ].filter(Boolean).join(',');
+  const [photos, likes, commentCounts, authors, liked] = await Promise.all([
+    env.falaq.prepare(`SELECT id,post_id,sha256 FROM photos WHERE post_id IN (${idPlaceholders})`).bind(...ids).all(),
+    env.falaq.prepare(`SELECT post_id,COUNT(*) AS n FROM likes WHERE post_id IN (${idPlaceholders}) GROUP BY post_id`).bind(...ids).all(),
+    env.falaq.prepare(`SELECT post_id,COUNT(*) AS n FROM comments WHERE post_id IN (${idPlaceholders}) GROUP BY post_id`).bind(...ids).all(),
+    userIds.length
+      ? env.falaq.prepare(`SELECT ${authorFields} FROM users u WHERE u.id IN (${userPlaceholders})`).bind(...userIds).all()
+      : Promise.resolve({ results: [] }),
+    profile?.id
+      ? env.falaq.prepare(`SELECT post_id FROM likes WHERE post_id IN (${idPlaceholders}) AND user_id=?`).bind(...ids, profile.id).all()
+      : Promise.resolve({ results: [] }),
+  ]);
+  const photoByPost = new Map((photos.results || []).map((photo) => [photo.post_id, photo]));
+  const likeByPost = new Map((likes.results || []).map((like) => [like.post_id, like.n || 0]));
+  const commentsByPost = new Map((commentCounts.results || []).map((comment) => [comment.post_id, comment.n || 0]));
+  const authorById = new Map((authors.results || []).map((author) => [author.id, author]));
+  const likedPosts = new Set((liked.results || []).map((like) => like.post_id));
+  return Promise.all(rows.map((post) => postView(env, post, profile, {
+    includeComments: false,
+    summary: {
+      photo: photoByPost.get(post.id) || null,
+      likes: likeByPost.get(post.id) || 0,
+      commentCount: commentsByPost.get(post.id) || 0,
+      author: authorById.get(post.user_id) || null,
+      liked: likedPosts.has(post.id),
+    },
+    identityColumns: columns,
+  })));
 }
 
 async function getPosts(request, env, profile) {
@@ -299,7 +396,7 @@ async function getPosts(request, env, profile) {
     : profile
       ? await env.falaq.prepare(`
           SELECT * FROM posts
-          WHERE (group_id IS NULL OR EXISTS (
+          WHERE (group_id IS NULL OR group_id = '' OR EXISTS (
             SELECT 1 FROM memberships m WHERE m.group_id=posts.group_id AND m.user_id=?
           ))
           AND (type != 'rukyat' OR status = 'verified' OR user_id = ?)
@@ -307,12 +404,10 @@ async function getPosts(request, env, profile) {
         `).bind(profile.id, profile.id, limit).all()
       : await env.falaq.prepare(`
           SELECT * FROM posts
-          WHERE group_id IS NULL AND (type != 'rukyat' OR status = 'verified')
+          WHERE (group_id IS NULL OR group_id = '') AND (type != 'rukyat' OR status = 'verified')
           ORDER BY created DESC LIMIT ?
         `).bind(limit).all();
-  const result = [];
-  for (const row of rows.results || []) result.push(await postView(env, row, profile));
-  return json(result);
+  return json(await postViews(env, rows.results || [], profile));
 }
 
 async function uploadPostPhoto(request, env, postId) {
@@ -627,17 +722,27 @@ export default {
       // Public map data is filtered before the limit, rather than losing reports
       // behind recent discussions or exposing private group observations.
       if (url.pathname === '/api/rukyat-map' && request.method === 'GET') {
+        const columns = await postIdentityColumns(env);
+        const mapIdentitySelect = [
+          'u.name AS author_name',
+          columns.username ? 'u.username AS author_username' : '',
+          columns.avatarUrl ? 'u.avatar_url AS author_avatar_url' : '',
+        ].filter(Boolean).join(',');
         const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 500));
         const rows = await env.falaq.prepare(`
-          SELECT p.id,p.author,p.title,p.body,p.city,p.details,p.created,
+          SELECT p.id,p.user_id,p.author,p.title,p.body,p.city,p.details,p.created,
+            ${mapIdentitySelect},
             (SELECT ph.id FROM photos ph WHERE ph.post_id = p.id LIMIT 1) AS photo_id
-          FROM posts p WHERE p.type = 'rukyat' AND p.status = 'verified' AND p.group_id IS NULL
+          FROM posts p LEFT JOIN users u ON u.id = p.user_id
+          WHERE p.type = 'rukyat' AND p.status = 'verified' AND (p.group_id IS NULL OR p.group_id = '')
           ORDER BY p.created DESC LIMIT ?
         `).bind(limit).all();
         return json((rows.results || []).map((row) => {
           const details = publicPostDetails(row.details);
           return {
-            id: row.id, author: row.author, title: row.title, body: row.body, city: row.city,
+            id: row.id, author: row.author_name || row.author, title: row.title, body: row.body, city: row.city,
+            ...(row.author_username ? { authorUsername: row.author_username } : {}),
+            ...(row.author_avatar_url ? { authorAvatarUrl: row.author_avatar_url } : {}),
             date: row.created, type: 'rukyat', status: 'verified', group: '',
             latitude: details.latitude, longitude: details.longitude, observedAt: details.observedAt,
             weather: details.weather, instrument: details.instrument, visibility: details.visibility,
@@ -657,7 +762,7 @@ export default {
         const post = await env.falaq.prepare('SELECT * FROM posts WHERE id = ?').bind(postDetailMatch[1]).first();
         // Keep private/group posts indistinguishable from missing posts.
         if (!post || !await canAccessPost(env, post, profile)) return fail(404, 'Postingan tidak ditemukan.');
-        return json(await postView(env, post, profile));
+        return json(await postView(env, post, profile, { includeAllComments: url.searchParams.get('comments') === 'all' }));
       }
 
       const postPhotoMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/photo$/);
@@ -766,20 +871,27 @@ export default {
 
       const publicProfileMatch = url.pathname.match(/^\/api\/users\/([a-z0-9-]+)$/);
       if (publicProfileMatch && request.method === 'GET') {
-        await ensureUserSchema(env.falaq);
         const username = publicProfileMatch[1];
+        const columns = await postIdentityColumns(env);
+        // Older installations do not have public usernames yet. Do not migrate
+        // the database during a read just to turn that route into a 500.
+        if (!columns.username) return fail(404, 'Profil anggota tidak ditemukan.');
+        const profileFields = [
+          'id', 'name', 'username', 'org', 'bio', 'role', 'verification', 'created',
+          columns.avatarUrl ? 'avatar_url' : '',
+          columns.coverTheme ? 'cover_theme' : '',
+        ].filter(Boolean).join(',');
         const profile = await env.falaq.prepare(`
-          SELECT id,name,username,org,bio,avatar_url,cover_theme,role,verification,created
-          FROM users WHERE username = ?
+          SELECT ${profileFields} FROM users WHERE username = ?
         `).bind(username).first();
         if (!profile) return fail(404, 'Profil anggota tidak ditemukan.');
         const contribution = await env.falaq.prepare(`
           SELECT COUNT(*) AS total FROM posts
-          WHERE user_id = ? AND group_id IS NULL AND (type != 'rukyat' OR status = 'verified')
+          WHERE user_id = ? AND (group_id IS NULL OR group_id = '') AND (type != 'rukyat' OR status = 'verified')
         `).bind(profile.id).first();
         return json({
           name: profile.name, username: profile.username, org: profile.org, bio: profile.bio,
-          avatarUrl: profile.avatar_url, coverTheme: profile.cover_theme, role: profile.role,
+          avatarUrl: profile.avatar_url || '', coverTheme: profile.cover_theme || 'orbit', role: profile.role,
           verification: profile.verification, created: profile.created,
           contributions: Number(contribution?.total || 0),
         });

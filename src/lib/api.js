@@ -138,9 +138,9 @@ const PUBLIC_POST_FIELDS = [
   'id', 'author', 'authorId', 'type', 'title', 'body', 'city', 'date', 'status',
   'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
   'instrument', 'visibility', 'elevation', 'accuracyMeters', 'photo', 'photoHash',
-  'initial', 'likes',
+  'initial', 'likes', 'commentCount', 'authorUsername', 'authorAvatarUrl',
 ];
-const PUBLIC_COMMENT_FIELDS = ['id', 'text', 'date', 'author'];
+const PUBLIC_COMMENT_FIELDS = ['id', 'text', 'date', 'author', 'authorUsername', 'authorAvatarUrl'];
 const pickFields = (source, fields) => {
   const result = {};
   for (const field of fields) {
