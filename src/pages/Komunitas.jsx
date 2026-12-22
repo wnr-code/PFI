@@ -121,7 +121,7 @@ function PostContent({ post, detail = false }) {
   </>;
 }
 
-function PostCard({ post, onLike, onOpen, onShare, busy }) {
+function PostCard({ post, onLike, onComments, onShare, busy }) {
   const { data, t, open } = usePFI();
   const like = () => {
     if (!data.account) { open('auth'); return; }
@@ -131,21 +131,20 @@ function PostCard({ post, onLike, onOpen, onShare, busy }) {
     <PostContent post={post}/>
     <div className="community-post-social-stats">
       <span><Heart size={14} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</span>
-      <button type="button" onClick={() => onOpen(post)}><MessageCircle size={14}/>{communityCommentCount(post)} {t('komentar', 'comments')}</button>
+      <button type="button" onClick={() => onComments(post)}><MessageCircle size={14}/>{communityCommentCount(post)} {t('komentar', 'comments')}</button>
     </div>
     <footer className="community-post-footer">
       <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{t('Terverifikasi', 'Verified')}</span> : post.type === 'rukyat' && post.status === 'pending' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
       <div className="community-post-actions">
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} aria-label={t('Sukai kiriman', 'Like post')} onClick={like} disabled={busy}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'}/><span>{post.likes || 0}</span></button>
-        <button type="button" aria-label={t('Buka komentar', 'Open comments')} onClick={() => onOpen(post)}><MessageCircle size={17}/><span>{communityCommentCount(post)}</span></button>
+        <button type="button" aria-label={t('Buka komentar', 'Open comments')} onClick={() => onComments(post)}><MessageCircle size={17}/><span>{communityCommentCount(post)}</span></button>
         <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={() => onShare(post)}><Share2 size={17}/><span>{t('Bagikan', 'Share')}</span></button>
-        <button type="button" className="community-open-post" onClick={() => onOpen(post)}>{t('Buka', 'Open')}<ChevronRight size={15}/></button>
       </div>
     </footer>
   </article>;
 }
 
-export function PostDetail({ postId }) {
+export function PostDetail({ postId, inSheet = false, onClose }) {
   const { data, t, lang, tell, update, open } = usePFI();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -225,9 +224,11 @@ export function PostDetail({ postId }) {
     finally { setBusy(false); }
   };
 
-  return <div className="page-wrap community-page community-social-page post-detail-page page-enter">
-    <button type="button" className="community-back" onClick={() => go('komunitas')}><ArrowLeft size={18}/>{t('Kembali ke Komunitas', 'Back to Community')}</button>
-    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={() => go('komunitas')}>{t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
+  const closeDetail = () => { if (inSheet && onClose) onClose(); else go('komunitas'); };
+
+  return <div className={`page-wrap community-page community-social-page post-detail-page page-enter${inSheet ? ' post-detail-sheet-content' : ''}`}>
+    {!inSheet && <button type="button" className="community-back" onClick={closeDetail}><ArrowLeft size={18}/>{t('Kembali ke Komunitas', 'Back to Community')}</button>}
+    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={closeDetail}>{inSheet ? t('Tutup', 'Close') : t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
       <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail/></article>
       <section className="community-detail-actions" aria-label={t('Interaksi kiriman', 'Post interactions')}>
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} onClick={like} disabled={busy}><Heart size={19} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</button>
@@ -235,17 +236,17 @@ export function PostDetail({ postId }) {
         <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={share}><Share2 size={18}/>{t('Bagikan', 'Share')}</button>
         {post.status === 'verified' && <span className="post-status verified"><CheckCircle2 size={14}/>{t('Terverifikasi', 'Verified')}</span>}
       </section>
-      <section className="community-comments" aria-labelledby="community-comments-title">
-        <header><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comments-title">{t('Komentar', 'Comments')}</h2></div><MessageCircle size={21}/></header>
+      <section className="community-comments" aria-label={inSheet ? t('Komentar', 'Comments') : undefined} aria-labelledby={inSheet ? undefined : 'community-comments-title'}>
+        {!inSheet && <header><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comments-title">{t('Komentar', 'Comments')}</h2></div><MessageCircle size={21}/></header>}
         <div className="community-comment-list">
           {post.comments?.length ? post.comments.map((item) => <article key={item.id}><AuthorAvatar entity={item} small/><div><AuthorName entity={item} comment/><small>{formatDateTime(item.date, lang)}</small><p>{item.text}</p></div></article>) : Array.isArray(post.comments) ? <p className="community-comments-empty">{t('Belum ada komentar. Mulai percakapan yang bermanfaat.', 'No comments yet. Start a useful conversation.')}</p> : <p className="community-comments-empty">{t('Komentar perlu dimuat saat online.', 'Comments need to be loaded while online.')}</p>}
         </div>
         {communityCommentCount(post) > (post.comments?.length || 0) && <button type="button" className="btn secondary community-load-comments" onClick={loadAllComments} disabled={loadingAllComments}>{loadingAllComments ? t('Memuat komentar…', 'Loading comments…') : t('Muat semua komentar', 'Load all comments')}</button>}
-        <form className="community-comment-form" onSubmit={submitComment}>
+        {data.account && <form className="community-comment-form" onSubmit={submitComment}>
           <label htmlFor="new-comment">{t('Tulis komentar', 'Write a comment')}</label>
           <textarea id="new-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1400} rows={3} placeholder={t('Bagikan tanggapan atau pertanyaan…', 'Share a response or question…')}/>
           <div><small>{comment.length}/1400</small><button type="submit" className="btn primary" disabled={busy || !comment.trim()}><Send size={16}/>{busy ? t('Mengirim…', 'Sending…') : t('Kirim komentar', 'Send comment')}</button></div>
-        </form>
+        </form>}
       </section>
     </>}
   </div>;
@@ -360,6 +361,7 @@ function CommunityFeed() {
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [showComposer, setShowComposer] = useState(false);
+  const [commentPostId, setCommentPostId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [composerError, setComposerError] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -399,6 +401,13 @@ function CommunityFeed() {
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [showComposer, submitting]);
+
+  useEffect(() => {
+    if (!commentPostId) return undefined;
+    const escape = (event) => { if (event.key === 'Escape') setCommentPostId(null); };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [commentPostId]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -495,6 +504,7 @@ function CommunityFeed() {
   };
 
   const openPost = (post) => go(`komunitas/${post.id}`);
+  const openComments = (post) => setCommentPostId(post.id);
   const canChooseGroup = groups.filter((group) => data.account?.role === 'admin' || data.groups?.includes(group.id));
 
   return <div className="page-wrap community-page community-social-page page-enter">
@@ -508,14 +518,14 @@ function CommunityFeed() {
       <CommunityLeftRail tab={tab} onTab={setTab}/>
       <div className="community-center-column">
         <CommunityStories posts={posts} onOpen={openPost}/>
-        <CommunityQuickComposer onOpen={openComposer}/>
+        {data.account && <CommunityQuickComposer onOpen={openComposer}/>}
 
     <section className="community-controls" id="community-controls" aria-label={t('Pencarian dan filter kiriman', 'Post search and filters')}>
       <label className="community-search"><Search size={18}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Cari kiriman, pengamat, atau lokasi…', 'Search posts, observers, or locations…')} aria-label={t('Cari kiriman', 'Search posts')}/>{query && <button type="button" onClick={() => setQuery('')} aria-label={t('Hapus pencarian', 'Clear search')}><X size={16}/></button>}</label>
       <div className="community-tabs" role="tablist" aria-label={t('Filter kiriman', 'Post filters')}>{TABS.map((item) => <button key={item.id} role="tab" aria-selected={tab === item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}><item.icon size={16}/>{t(item.label, item.en)}<small>{item.id === 'semua' ? posts.length : posts.filter((post) => post.type === item.id).length}</small></button>)}</div>
     </section>
 
-    {showComposer && <div className="community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
+    {data.account && showComposer && <div className="community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
       <section className="community-compose-card" role="dialog" aria-modal="true" aria-labelledby="community-composer-title">
         <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'rukyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
         <form onSubmit={createPost} className="community-composer">
@@ -544,13 +554,23 @@ function CommunityFeed() {
 
     <section className="community-feed-head"><div><span>{t('LINIMASA', 'TIMELINE')}</span><h2>{tab === 'semua' ? t('Kiriman terbaru', 'Latest posts') : TABS.find((item) => item.id === tab)?.label}</h2></div><small>{filtered.length} {t('kiriman', 'posts')}</small></section>
 
-    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat linimasa…', 'Loading timeline…')}</b></div> : filtered.length === 0 ? <div className="community-state empty"><MessageCircle size={30}/><b>{query ? t('Tidak ada hasil', 'No results') : t('Belum ada kiriman', 'No posts yet')}</b><p>{query ? t('Coba kata kunci atau filter lain.', 'Try another keyword or filter.') : t('Mulai percakapan yang bermanfaat untuk sesama pengamat.', 'Start a useful conversation with fellow observers.')}</p>{!query && <button type="button" className="btn secondary" onClick={() => openComposer()}><Plus size={16}/>{t('Buat kiriman', 'Create post')}</button>}</div> : <div className="community-feed">{filtered.map((post) => <PostCard key={post.id} post={post} onLike={likePost} onOpen={openPost} onShare={sharePost} busy={busyId === post.id}/>)}</div>}
+    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat linimasa…', 'Loading timeline…')}</b></div> : filtered.length === 0 ? <div className="community-state empty"><MessageCircle size={30}/><b>{query ? t('Tidak ada hasil', 'No results') : t('Belum ada kiriman', 'No posts yet')}</b><p>{query ? t('Coba kata kunci atau filter lain.', 'Try another keyword or filter.') : t('Mulai percakapan yang bermanfaat untuk sesama pengamat.', 'Start a useful conversation with fellow observers.')}</p>{data.account && !query && <button type="button" className="btn secondary" onClick={() => openComposer()}><Plus size={16}/>{t('Buat kiriman', 'Create post')}</button>}</div> : <div className="community-feed">{filtered.map((post) => <PostCard key={post.id} post={post} onLike={likePost} onComments={openComments} onShare={sharePost} busy={busyId === post.id}/>)}</div>}
 
       </div>
       <CommunityRightRail posts={posts} groups={groups}/>
     </div>
 
-    <button type="button" className={`community-fab ${showComposer ? 'active' : ''}`} onClick={() => showComposer ? setShowComposer(false) : openComposer()} disabled={submitting} aria-label={showComposer ? t('Tutup formulir kiriman', 'Close post form') : t('Buat kiriman baru', 'Create new post')} title={showComposer ? t('Tutup', 'Close') : t('Buat kiriman', 'Create post')}>{showComposer ? <X size={25}/> : <Plus size={27}/>}</button>
+    {commentPostId && <div className="community-comment-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setCommentPostId(null); }}>
+      <section className="community-comment-sheet" role="dialog" aria-modal="true" aria-labelledby="community-comment-sheet-title">
+        <header className="community-comment-sheet-header">
+          <div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comment-sheet-title">{t('Komentar', 'Comments')}</h2></div>
+          <button type="button" onClick={() => setCommentPostId(null)} aria-label={t('Tutup komentar', 'Close comments')}><X size={21}/></button>
+        </header>
+        <PostDetail postId={commentPostId} inSheet onClose={() => setCommentPostId(null)}/>
+      </section>
+    </div>}
+
+    {data.account && <button type="button" className={`community-fab ${showComposer ? 'active' : ''}`} onClick={() => showComposer ? setShowComposer(false) : openComposer()} disabled={submitting} aria-label={showComposer ? t('Tutup formulir kiriman', 'Close post form') : t('Buat kiriman baru', 'Create new post')} title={showComposer ? t('Tutup', 'Close') : t('Buat kiriman', 'Create post')}>{showComposer ? <X size={25}/> : <Plus size={27}/>}</button>}
   </div>;
 }
 

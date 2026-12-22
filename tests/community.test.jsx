@@ -125,6 +125,27 @@ describe('Community API-backed interactions', () => {
     expect(screen.queryByRole('button', { name: 'Muat semua komentar' })).toBeNull();
   });
 
+  it('opens comments in a bottom sheet without navigating to the detail route', async () => {
+    render(<Komunitas/>);
+    const commentButtons = await screen.findAllByRole('button', { name: 'Buka komentar' });
+    fireEvent.click(commentButtons[0]);
+    const sheet = await screen.findByRole('dialog', { name: 'Komentar' });
+    expect(api).toHaveBeenCalledWith('/api/posts/post-1');
+    expect(go).not.toHaveBeenCalled();
+    expect(await within(sheet).findByText('Komentar API')).toBeTruthy();
+    fireEvent.change(within(sheet).getByLabelText('Tulis komentar'), { target: { value: 'Komentar dari sheet' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Kirim komentar' }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/posts/post-1/comments', 'POST', { text: 'Komentar dari sheet' }));
+    expect(await within(sheet).findByText('Komentar dari sheet')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Tutup komentar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komentar' })).toBeNull());
+
+    fireEvent.click(commentButtons[0]);
+    const reopenedSheet = await screen.findByRole('dialog', { name: 'Komentar' });
+    fireEvent.click(reopenedSheet.parentElement);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komentar' })).toBeNull());
+  });
+
   it('renders a social feed with stories, quick composer, and side rails', async () => {
     render(<Komunitas/>);
     expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
@@ -137,7 +158,7 @@ describe('Community API-backed interactions', () => {
     expect(go).toHaveBeenCalledWith('komunitas/post-1');
   });
 
-  it('keeps public navigation and reading available while gating guest writes', async () => {
+  it('keeps public reading available and hides writing controls from guests', async () => {
     context.data.account = null;
     context.page = 'komunitas';
     render(<><Sidebar/><BottomNav/></>);
@@ -146,8 +167,16 @@ describe('Community API-backed interactions', () => {
 
     render(<Komunitas/>);
     expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Buat kiriman baru' }));
-    expect(context.open).toHaveBeenCalledWith('auth');
+    expect(screen.queryByRole('button', { name: 'Buat kiriman baru' })).toBeNull();
+    expect(document.querySelector('.community-quick-composer')).toBeNull();
+    expect(context.open).not.toHaveBeenCalled();
+
+    const commentButtons = screen.getAllByRole('button', { name: 'Buka komentar' });
+    fireEvent.click(commentButtons[0]);
+    const sheet = await screen.findByRole('dialog', { name: 'Komentar' });
+    expect(await within(sheet).findByText('Komentar API')).toBeTruthy();
+    expect(within(sheet).queryByLabelText('Tulis komentar')).toBeNull();
+    expect(context.open).not.toHaveBeenCalled();
   });
 
 });
