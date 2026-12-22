@@ -101,16 +101,26 @@ test('login transaction migration preserves existing OAuth drafts', async () => 
  } finally {db.close();}
 });
 
-test('Google code exchange uses fixed HTTPS endpoint, PKCE and does not leak provider errors', async () => {
+test('Google code exchange uses Workers-safe redirects, PKCE and does not leak provider errors', async () => {
  const {exchangeGoogleCode}=await import('../worker/google-identity.js');
  const args={code:'code',verifier:'a'.repeat(43),clientId:'client',clientSecret:'secret',redirectUri:'https://pfi.cgs.my.id/api/auth/google/callback'};
  let captured;
- const token=await exchangeGoogleCode(args,async (url,options)=>{captured={url,options};return new Response(JSON.stringify({id_token:'id-token',access_token:'not-returned'}));});
- assert.equal(token,'id-token');assert.equal(captured.url,'https://oauth2.googleapis.com/token');assert.equal(captured.options.redirect,'error');
+ const token=await exchangeGoogleCode(args,async (url,options)=>{
+  // Simulate the Cloudflare Workers runtime, which rejects redirect:error.
+  if(options.redirect==='error') throw new TypeError('Workers does not support redirect:error');
+  captured={url,options};return new Response(JSON.stringify({id_token:'id-token',access_token:'not-returned'}));
+ });
+ assert.equal(token,'id-token');assert.equal(captured.url,'https://oauth2.googleapis.com/token');assert.equal(captured.options.redirect,'manual');
  const form=new URLSearchParams(captured.options.body);assert.equal(form.get('code_verifier'),args.verifier);assert.equal(form.get('client_secret'),args.clientSecret);assert.equal(form.get('redirect_uri'),args.redirectUri);
  await assert.rejects(exchangeGoogleCode(args,async()=>new Response('sensitive-provider-details',{status:400})),error=>!error.message.includes('sensitive-provider-details'));
  await assert.rejects(exchangeGoogleCode({...args,redirectUri:'http://example.com/api/auth/google/callback'}));
  await assert.rejects(exchangeGoogleCode(args,async()=>new Response('{}')));
+ let redirectRequests=0;
+ await assert.rejects(
+  exchangeGoogleCode(args,async()=>{redirectRequests+=1;return new Response(null,{status:302,headers:{location:'https://example.test/redirect'}});}),
+  error=>error.providerCode==='invalid_response'&&error.status===302,
+ );
+ assert.equal(redirectRequests,1);
 });
 
 test('Google code exchange exposes only safe provider diagnostics', async () => {

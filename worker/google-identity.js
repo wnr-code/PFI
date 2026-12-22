@@ -102,12 +102,15 @@ export async function exchangeGoogleCode({ code, verifier, clientId, clientSecre
   let response;
   try {
     response = await fetchImpl('https://oauth2.googleapis.com/token', {
-      method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      // Cloudflare Workers supports follow/manual, not error. Manual mode also
+      // prevents OAuth credentials from being forwarded to a redirect target.
+      method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
       body: new URLSearchParams({ code, client_id: clientId.trim(), client_secret: clientSecret, redirect_uri: redirect.href, grant_type: 'authorization_code', code_verifier: verifier }).toString(),
     });
   } catch {
     throw exchangeError('network_error');
   }
+  if (response.status >= 300 && response.status < 400) throw exchangeError('invalid_response', response.status);
   if (!response.ok) throw exchangeError(await providerErrorCode(response), response.status);
   let data;
   try { data = await response.json(); } catch { throw exchangeError('invalid_response', response.status); }
