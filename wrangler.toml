@@ -8,6 +8,10 @@ name = "pfi"
 main = "worker/index.js"
 compatibility_date = "2026-11-19"
 
+# Preserve dashboard-managed runtime variables during Wrangler deploys.
+# Google secrets remain encrypted in Cloudflare and are never stored here.
+keep_vars = true
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
