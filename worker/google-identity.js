@@ -49,6 +49,43 @@ export async function verifyGoogleIdToken(token, { clientId, nonce }, keySet = G
   return { provider: 'google', subject: payload.sub, email: payload.email, name: typeof payload.name === 'string' ? payload.name : '', picture: typeof payload.picture === 'string' ? payload.picture : '' };
 }
 
+const SAFE_PROVIDER_ERRORS = new Set([
+  'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client',
+  'redirect_uri_mismatch', 'access_denied', 'unsupported_response_type',
+  'invalid_scope', 'server_error', 'temporarily_unavailable',
+  'network_error', 'invalid_response', 'unknown',
+]);
+const SAFE_DIAGNOSTIC_CODES = new Set([
+  'UNKNOWN', 'GOOGLE_CODE_EXCHANGE_FAILED', 'GOOGLE_ID_TOKEN_VERIFICATION_FAILED',
+  'GOOGLE_IDENTITY_INVALID',
+]);
+
+function exchangeError(providerCode = 'unknown', status) {
+  const error = new Error('Pertukaran kode Google gagal.');
+  error.code = 'GOOGLE_CODE_EXCHANGE_FAILED';
+  error.providerCode = SAFE_PROVIDER_ERRORS.has(providerCode) ? providerCode : 'unknown';
+  if (Number.isInteger(status) && status >= 100 && status <= 599) error.status = status;
+  return error;
+}
+
+async function providerErrorCode(response) {
+  try {
+    const data = await response.json();
+    return SAFE_PROVIDER_ERRORS.has(data?.error) ? data.error : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+// Only allowlisted, non-secret diagnostics are safe to expose or log. Never
+// log provider response bodies, authorization codes, client secrets, or tokens.
+export function googleErrorDiagnostics(error) {
+  const code = SAFE_DIAGNOSTIC_CODES.has(error?.code) ? error.code : 'UNKNOWN';
+  const providerCode = SAFE_PROVIDER_ERRORS.has(error?.providerCode) ? error.providerCode : 'unknown';
+  const status = Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
+  return { code, providerCode, ...(status ? { status } : {}) };
+}
+
 // Code exchange is deliberately not an endpoint. The callback must consume a
 // browser-bound transaction before invoking it. Never log the response or code.
 export async function exchangeGoogleCode({ code, verifier, clientId, clientSecret, redirectUri }, fetchImpl = fetch) {
@@ -62,14 +99,19 @@ export async function exchangeGoogleCode({ code, verifier, clientId, clientSecre
   if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.search || redirect.hash || redirect.pathname !== '/api/auth/google/callback') {
     throw new TypeError('Redirect URI Google tidak valid.');
   }
-  const response = await fetchImpl('https://oauth2.googleapis.com/token', {
-    method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
-    body: new URLSearchParams({ code, client_id: clientId.trim(), client_secret: clientSecret, redirect_uri: redirect.href, grant_type: 'authorization_code', code_verifier: verifier }).toString(),
-  });
-  if (!response.ok) throw new Error('Pertukaran kode Google gagal.');
+  let response;
+  try {
+    response = await fetchImpl('https://oauth2.googleapis.com/token', {
+      method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json' },
+      body: new URLSearchParams({ code, client_id: clientId.trim(), client_secret: clientSecret, redirect_uri: redirect.href, grant_type: 'authorization_code', code_verifier: verifier }).toString(),
+    });
+  } catch {
+    throw exchangeError('network_error');
+  }
+  if (!response.ok) throw exchangeError(await providerErrorCode(response), response.status);
   let data;
-  try { data = await response.json(); } catch { throw new Error('Respons Google tidak valid.'); }
-  if (typeof data?.id_token !== 'string' || !data.id_token) throw new Error('Respons Google tidak valid.');
+  try { data = await response.json(); } catch { throw exchangeError('invalid_response', response.status); }
+  if (typeof data?.id_token !== 'string' || !data.id_token) throw exchangeError('invalid_response', response.status);
   // Access/refresh tokens are intentionally not returned or persisted.
   return data.id_token;
 }

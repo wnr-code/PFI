@@ -113,6 +113,22 @@ test('Google code exchange uses fixed HTTPS endpoint, PKCE and does not leak pro
  await assert.rejects(exchangeGoogleCode(args,async()=>new Response('{}')));
 });
 
+test('Google code exchange exposes only safe provider diagnostics', async () => {
+ const {exchangeGoogleCode,googleErrorDiagnostics}=await import('../worker/google-identity.js');
+ const args={code:'code',verifier:'a'.repeat(43),clientId:'client',clientSecret:'secret',redirectUri:'https://pfi.cgs.my.id/api/auth/google/callback'};
+ await assert.rejects(
+  exchangeGoogleCode(args,async()=>Response.json({error:'invalid_client',error_description:'sensitive-provider-details'},{status:400})),
+  error=>{
+   assert.equal(error.message,'Pertukaran kode Google gagal.');
+   assert.equal(error.providerCode,'invalid_client');
+   assert.equal(error.status,400);
+   assert.deepEqual(googleErrorDiagnostics(error),{code:'GOOGLE_CODE_EXCHANGE_FAILED',providerCode:'invalid_client',status:400});
+   assert.ok(!JSON.stringify(googleErrorDiagnostics(error)).includes('sensitive-provider-details'));
+   return true;
+  },
+ );
+});
+
 test('Google sessions and existing identity links preserve account ownership and revoke access', async () => {
  const {DatabaseSync}=await import('node:sqlite'); const {readFile}=await import('node:fs/promises');
  const {createGoogleSession,findGoogleSession,revokeGoogleSession,deleteExpiredGoogleSessions}=await import('../worker/google-sessions.js');
