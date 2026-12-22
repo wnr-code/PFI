@@ -32,8 +32,15 @@ import { Provider, usePFI } from '../src/state.jsx';
 import { api, authApi } from '../src/lib/api.js';
 
 function Status() { const { ready, loc, events, data, logout } = usePFI(); return <><div>{ready ? 'ready' : 'loading'}|{loc.city}|{events.length}|{data.account?.email || 'anonymous'}</div><button onClick={logout}>logout</button></>; }
+function ToastStatus() { const { toast } = usePFI(); return <div data-testid="toast">{toast}</div>; }
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); authApi.getIdentitySession.mockResolvedValue({ data: { session: null } }); authApi.isExplicitlySignedOut.mockReturnValue(false); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  window.history.replaceState({}, '', '/');
+  authApi.getIdentitySession.mockResolvedValue({ data: { session: null } });
+  authApi.isExplicitlySignedOut.mockReturnValue(false);
+});
 
 describe('PFI provider lifecycle', () => {
   it('moves from loading to ready after Cloudflare session initialization', async () => {
@@ -104,5 +111,12 @@ describe('PFI provider lifecycle', () => {
       { timeout: 2500 }
     );
     expect(sessionRequests).toBe(3);
+  });
+
+  it('shows a safe diagnostic code for Google auth failures', async () => {
+    window.history.replaceState({}, '', '/?auth_error=network_error');
+    render(<Provider><ToastStatus /></Provider>);
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toContain('Kode: network_error'));
+    expect(new URL(window.location.href).searchParams.has('auth_error')).toBe(false);
   });
 });
