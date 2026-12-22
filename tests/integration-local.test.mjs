@@ -4,12 +4,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFile, readdir } from 'node:fs/promises';
 import worker from '../worker/index.js';
 import { createGoogleSession } from '../worker/google-sessions.js';
+import { legacyPostView, legacyPostViews } from '../server/post-security.mjs';
 
 // Executes real SQL and migrations in memory. Google sessions are isolated
 // test doubles; no external identity service is contacted.
-async function setup() {
+async function setup({ initialSchemaOnly = false } = {}) {
   const db = new DatabaseSync(':memory:');
-  for (const file of (await readdir(new URL('../migrations/', import.meta.url))).filter(f => f.endsWith('.sql')).sort()) db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of (await readdir(new URL('../migrations/', import.meta.url))).filter(f => f.endsWith('.sql') && (!initialSchemaOnly || f === '0001_initial.sql')).sort()) db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   const d1 = { prepare(sql) {
     const statement = db.prepare(sql); let args = [];
     return { bind(...v) { args = v; return this; }, async all() { return { results: statement.all(...args) }; }, async first() { return statement.get(...args) || null; }, async run() { const result = statement.run(...args); return { success: true, meta: { changes: Number(result.changes) } }; } };
@@ -128,6 +129,7 @@ test('public rukyat map applies the scalar metadata allowlist', async () => {
   const { db, call } = await setup();
   try {
     await call('/api/session', 'GET', 'map-author');
+    db.prepare("UPDATE users SET username='map-author',avatar_url='https://example.test/map-author.jpg' WHERE id='map-author'").run();
     db.prepare(`INSERT INTO posts
       (id,user_id,author,type,title,body,city,details,group_id,status,created)
       VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
@@ -139,6 +141,8 @@ test('public rukyat map applies the scalar metadata allowlist', async () => {
     const [post] = await response.json();
     assert.equal(post.longitude, 108.1);
     assert.equal(post.instrument, 'Teleskop');
+    assert.equal(post.authorUsername, 'map-author');
+    assert.equal(post.authorAvatarUrl, 'https://example.test/map-author.jpg');
     assert.equal(post.latitude, undefined);
     assert.equal(post.weather, undefined);
     assert.equal(post.email, undefined);
@@ -159,5 +163,162 @@ test('saved hisab preserves reference-eve mode and signed conjunction timing', a
     const manual = await manualResponse.json();
     const manualStored = JSON.parse(db.prepare('SELECT result FROM calculations WHERE id=?').get(manual.id).result);
     assert.equal(manualStored.observationMode, 'manual-date'); assert.equal(manualStored.observationDate, '2026-02-19'); assert.equal(manualStored.sunset, manual.sunset);
+  } finally { db.close(); }
+});
+
+test('public community reads work on the initial schema without migrating it', async () => {
+  const { db, call } = await setup({ initialSchemaOnly: true });
+  try {
+    db.prepare("INSERT INTO users(id,email,name,created) VALUES('old-author','old@example.test','Pengamat Lama','2026-12-18T09:00:00Z')").run();
+    db.prepare("INSERT INTO users(id,email,name,created) VALUES('old-commenter','commenter-old@example.test','Komentar Lama','2026-12-18T09:00:00Z')").run();
+    db.prepare(`INSERT INTO posts
+      (id,user_id,author,type,title,body,city,details,group_id,status,created)
+      VALUES('old-post','old-author','Nama Lama','rukyat','Laporan lama','Isi publik','Tasik','{}',NULL,'verified','2026-12-18T10:00:00Z')`).run();
+    db.prepare("INSERT INTO comments(id,post_id,user_id,body,created) VALUES('old-comment','old-post','old-commenter','Tanggapan lama','2026-12-18T11:00:00Z')").run();
+    const columnsBefore = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+
+    const feedResponse = await call('/api/posts');
+    assert.equal(feedResponse.status, 200);
+    const feed = await feedResponse.json();
+    const oldFeedPost = feed.find((post) => post.id === 'old-post');
+    assert.equal(oldFeedPost.author, 'Pengamat Lama');
+    assert.equal(oldFeedPost.authorUsername, undefined);
+    assert.equal(oldFeedPost.authorAvatarUrl, undefined);
+    assert.equal(Object.hasOwn(oldFeedPost, 'comments'), false);
+
+    const detailResponse = await call('/api/posts/old-post');
+    assert.equal(detailResponse.status, 200);
+    const detail = await detailResponse.json();
+    assert.equal(detail.author, 'Pengamat Lama');
+    assert.equal(detail.comments[0].author, 'Komentar Lama');
+
+    const mapResponse = await call('/api/rukyat-map');
+    assert.equal(mapResponse.status, 200);
+    assert.equal((await mapResponse.json())[0].author, 'Pengamat Lama');
+    const oldPublicProfile = await call('/api/users/old-author');
+    assert.equal(oldPublicProfile.status, 404);
+    assert.deepEqual(db.prepare('PRAGMA table_info(users)').all().map((column) => column.name), columnsBefore);
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='users_username_unique'").get(), undefined);
+  } finally { db.close(); }
+});
+
+test('Worker treats an empty group id as public like the legacy feed and map', async () => {
+  const { db, call } = await setup();
+  try {
+    // Legacy databases use an empty string for a public, non-group post. Keep
+    // the D1 foreign key valid while reproducing that imported row shape.
+    db.prepare("INSERT INTO groups(id,name) VALUES('','Grup lama')").run();
+    db.prepare(`INSERT INTO posts
+      (id,user_id,author,type,title,body,city,details,group_id,status,created)
+      VALUES('empty-group-post',NULL,'Pengamat Publik','rukyat','Laporan publik','Isi publik','Tasik','{}','','verified','2026-12-18T10:00:00Z')`).run();
+    for (const user of [null, 'observer']) {
+      if (user) await call('/api/session', 'GET', user);
+      const feed = await call('/api/posts', 'GET', user);
+      assert.equal(feed.status, 200);
+      assert.ok((await feed.json()).some((post) => post.id === 'empty-group-post'));
+    }
+    const map = await call('/api/rukyat-map');
+    assert.equal(map.status, 200, JSON.stringify(await map.clone().json()));
+    assert.ok((await map.json()).some((post) => post.id === 'empty-group-post'));
+  } finally { db.close(); }
+});
+
+test('legacy anonymous serialization supports the initial profile schema without migrating it', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(`
+      CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL);
+      CREATE TABLE photos(id TEXT PRIMARY KEY,post_id TEXT,sha256 TEXT);
+      CREATE TABLE likes(post_id TEXT,user_id TEXT);
+      CREATE TABLE comments(id TEXT PRIMARY KEY,post_id TEXT,user_id TEXT,body TEXT,created TEXT);
+      INSERT INTO accounts(id,name) VALUES('old-author','Pengamat Lama'),('old-commenter','Komentar Lama');
+      INSERT INTO comments(id,post_id,user_id,body,created) VALUES('old-comment','old-legacy-post','old-commenter','Tanggapan lama','2026-12-18T11:00:00Z');
+    `);
+    const post = {
+      id: 'old-legacy-post', user_id: 'old-author', author: 'Nama Lama', type: 'diskusi',
+      title: 'Laporan lama', body: 'Isi publik', city: 'Tasik', details: '{}', group_id: '',
+      status: '', review_note: '', created: '2026-12-18T10:00:00Z',
+    };
+    const columnsBefore = db.prepare('PRAGMA table_info(accounts)').all().map((column) => column.name);
+    const detail = legacyPostView(db, post, null);
+    assert.equal(detail.author, 'Pengamat Lama');
+    assert.equal(detail.authorUsername, undefined);
+    assert.equal(detail.authorAvatarUrl, undefined);
+    assert.equal(detail.comments[0].author, 'Komentar Lama');
+    assert.equal(detail.commentCount, 1);
+    const [summary] = legacyPostViews(db, [post], null);
+    assert.equal(summary.author, 'Pengamat Lama');
+    assert.equal(summary.commentCount, 1);
+    assert.equal(Object.hasOwn(summary, 'comments'), false);
+    const insertComment = db.prepare('INSERT INTO comments(id,post_id,user_id,body,created) VALUES(?,?,?,?,?)');
+    for (let index = 0; index < 150; index += 1) {
+      const created = new Date(Date.UTC(2026, 11, 18, 12, 0, index)).toISOString();
+      insertComment.run(`legacy-comment-${index}`, post.id, 'old-commenter', `Komentar ${index}`, created);
+    }
+    assert.equal(legacyPostView(db, post, null).comments.length, 150);
+    const allComments = legacyPostView(db, post, null, { includeAllComments: true });
+    assert.equal(allComments.comments.length, 151);
+    assert.equal(allComments.commentCount, 151);
+    assert.deepEqual(db.prepare('PRAGMA table_info(accounts)').all().map((column) => column.name), columnsBefore);
+  } finally { db.close(); }
+});
+
+test('Worker community feed and detail expose public identity without loading feed comments', async () => {
+  const { db, call } = await setup();
+  try {
+    await call('/api/session', 'GET', 'author');
+    db.prepare("UPDATE users SET name='Pengamat API',username='pengamat-api',avatar_url='https://example.test/author.jpg' WHERE id='author'").run();
+    db.prepare("INSERT INTO users(id,email,name,created,username,avatar_url) VALUES(?,?,?,?,?,?)")
+      .run('commenter', 'commenter@example.test', 'Pengamat Komentar', new Date().toISOString(), 'pengamat-komentar', 'https://example.test/commenter.jpg');
+    db.prepare(`INSERT INTO posts
+      (id,user_id,author,type,title,body,city,details,group_id,status,created)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+      .run('identity-post', 'author', 'Nama Lama', 'diskusi', 'Identitas', 'Isi publik', 'Tasik', '{}', null, '', '2026-12-18T10:00:00.000Z');
+    db.prepare('INSERT INTO comments(id,post_id,user_id,body,created) VALUES(?,?,?,?,?)')
+      .run('identity-comment', 'identity-post', 'commenter', 'Komentar publik', '2026-12-18T11:00:00.000Z');
+
+    const feedResponse = await call('/api/posts');
+    assert.equal(feedResponse.status, 200);
+    const feedPost = (await feedResponse.json()).find((post) => post.id === 'identity-post');
+    assert.equal(feedPost.author, 'Pengamat API');
+    assert.equal(feedPost.authorUsername, 'pengamat-api');
+    assert.equal(feedPost.authorAvatarUrl, 'https://example.test/author.jpg');
+    assert.equal(feedPost.commentCount, 1);
+    assert.equal(Object.hasOwn(feedPost, 'comments'), false);
+
+    const detailResponse = await call('/api/posts/identity-post');
+    assert.equal(detailResponse.status, 200);
+    const detail = await detailResponse.json();
+    assert.equal(detail.authorUsername, 'pengamat-api');
+    assert.equal(detail.comments.length, 1);
+    assert.equal(detail.comments[0].authorUsername, 'pengamat-komentar');
+    assert.equal(detail.comments[0].authorAvatarUrl, 'https://example.test/commenter.jpg');
+    assert.equal(detail.commentCount, 1);
+  } finally { db.close(); }
+});
+
+test('Worker detail keeps the default comment cap and can explicitly load all comments', async () => {
+  const { db, call } = await setup();
+  try {
+    await call('/api/session', 'GET', 'commenter');
+    db.prepare(`INSERT INTO posts
+      (id,user_id,author,type,title,body,city,details,group_id,status,created)
+      VALUES('paged-comments',NULL,'Redaksi PFI','diskusi','Percakapan','Isi publik','Tasik','{}',NULL,'','2026-12-18T10:00:00Z')`).run();
+    const insert = db.prepare('INSERT INTO comments(id,post_id,user_id,body,created) VALUES(?,?,?,?,?)');
+    for (let index = 0; index < 151; index += 1) {
+      const created = new Date(Date.UTC(2026, 11, 18, 11, 0, index)).toISOString();
+      insert.run(`comment-${index}`, 'paged-comments', 'commenter', `Komentar ${index}`, created);
+    }
+    const initialResponse = await call('/api/posts/paged-comments');
+    assert.equal(initialResponse.status, 200);
+    const initial = await initialResponse.json();
+    assert.equal(initial.comments.length, 150);
+    assert.equal(initial.commentCount, 151);
+    const allResponse = await call('/api/posts/paged-comments?comments=all');
+    assert.equal(allResponse.status, 200);
+    const all = await allResponse.json();
+    assert.equal(all.comments.length, 151);
+    assert.equal(all.commentCount, 151);
+    assert.equal(all.comments.at(-1).text, 'Komentar 150');
   } finally { db.close(); }
 });

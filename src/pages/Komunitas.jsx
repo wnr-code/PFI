@@ -8,11 +8,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { api, offlineStore, offlineGet } from '../lib/api.js';
-import { observationTimestamp, toLocalInputValue, zoneForOffset } from '../lib/community.js';
+import {
+  communityCommentCount, communityIdentity, observationTimestamp, toLocalInputValue, zoneForOffset,
+} from '../lib/community.js';
+import { shareCommunityPost } from '../lib/community-share.js';
 import GroupManager from '../components/GroupManager.jsx';
 import {
   ArrowLeft, Camera, CheckCircle2, ChevronRight, FileText, Heart,
-  HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Telescope, UsersRound, X,
+  HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Share2, Telescope, UsersRound, X,
 } from 'lucide-react';
 
 const TABS = [
@@ -33,8 +36,26 @@ function typeInfo(type) {
   return TYPE_INFO[type] || TYPE_INFO.diskusi;
 }
 
-function initials(author) {
-  return String(author || 'PFI').split(' ').filter(Boolean).map((word) => word[0]).join('').slice(0, 2) || '?';
+function AuthorAvatar({ entity, small = false }) {
+  const { t } = usePFI();
+  const identity = communityIdentity(entity);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => setFailed(false), [identity.avatarUrl]);
+
+  return <div className={`avatar community-avatar${small ? ' small' : ''}`}>
+    {identity.avatarUrl && !failed
+      ? <img src={identity.avatarUrl} alt={`${identity.name} — ${t('Foto profil', 'Profile photo')}`} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
+      : <span aria-hidden="true">{identity.initial}</span>}
+  </div>;
+}
+
+function AuthorName({ entity, comment = false }) {
+  const identity = communityIdentity(entity);
+  return <div className={comment ? 'community-comment-identity' : 'community-author-name'}>
+    <b>{identity.name}</b>
+    {identity.username && <span className="community-username">@{identity.username}</span>}
+  </div>;
 }
 
 function formatDate(value, lang) {
@@ -83,10 +104,10 @@ function PostContent({ post, detail = false }) {
   const TypeIcon = info.icon;
   return <>
     <header className="community-post-header">
-      <div className="avatar" aria-hidden="true">{initials(post.author)}</div>
+      <AuthorAvatar entity={post}/>
       <div className="community-author">
-        <b>{post.author || t('Pengamat', 'Observer')}</b>
-        <span><MapPin size={12}/>{post.city || '—'}<i/>{formatDate(post.date, lang)}</span>
+        <AuthorName entity={post}/>
+        <span className="community-post-meta"><MapPin size={12}/>{post.city || '—'}<i/>{formatDate(post.date, lang)}</span>
       </div>
       <span className="community-kind"><TypeIcon size={13}/>{t(info.label, info.en)}</span>
     </header>
@@ -100,7 +121,7 @@ function PostContent({ post, detail = false }) {
   </>;
 }
 
-function PostCard({ post, onLike, onOpen, busy }) {
+function PostCard({ post, onLike, onOpen, onShare, busy }) {
   const { data, t, open } = usePFI();
   const like = () => {
     if (!data.account) { open('auth'); return; }
@@ -109,10 +130,11 @@ function PostCard({ post, onLike, onOpen, busy }) {
   return <article className={`community-post ${post.type}`}>
     <PostContent post={post}/>
     <footer className="community-post-footer">
-      <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{t('Terverifikasi', 'Verified')}</span> : post.type === 'ruyat' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
+      <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{t('Terverifikasi', 'Verified')}</span> : post.type === 'rukyat' && post.status === 'pending' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
       <div className="community-post-actions">
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} aria-label={t('Sukai kiriman', 'Like post')} onClick={like} disabled={busy}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'}/><span>{post.likes || 0}</span></button>
-        <button type="button" aria-label={t('Buka komentar', 'Open comments')} onClick={() => onOpen(post)}><MessageCircle size={17}/><span>{post.comments?.length || 0}</span></button>
+        <button type="button" aria-label={t('Buka komentar', 'Open comments')} onClick={() => onOpen(post)}><MessageCircle size={17}/><span>{communityCommentCount(post)}</span></button>
+        <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={() => onShare(post)}><Share2 size={17}/><span>{t('Bagikan', 'Share')}</span></button>
         <button type="button" className="community-open-post" onClick={() => onOpen(post)}>{t('Buka', 'Open')}<ChevronRight size={15}/></button>
       </div>
     </footer>
@@ -126,10 +148,11 @@ export function PostDetail({ postId }) {
   const [error, setError] = useState('');
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadingAllComments, setLoadingAllComments] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true); setError(''); setPost(null);
+    setLoading(true); setError(''); setPost(null); setLoadingAllComments(false);
     (async () => {
       try {
         const value = await api(`/api/posts/${encodeURIComponent(postId)}`);
@@ -146,12 +169,35 @@ export function PostDetail({ postId }) {
   }, [postId, data.account?.id]);
 
   const applyPost = (next) => {
-    setPost(next);
+    setPost((current) => ({
+      ...current, ...next,
+      comments: next.comments === undefined ? current?.comments : next.comments,
+    }));
     update((current) => {
       const posts = Array.isArray(current.posts) ? current.posts : [];
       const exists = posts.some((item) => item.id === next.id);
-      return { posts: exists ? posts.map((item) => item.id === next.id ? next : item) : [next, ...posts] };
+      const merge = (item) => ({
+        ...item, ...next,
+        comments: next.comments === undefined ? item.comments : next.comments,
+      });
+      return { posts: exists ? posts.map((item) => item.id === next.id ? merge(item) : item) : [next, ...posts] };
     });
+  };
+
+  const share = async () => {
+    if (!post) return;
+    const result = await shareCommunityPost(post);
+    if (result.status === 'copied') tell(t('Tautan postingan disalin.', 'Post link copied.'));
+    else if (result.status === 'manual') tell(`${t('Salin tautan ini:', 'Copy this link:')} ${result.url}`);
+  };
+
+  const loadAllComments = async () => {
+    if (!post || loadingAllComments) return;
+    setLoadingAllComments(true);
+    try {
+      applyPost(await api(`/api/posts/${encodeURIComponent(post.id)}?comments=all`));
+    } catch (e) { tell(e.message || t('Komentar tambahan gagal dimuat.', 'Additional comments could not be loaded.')); }
+    finally { setLoadingAllComments(false); }
   };
 
   const like = async () => {
@@ -181,14 +227,16 @@ export function PostDetail({ postId }) {
       <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail/></article>
       <section className="community-detail-actions" aria-label={t('Interaksi kiriman', 'Post interactions')}>
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} onClick={like} disabled={busy}><Heart size={19} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</button>
-        <span><MessageCircle size={19}/>{post.comments?.length || 0} {t('komentar', 'comments')}</span>
+        <span><MessageCircle size={19}/>{communityCommentCount(post)} {t('komentar', 'comments')}</span>
+        <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={share}><Share2 size={18}/>{t('Bagikan', 'Share')}</button>
         {post.status === 'verified' && <span className="post-status verified"><CheckCircle2 size={14}/>{t('Terverifikasi', 'Verified')}</span>}
       </section>
       <section className="community-comments" aria-labelledby="community-comments-title">
         <header><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comments-title">{t('Komentar', 'Comments')}</h2></div><MessageCircle size={21}/></header>
         <div className="community-comment-list">
-          {post.comments?.length ? post.comments.map((item) => <article key={item.id}><div className="avatar small" aria-hidden="true">{initials(item.author)}</div><div><b>{item.author || t('Pengamat', 'Observer')}</b><small>{formatDateTime(item.date, lang)}</small><p>{item.text}</p></div></article>) : <p className="community-comments-empty">{t('Belum ada komentar. Mulai percakapan yang bermanfaat.', 'No comments yet. Start a useful conversation.')}</p>}
+          {post.comments?.length ? post.comments.map((item) => <article key={item.id}><AuthorAvatar entity={item} small/><div><AuthorName entity={item} comment/><small>{formatDateTime(item.date, lang)}</small><p>{item.text}</p></div></article>) : Array.isArray(post.comments) ? <p className="community-comments-empty">{t('Belum ada komentar. Mulai percakapan yang bermanfaat.', 'No comments yet. Start a useful conversation.')}</p> : <p className="community-comments-empty">{t('Komentar perlu dimuat saat online.', 'Comments need to be loaded while online.')}</p>}
         </div>
+        {communityCommentCount(post) > (post.comments?.length || 0) && <button type="button" className="btn secondary community-load-comments" onClick={loadAllComments} disabled={loadingAllComments}>{loadingAllComments ? t('Memuat komentar…', 'Loading comments…') : t('Muat semua komentar', 'Load all comments')}</button>}
         <form className="community-comment-form" onSubmit={submitComment}>
           <label htmlFor="new-comment">{t('Tulis komentar', 'Write a comment')}</label>
           <textarea id="new-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1400} rows={3} placeholder={t('Bagikan tanggapan atau pertanyaan…', 'Share a response or question…')}/>
@@ -256,7 +304,7 @@ function CommunityFeed() {
       } catch { /* Group selection is optional; the feed still works. */ }
     })();
     return () => { cancelled = true; };
-  }, [data.account?.id, reloadKey]);
+  }, [data.account?.id, (data.groups || []).join(','), reloadKey]);
 
   useEffect(() => {
     if (!showComposer) return undefined;
@@ -270,18 +318,20 @@ function CommunityFeed() {
     return posts.filter((post) => {
       if (tab !== 'semua' && post.type !== tab) return false;
       if (!needle) return true;
-      return [post.title, post.body, post.author, post.city].some((value) => String(value || '').toLocaleLowerCase().includes(needle));
+      return [post.title, post.body, post.author, post.authorUsername, post.city].some((value) => String(value || '').toLocaleLowerCase().includes(needle));
     });
   }, [posts, tab, query]);
 
   const openComposer = (type = 'diskusi') => {
+    if (!data.account) { open('auth'); return; }
     setPostType(type); setComposerError('');
-    if (type === 'ruyat') setRukyat(blankRukyat(loc));
+    if (type === 'rukyat') setRukyat(blankRukyat(loc));
     setShowComposer(true);
   };
 
   const createPost = async (event) => {
     event.preventDefault();
+    if (!data.account) { open('auth'); return; }
     if (!newPost.trim() || submitting) return;
     setSubmitting(true); setComposerError('');
     try {
@@ -292,7 +342,7 @@ function CommunityFeed() {
         ...(selectedGroup ? { groupId: selectedGroup, group: selectedGroup } : {}),
       };
       if (payload.title.length < 3) throw new Error(t('Judul harus minimal 3 karakter.', 'The title must be at least 3 characters.'));
-      if (postType === 'ruyat') {
+      if (postType === 'rukyat') {
         const zone = zoneForOffset(loc.offset);
         if (!zone) throw new Error(t('Laporan rukyat saat ini memerlukan lokasi dengan zona WIB, WITA, atau WIT.', 'Observation reports currently require a WIB, WITA, or WIT location.'));
         const time = observationTimestamp(rukyat.observedAt, loc.offset);
@@ -313,13 +363,13 @@ function CommunityFeed() {
       }
       const created = await api('/api/posts', 'POST', payload);
       let photoWarning = '';
-      if (postType === 'ruyat' && rukyat.photo && !created.photo) {
+      if (postType === 'rukyat' && rukyat.photo && !created.photo) {
         const upload = new FormData(); upload.append('photo', rukyat.photo);
         try { await api(`/api/posts/${created.id}/photo`, 'POST', upload); }
         catch (photoError) { photoWarning = `${t('Laporan tersimpan, tetapi foto gagal diunggah: ', 'Report saved, but photo upload failed: ')}${photoError.message}`; }
       }
       setNewPost(''); setNewPostTitle(''); setSelectedGroup(''); setRukyat(blankRukyat(loc));
-      setTab(postType === 'ruyat' ? 'ruyat' : postType === 'tanya' ? 'tanya' : 'diskusi');
+      setTab(postType === 'rukyat' ? 'rukyat' : postType === 'tanya' ? 'tanya' : 'diskusi');
       const next = [created, ...posts.filter((post) => post.id !== created.id)];
       setPosts(next); update({ posts: next }); await offlineStore('posts', next);
       try {
@@ -337,12 +387,21 @@ function CommunityFeed() {
     } finally { setSubmitting(false); }
   };
 
+  const sharePost = async (post) => {
+    const result = await shareCommunityPost(post);
+    if (result.status === 'copied') tell(t('Tautan postingan disalin.', 'Post link copied.'));
+    else if (result.status === 'manual') tell(`${t('Salin tautan ini:', 'Copy this link:')} ${result.url}`);
+  };
+
   const likePost = async (post) => {
     if (busyId) return;
     setBusyId(post.id);
     try {
       const updated = await api(`/api/posts/${encodeURIComponent(post.id)}/like`, 'POST', { liked: !post.liked });
-      const next = posts.map((item) => item.id === updated.id ? updated : item);
+      const next = posts.map((item) => item.id === updated.id ? {
+        ...item, ...updated,
+        comments: updated.comments === undefined ? item.comments : updated.comments,
+      } : item);
       setPosts(next); update({ posts: next }); await offlineStore('posts', next);
     } catch (e) { tell(e.message || t('Like gagal disimpan.', 'Could not save the like.')); }
     finally { setBusyId(''); }
@@ -366,25 +425,25 @@ function CommunityFeed() {
 
     {showComposer && <div className="community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
       <section className="community-compose-card" role="dialog" aria-modal="true" aria-labelledby="community-composer-title">
-        <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'ruyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
+        <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'rukyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
         <form onSubmit={createPost} className="community-composer">
           <div className="community-type-picker">{[
-            ['diskusi', 'Diskusi', 'Discussion', MessageCircle], ['tanya', 'Tanya', 'Question', HelpCircle], ['ruyat', 'Laporan Rukyat', 'Crescent report', Telescope],
+            ['diskusi', 'Diskusi', 'Discussion', MessageCircle], ['tanya', 'Tanya', 'Question', HelpCircle], ['rukyat', 'Laporan Rukyat', 'Crescent report', Telescope],
           ].map(([id, label, en, Icon]) => <button key={id} type="button" className={postType === id ? 'active' : ''} aria-pressed={postType === id} onClick={() => { setPostType(id); setComposerError(''); }}><Icon size={17}/>{t(label, en)}</button>)}</div>
           <div className="field community-title"><label htmlFor="post-title">{t('Judul (opsional)', 'Title (optional)')}</label><input id="post-title" value={newPostTitle} onChange={(event) => setNewPostTitle(event.target.value)} maxLength={120} placeholder={t('Ringkas topik kiriman', 'Summarize the topic')}/></div>
           <div className="field community-notes"><label htmlFor="post-body">{t('Apa yang ingin Anda bagikan?', 'What would you like to share?')}</label><textarea id="post-body" autoFocus value={newPost} onChange={(event) => setNewPost(event.target.value)} placeholder={t('Tuliskan catatan secara jelas dan bermanfaat…', 'Write a clear and useful note…')} minLength={3} maxLength={4000} required rows={4}/><small className="field-hint">{newPost.length}/4000</small></div>
           {canChooseGroup.length > 0 && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
-          {postType === 'ruyat' && <div className="rukyat-form-grid">
-            <div className="field"><label htmlFor="rukyat-lat">Latitude</label><input id="ruyat-lat" type="number" step="any" min="-90" max="90" value={rukyat.lat} onChange={(event) => setRukyat({ ...rukyat, lat: event.target.value })} required/></div>
-            <div className="field"><label htmlFor="rukyat-lon">Longitude</label><input id="ruyat-lon" type="number" step="any" min="-180" max="180" value={rukyat.lon} onChange={(event) => setRukyat({ ...rukyat, lon: event.target.value })} required/></div>
-            <div className="field"><label htmlFor="rukyat-time">{t('Waktu pengamatan', 'Observation time')}</label><input id="ruyat-time" type="datetime-local" value={rukyat.observedAt} onChange={(event) => setRukyat({ ...rukyat, observedAt: event.target.value })} required/></div>
-            <div className="field"><label htmlFor="rukyat-tool">{t('Instrumen', 'Instrument')}</label><input id="ruyat-tool" value={rukyat.instrument} onChange={(event) => setRukyat({ ...rukyat, instrument: event.target.value })} minLength={2} maxLength={180} required placeholder={t('Teleskop/binokular', 'Telescope/binoculars')}/></div>
-            <div className="field"><label htmlFor="rukyat-weather">{t('Cuaca', 'Weather')}</label><input id="ruyat-weather" value={rukyat.weather} onChange={(event) => setRukyat({ ...rukyat, weather: event.target.value })} minLength={2} maxLength={100} required placeholder={t('Cerah, berawan…', 'Clear, cloudy…')}/></div>
-            <div className="field"><label htmlFor="rukyat-result">{t('Hasil', 'Result')}</label><select id="ruyat-result" value={rukyat.result} onChange={(event) => setRukyat({ ...rukyat, result: event.target.value })}><option>Tidak terlihat</option><option>Terlihat</option></select></div>
-            <div className="field rukyat-photo"><label htmlFor="rukyat-photo"><Camera size={15}/>{t('Foto asli (maks. 3 MB)', 'Original photo (max. 3 MB)')}</label><input id="ruyat-photo" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 3 * 1024 * 1024) { tell(t('Foto maksimal 3 MB.', 'Photo must be under 3 MB.')); event.target.value = ''; return; } setRukyat({ ...rukyat, photo: file }); }}/></div>
+          {postType === 'rukyat' && <div className="rukyat-form-grid">
+            <div className="field"><label htmlFor="rukyat-lat">Latitude</label><input id="rukyat-lat" type="number" step="any" min="-90" max="90" value={rukyat.lat} onChange={(event) => setRukyat({ ...rukyat, lat: event.target.value })} required/></div>
+            <div className="field"><label htmlFor="rukyat-lon">Longitude</label><input id="rukyat-lon" type="number" step="any" min="-180" max="180" value={rukyat.lon} onChange={(event) => setRukyat({ ...rukyat, lon: event.target.value })} required/></div>
+            <div className="field"><label htmlFor="rukyat-time">{t('Waktu pengamatan', 'Observation time')}</label><input id="rukyat-time" type="datetime-local" value={rukyat.observedAt} onChange={(event) => setRukyat({ ...rukyat, observedAt: event.target.value })} required/></div>
+            <div className="field"><label htmlFor="rukyat-tool">{t('Instrumen', 'Instrument')}</label><input id="rukyat-tool" value={rukyat.instrument} onChange={(event) => setRukyat({ ...rukyat, instrument: event.target.value })} minLength={2} maxLength={180} required placeholder={t('Teleskop/binokular', 'Telescope/binoculars')}/></div>
+            <div className="field"><label htmlFor="rukyat-weather">{t('Cuaca', 'Weather')}</label><input id="rukyat-weather" value={rukyat.weather} onChange={(event) => setRukyat({ ...rukyat, weather: event.target.value })} minLength={2} maxLength={100} required placeholder={t('Cerah, berawan…', 'Clear, cloudy…')}/></div>
+            <div className="field"><label htmlFor="rukyat-result">{t('Hasil', 'Result')}</label><select id="rukyat-result" value={rukyat.result} onChange={(event) => setRukyat({ ...rukyat, result: event.target.value })}><option>Tidak terlihat</option><option>Terlihat</option></select></div>
+            <div className="field rukyat-photo"><label htmlFor="rukyat-photo"><Camera size={15}/>{t('Foto asli (maks. 3 MB)', 'Original photo (max. 3 MB)')}</label><input id="rukyat-photo" type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 3 * 1024 * 1024) { tell(t('Foto maksimal 3 MB.', 'Photo must be under 3 MB.')); event.target.value = ''; return; } setRukyat({ ...rukyat, photo: file }); }}/></div>
           </div>}
           {composerError && <p className="community-form-error" role="alert">{composerError}</p>}
-          <button type="submit" className="community-submit" disabled={submitting || newPost.trim().length < 3}><Send size={17}/>{submitting ? t('Mengirim…', 'Sending…') : postType === 'ruyat' ? t('Kirim untuk ditinjau', 'Submit for review') : postType === 'tanya' ? t('Kirim pertanyaan', 'Send question') : t('Publikasikan diskusi', 'Publish discussion')}</button>
+          <button type="submit" className="community-submit" disabled={submitting || newPost.trim().length < 3}><Send size={17}/>{submitting ? t('Mengirim…', 'Sending…') : postType === 'rukyat' ? t('Kirim untuk ditinjau', 'Submit for review') : postType === 'tanya' ? t('Kirim pertanyaan', 'Send question') : t('Publikasikan diskusi', 'Publish discussion')}</button>
         </form>
       </section>
     </div>}
@@ -393,7 +452,7 @@ function CommunityFeed() {
 
     <section className="community-feed-head"><div><span>{t('LINIMASA', 'TIMELINE')}</span><h2>{tab === 'semua' ? t('Kiriman terbaru', 'Latest posts') : TABS.find((item) => item.id === tab)?.label}</h2></div><small>{filtered.length} {t('kiriman', 'posts')}</small></section>
 
-    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat linimasa…', 'Loading timeline…')}</b></div> : filtered.length === 0 ? <div className="community-state empty"><MessageCircle size={30}/><b>{query ? t('Tidak ada hasil', 'No results') : t('Belum ada kiriman', 'No posts yet')}</b><p>{query ? t('Coba kata kunci atau filter lain.', 'Try another keyword or filter.') : t('Mulai percakapan yang bermanfaat untuk sesama pengamat.', 'Start a useful conversation with fellow observers.')}</p>{!query && <button type="button" className="btn secondary" onClick={() => openComposer()}><Plus size={16}/>{t('Buat kiriman', 'Create post')}</button>}</div> : <div className="community-feed">{filtered.map((post) => <PostCard key={post.id} post={post} onLike={likePost} onOpen={openPost} busy={busyId === post.id}/>)}</div>}
+    {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat linimasa…', 'Loading timeline…')}</b></div> : filtered.length === 0 ? <div className="community-state empty"><MessageCircle size={30}/><b>{query ? t('Tidak ada hasil', 'No results') : t('Belum ada kiriman', 'No posts yet')}</b><p>{query ? t('Coba kata kunci atau filter lain.', 'Try another keyword or filter.') : t('Mulai percakapan yang bermanfaat untuk sesama pengamat.', 'Start a useful conversation with fellow observers.')}</p>{!query && <button type="button" className="btn secondary" onClick={() => openComposer()}><Plus size={16}/>{t('Buat kiriman', 'Create post')}</button>}</div> : <div className="community-feed">{filtered.map((post) => <PostCard key={post.id} post={post} onLike={likePost} onOpen={openPost} onShare={sharePost} busy={busyId === post.id}/>)}</div>}
 
     <button type="button" className={`community-fab ${showComposer ? 'active' : ''}`} onClick={() => showComposer ? setShowComposer(false) : openComposer()} disabled={submitting} aria-label={showComposer ? t('Tutup formulir kiriman', 'Close post form') : t('Buat kiriman baru', 'Create new post')} title={showComposer ? t('Tutup', 'Close') : t('Buat kiriman', 'Create post')}>{showComposer ? <X size={25}/> : <Plus size={27}/>}</button>
   </div>;

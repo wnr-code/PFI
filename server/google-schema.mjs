@@ -36,6 +36,13 @@ function ensureLegacyProfileSchema(database) {
 export function ensureLegacyGoogleSchema(database) {
   if (!database?.exec) throw new TypeError('SQLite database is required');
   database.exec(`
+    CREATE TABLE IF NOT EXISTS profile_avatars (
+      user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL CHECK(mime IN ('image/jpeg','image/png','image/webp')),
+      sha256 TEXT NOT NULL,
+      original BLOB NOT NULL,
+      updated TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS google_identity_links (
       google_sub TEXT PRIMARY KEY CHECK(length(google_sub) BETWEEN 1 AND 255),
       user_id TEXT NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,

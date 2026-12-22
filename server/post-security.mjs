@@ -34,23 +34,69 @@ export function canAccessLegacyPost(db, post, user) {
   ).get(post.group_id, user.id));
 }
 
-export function legacyPostView(db, post, user) {
-  const photo = db.prepare('SELECT id,sha256 FROM photos WHERE post_id=?').get(post.id);
-  const likes = db.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id=?').get(post.id);
-  const liked = user
-    ? db.prepare('SELECT 1 AS yes FROM likes WHERE post_id=? AND user_id=?').get(post.id, user.id)
-    : null;
-  const comments = db.prepare(`
-    SELECT c.id,c.body AS text,c.created date,a.name author
+function legacyIdentityColumns(db) {
+  try {
+    const rows = db.prepare('PRAGMA table_info(accounts)').all();
+    const names = new Set((Array.isArray(rows) ? rows : []).map((column) => column.name));
+    return { username: names.has('username'), avatarUrl: names.has('avatar_url') };
+  } catch {
+    // Lightweight SQLite-compatible adapters may not expose PRAGMA. The
+    // original name-only shape is still safe and works on older schemas.
+    return { username: false, avatarUrl: false };
+  }
+}
+
+function legacyIdentityFields(columns, alias = '') {
+  return [
+    `${alias}id`, `${alias}name`,
+    columns.username ? `${alias}username` : '',
+    columns.avatarUrl ? `${alias}avatar_url` : '',
+  ].filter(Boolean).join(',');
+}
+
+export function legacyPostView(db, post, user, { includeComments = true, includeAllComments = false, summary = null, identityColumns = null } = {}) {
+  const columns = identityColumns || legacyIdentityColumns(db);
+  const photo = summary ? summary.photo : db.prepare('SELECT id,sha256 FROM photos WHERE post_id=?').get(post.id);
+  const likes = summary ? { n: summary.likes || 0 } : db.prepare('SELECT COUNT(*) AS n FROM likes WHERE post_id=?').get(post.id);
+  const commentCount = summary ? { n: summary.commentCount || 0 } : db.prepare('SELECT COUNT(*) AS n FROM comments WHERE post_id=?').get(post.id);
+  const liked = summary
+    ? (summary.liked ? { yes: 1 } : null)
+    : user
+      ? db.prepare('SELECT 1 AS yes FROM likes WHERE post_id=? AND user_id=?').get(post.id, user.id)
+      : null;
+  const author = summary
+    ? summary.author
+    : post.user_id
+      ? db.prepare(`SELECT ${legacyIdentityFields(columns)} FROM accounts WHERE id=?`).get(post.user_id)
+      : null;
+  const commentIdentity = [
+    'a.name AS author',
+    columns.username ? 'a.username AS authorUsername' : '',
+    columns.avatarUrl ? 'a.avatar_url AS authorAvatarUrl' : '',
+  ].filter(Boolean).join(',');
+  const comments = includeComments ? db.prepare(`
+    SELECT c.id,c.body AS text,c.created date,${commentIdentity}
     FROM comments c JOIN accounts a ON a.id=c.user_id
-    WHERE c.post_id=? ORDER BY c.created LIMIT 150
-  `).all(post.id);
+    WHERE c.post_id=? ORDER BY c.created ${includeAllComments ? '' : 'LIMIT 150'}
+  `).all(post.id).map((comment) => ({
+    id: comment.id,
+    text: comment.text,
+    date: comment.date,
+    author: comment.author,
+    ...(comment.authorUsername ? { authorUsername: comment.authorUsername } : {}),
+    ...(comment.authorAvatarUrl ? { authorAvatarUrl: comment.authorAvatarUrl } : {}),
+  })) : [];
   const canReview = user && (user.id === post.user_id || REVIEWER_ROLES.has(user.role));
+  const authorName = author?.name || post.author || 'PFI';
+  const authorUsername = author?.username || '';
+  const authorAvatarUrl = author?.avatar_url || '';
   return {
     ...legacyPostDetails(post.details),
     id: post.id,
-    author: post.author,
+    author: authorName,
     authorId: post.user_id,
+    ...(authorUsername ? { authorUsername } : {}),
+    ...(authorAvatarUrl ? { authorAvatarUrl } : {}),
     type: post.type,
     title: post.title,
     body: post.body,
@@ -61,9 +107,46 @@ export function legacyPostView(db, post, user) {
     reviewNote: canReview ? post.review_note : '',
     photo: photo ? `/api/photos/${photo.id}` : null,
     photoHash: photo?.sha256 || null,
-    initial: String(post.author || 'PFI').split(' ').slice(0, 2).map((part) => part[0]).join(''),
+    initial: authorName.split(' ').slice(0, 2).map((part) => part[0]).join(''),
     likes: likes?.n || 0,
     liked: Boolean(liked),
-    comments,
+    commentCount: commentCount?.n || 0,
+    ...(includeComments ? { comments } : {}),
   };
+}
+
+// Keep the legacy feed at a fixed query count as well as the Worker feed.
+export function legacyPostViews(db, posts, user) {
+  const rows = Array.isArray(posts) ? posts : [];
+  if (!rows.length) return [];
+  const ids = rows.map((post) => post.id);
+  const userIds = [...new Set(rows.map((post) => post.user_id).filter(Boolean))];
+  const idPlaceholders = ids.map(() => '?').join(',');
+  const userPlaceholders = userIds.map(() => '?').join(',');
+  const identityColumns = legacyIdentityColumns(db);
+  const photos = db.prepare(`SELECT id,post_id,sha256 FROM photos WHERE post_id IN (${idPlaceholders})`).all(...ids);
+  const likes = db.prepare(`SELECT post_id,COUNT(*) AS n FROM likes WHERE post_id IN (${idPlaceholders}) GROUP BY post_id`).all(...ids);
+  const commentCounts = db.prepare(`SELECT post_id,COUNT(*) AS n FROM comments WHERE post_id IN (${idPlaceholders}) GROUP BY post_id`).all(...ids);
+  const authors = userIds.length
+    ? db.prepare(`SELECT ${legacyIdentityFields(identityColumns)} FROM accounts WHERE id IN (${userPlaceholders})`).all(...userIds)
+    : [];
+  const liked = user
+    ? db.prepare(`SELECT post_id FROM likes WHERE post_id IN (${idPlaceholders}) AND user_id=?`).all(...ids, user.id)
+    : [];
+  const photoByPost = new Map(photos.map((photo) => [photo.post_id, photo]));
+  const likeByPost = new Map(likes.map((like) => [like.post_id, like.n || 0]));
+  const commentsByPost = new Map(commentCounts.map((comment) => [comment.post_id, comment.n || 0]));
+  const authorById = new Map(authors.map((author) => [author.id, author]));
+  const likedPosts = new Set(liked.map((like) => like.post_id));
+  return rows.map((post) => legacyPostView(db, post, user, {
+    includeComments: false,
+    identityColumns,
+    summary: {
+      photo: photoByPost.get(post.id) || null,
+      likes: likeByPost.get(post.id) || 0,
+      commentCount: commentsByPost.get(post.id) || 0,
+      author: authorById.get(post.user_id) || null,
+      liked: likedPosts.has(post.id),
+    },
+  }));
 }

@@ -176,13 +176,14 @@ describe('offline privacy', () => {
   it('allowlists public fields and never serializes arbitrary response metadata', async () => {
     const { publicOfflinePosts } = await import('../src/lib/api.js');
     const [post] = publicOfflinePosts([{
-      id: 'public', type: 'diskusi', status: 'verified', body: 'PUBLIC',
+      id: 'public', type: 'diskusi', status: 'verified', body: 'PUBLIC', commentCount: 1,
+      authorUsername: 'observer', authorAvatarUrl: 'https://example.test/observer.jpg',
       weather: { email: 'private@example.test' },
       authorId: 'private-account-id', email: 'private@example.test',
       preferences: { theme: 'private' }, sessionToken: 'private-session',
       reviewNote: 'private review', liked: true,
       comments: [
-        { id: 'public-comment', text: 'public comment', date: '2026-01-01', author: 'Observer', userId: 'private-user', email: 'private@example.test' },
+        { id: 'public-comment', text: 'public comment', date: '2026-01-01', author: 'Observer', authorUsername: 'observer', authorAvatarUrl: 'https://example.test/observer.jpg', userId: 'private-user', email: 'private@example.test' },
         { id: 'invalid-comment', author: 'Missing text', userId: 'private-user' },
       ],
     }]);
@@ -192,7 +193,10 @@ describe('offline privacy', () => {
     expect(post.weather).toBeUndefined();
     expect(post.reviewNote).toBe('');
     expect(post.liked).toBe(false);
-    expect(post.comments).toEqual([{ id: 'public-comment', text: 'public comment', date: '2026-01-01', author: 'Observer' }]);
+    expect(post.authorUsername).toBe('observer');
+    expect(post.authorAvatarUrl).toBe('https://example.test/observer.jpg');
+    expect(post.commentCount).toBe(1);
+    expect(post.comments).toEqual([{ id: 'public-comment', text: 'public comment', date: '2026-01-01', author: 'Observer', authorUsername: 'observer', authorAvatarUrl: 'https://example.test/observer.jpg' }]);
     expect(Object.keys(post).some((key) => /token|email|secret|preferences|userId/i.test(key))).toBe(false);
   });
 
