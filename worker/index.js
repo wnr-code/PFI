@@ -651,6 +651,15 @@ export default {
         return await getPosts(request, env, profile);
       }
 
+      const postDetailMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)$/);
+      if (postDetailMatch && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        const post = await env.falaq.prepare('SELECT * FROM posts WHERE id = ?').bind(postDetailMatch[1]).first();
+        // Keep private/group posts indistinguishable from missing posts.
+        if (!post || !await canAccessPost(env, post, profile)) return fail(404, 'Postingan tidak ditemukan.');
+        return json(await postView(env, post, profile));
+      }
+
       const postPhotoMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/photo$/);
       if (postPhotoMatch && request.method === 'POST') {
         return await uploadPostPhoto(request, env, postPhotoMatch[1]);

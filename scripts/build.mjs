@@ -15,6 +15,7 @@ async function main(){
   if(existsSync('.env.production'))process.loadEnvFile('.env.production');
   rmSync('dist',{recursive:true,force:true});
   mkdirSync('dist/assets/fonts',{recursive:true});
+  mkdirSync('dist/fonts',{recursive:true});
   mkdirSync('dist/images',{recursive:true});
   const fileLoader={'.woff2':'file','.webp':'file','.png':'file'};
   const define={
@@ -31,6 +32,7 @@ async function main(){
   });
   for(const f of ['pfi.svg','manifest.webmanifest','theme-init.js','kebijakan-privasi.html','syarat-dan-ketentuan.html'])copyFileSync('public/'+f,'dist/'+f);
   for(const f of readdirSync('public/images'))copyFileSync(join('public/images',f),'dist/images/'+f);
+  for(const f of readdirSync('public/fonts'))copyFileSync(join('public/fonts',f),'dist/fonts/'+f);
   const srcFonts='node_modules/@fontsource-variable/plus-jakarta-sans/files';
   for(const f of readdirSync(srcFonts))if(f.endsWith('.woff2'))copyFileSync(join(srcFonts,f),'dist/assets/fonts/'+f);
   writeFileSync('dist/index.html',`<!doctype html>
