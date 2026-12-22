@@ -45,7 +45,7 @@ function AuthorAvatar({ entity, small = false, decorative = false }) {
 
   return <div className={`avatar community-avatar${small ? ' small' : ''}`}>
     {identity.avatarUrl && !failed
-      ? <img src={identity.avatarUrl} alt={decorative ? '' : `${identity.name} — ${t('Foto profil', 'Profile photo')}`} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
+      ? <img src={identity.avatarUrl} alt={decorative ? '' : `${identity.name} — ${t('Foto profil', 'Profile photo')}`} aria-hidden={decorative || undefined} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
       : <span aria-hidden="true">{identity.initial}</span>}
   </div>;
 }
@@ -312,7 +312,7 @@ function CommunityStories({ posts, onOpen }) {
     {stories.length ? <div className="community-story-list">{stories.map((post, index) => {
       const Icon = typeInfo(post.type).icon;
       return <button type="button" className="community-story" key={post.id} aria-label={`${t('Buka sorotan', 'Open story')} ${index + 1}`} onClick={() => onOpen(post)}>
-        <span className="community-story-visual">{post.photo ? <img src={post.photo} alt="" loading="lazy"/> : <Icon size={30}/>}<span className="community-story-shade"/></span>
+        <span className="community-story-visual">{post.photo ? <img src={post.photo} alt="" aria-hidden="true" loading="lazy"/> : <Icon size={30}/>}<span className="community-story-shade"/></span>
         <span className="community-story-copy"><b>{t('Sorotan', 'Story')} {index + 1}</b><small>{t('Dari linimasa', 'From the feed')}</small></span>
       </button>;
     })}</div> : <p className="community-story-empty">{t('Sorotan akan muncul saat ada kiriman dari pengamat.', 'Stories will appear when observers share posts.')}</p>}

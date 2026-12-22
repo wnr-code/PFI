@@ -102,8 +102,9 @@ describe('Community API-backed interactions', () => {
   it('falls back to initials when an author photo cannot be loaded', async () => {
     render(<Komunitas/>);
     const avatar = await screen.findByRole('img', { name: 'Pengamat API — Foto profil' });
+    const postCard = avatar.closest('.community-post');
     fireEvent.error(avatar);
-    await waitFor(() => expect(screen.queryByRole('img', { name: 'Pengamat API — Foto profil' })).toBeNull());
+    await waitFor(() => expect(within(postCard).queryByRole('img', { name: 'Pengamat API — Foto profil' })).toBeNull());
     expect(screen.getByText('PA')).toBeTruthy();
   });
 
