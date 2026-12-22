@@ -20,3 +20,7 @@ test('community avatar fallback and share controls retain theme-aware surfaces',
   assert.match(communityTheme, /\.community-page \.community-comment-list \.avatar\.small\{[^}]*color:var\(--community-accent\)/);
   assert.match(communityTheme, /\.community-page \.community-search input\{[^}]*color:var\(--community-ink\)/);
 });
+
+test('social community author and comment names use the social foreground', () => {
+  assert.match(communityTheme, /\.community-page\.community-social-page \.community-author-name b,\s*\.community-page\.community-social-page \.community-comment-identity b\{[^}]*color:var\(--social-ink\)/);
+});
