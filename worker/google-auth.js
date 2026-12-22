@@ -1,7 +1,7 @@
 // HTTP layer for direct Google sign-in. This module uses browser-bound OAuth
 // transactions and never merges accounts by email.
 import {
-  createGoogleTransaction, verifyGoogleIdToken, exchangeGoogleCode,
+  createGoogleTransaction, verifyGoogleIdToken, exchangeGoogleCode, googleErrorDiagnostics,
 } from './google-identity.js';
 import {
   saveGoogleTransaction, consumeGoogleTransaction, deleteExpiredGoogleTransactions,
@@ -264,7 +264,13 @@ export async function googleCallback(request, env, dependencies = {}) {
     provisionIdentity = null,
   } = dependencies;
   const url = new URL(request.url);
-  if (url.searchParams.get('error')) return callbackError('google_dibatalkan', request);
+  const callbackProviderError = url.searchParams.get('error');
+  if (callbackProviderError) {
+    const diagnostic = googleErrorDiagnostics({ providerCode: callbackProviderError });
+    if (diagnostic.providerCode === 'access_denied') return callbackError('google_dibatalkan', request);
+    if (diagnostic.providerCode !== 'unknown') return callbackError(diagnostic.providerCode, request);
+    return callbackError('google_dibatalkan', request);
+  }
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   if (!code || !state) return callbackError('parameter_tidak_lengkap', request);
@@ -282,14 +288,28 @@ export async function googleCallback(request, env, dependencies = {}) {
   }
   if (!transaction) return callbackError('sesi_kedaluwarsa', request);
 
-  let claims;
+  let idToken;
   try {
-    const idToken = await exchangeFn({
+    idToken = await exchangeFn({
       code, verifier: transaction.verifier, clientId: cfg.clientId,
       clientSecret: cfg.secret, redirectUri,
     });
+  } catch (error) {
+    const diagnostic = { ...googleErrorDiagnostics(error), code: 'GOOGLE_CODE_EXCHANGE_FAILED' };
+    console.warn('PFI Google code exchange failed', diagnostic);
+    if (diagnostic.providerCode !== 'unknown' && diagnostic.providerCode !== 'access_denied') {
+      return callbackError(diagnostic.providerCode, request);
+    }
+    return callbackError('google_code_exchange_failed', request);
+  }
+
+  let claims;
+  try {
     claims = normalizedClaims(await verifyFn(idToken, { clientId: cfg.clientId, nonce: transaction.nonce }));
-  } catch {
+  } catch (error) {
+    console.warn('PFI Google ID token verification failed', {
+      ...googleErrorDiagnostics(error), code: 'GOOGLE_ID_TOKEN_VERIFICATION_FAILED',
+    });
     return callbackError('identitas_tidak_valid', request);
   }
 

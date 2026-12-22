@@ -563,3 +563,60 @@ test('a returning Google subject skips onboarding after the first profile is com
     assert.equal(sqlite.prepare("SELECT onboarding_required FROM users WHERE email='returning@example.test'").get().onboarding_required, 0);
   } finally { sqlite.close(); }
 });
+
+test('Google callback preserves allowlisted provider errors without response descriptions', async () => {
+  const { sqlite, env } = await setup();
+  try {
+    const response = await googleCallback(new Request('https://pfi.test/api/auth/google/callback?error=redirect_uri_mismatch&error_description=sensitive-provider-details'), env, {});
+    assert.equal(response.status, 302);
+    const location = new URL(response.headers.get('location'), 'https://pfi.test');
+    assert.equal(location.searchParams.get('auth_error'), 'redirect_uri_mismatch');
+    assert.equal(location.searchParams.has('error_description'), false);
+  } finally { sqlite.close(); }
+});
+
+test('Google callback separates code exchange failure and hides raw errors', async () => {
+  const { sqlite, env } = await setup();
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const start = await startGoogle(env);
+    let verifyCalled = false;
+    const response = await googleCallback(new Request(callbackUrl(start), {
+      headers: { cookie: start.browser },
+    }), env, {
+      exchangeFn: async () => { throw new Error('sensitive-exchange-response'); },
+      verifyFn: async () => { verifyCalled = true; return {}; },
+    });
+    const location = new URL(response.headers.get('location'), 'https://pfi.test');
+    assert.equal(location.searchParams.get('auth_error'), 'google_code_exchange_failed');
+    assert.equal(verifyCalled, false);
+    assert.ok(!JSON.stringify(warnings).includes('sensitive-exchange-response'));
+  } finally {
+    console.warn = originalWarn;
+    sqlite.close();
+  }
+});
+
+test('Google callback separates ID token verification failure and hides raw errors', async () => {
+  const { sqlite, env } = await setup();
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args);
+  try {
+    const start = await startGoogle(env);
+    const response = await googleCallback(new Request(callbackUrl(start), {
+      headers: { cookie: start.browser },
+    }), env, {
+      exchangeFn: async () => 'test-id-token',
+      verifyFn: async () => { throw new Error('sensitive-verification-response'); },
+    });
+    const location = new URL(response.headers.get('location'), 'https://pfi.test');
+    assert.equal(location.searchParams.get('auth_error'), 'identitas_tidak_valid');
+    assert.ok(!JSON.stringify(warnings).includes('sensitive-verification-response'));
+  } finally {
+    console.warn = originalWarn;
+    sqlite.close();
+  }
+});
