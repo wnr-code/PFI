@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { MoonDisc } from '../components/MoonDisc.jsx';
 import { MoonPhaseExplorer } from '../components/MoonPhaseExplorer.jsx';
+import ObservatoryThreadFeed from '../components/ObservatoryThreadFeed.jsx';
 import { lunar, dateFmt, hijriText, phaseNames, clock, zlabel } from '../lib/astro.js';
 import {
   Moon, CalendarDays, MapPin, Calculator, Telescope, UsersRound,
@@ -42,7 +43,7 @@ export default function Dashboard() {
         <div className="observatory-hero-copy">
           <div className="eyebrow"><i /> {t('OBSERVATORIUM FALAQ DIGITAL', 'DIGITAL FALAQ OBSERVATORY')}</div>
           <h1 id="dashboard-title">{t('Ilmu Falaq, lebih dekat dengan langit.', 'Bringing Falaq closer to the sky.')}</h1>
-          <p>{t('Ruang kerja astronomi Islam untuk hisab, simulasi hilal, dan koordinasi rukyat Indonesia.', 'An Islamic astronomy workspace for calculation, crescent simulation, and observation coordination across Indonesia.')}</p>
+          <p>{t('Thread pengamatan, hisab, simulasi hilal, dan koordinasi rukyat Indonesia dalam satu ruang observasi.', 'Observation threads, calculations, crescent simulation, and observation coordination across Indonesia in one observatory space.')}</p>
           <div className="hero-location"><MapPin size={14} aria-hidden="true"/><span>{t('Titik pengamatan', 'Observation site')} · <b>{loc.city}</b></span></div>
           <div className="hero-date"><CalendarDays size={15} /><span>{dateFmt(now, loc, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><i /> <b>{hijri}</b></div>
           <div className="hero-actions">
@@ -57,6 +58,8 @@ export default function Dashboard() {
           <div className="lunar-caption"><small>{t('FASE BULAN', 'MOON PHASE')}</small><b>{phaseNames[moon.phase][lang === 'en' ? 1 : 0]}</b><span>{Math.round(moon.illumination)}% {t('iluminasi', 'illumination')}</span></div>
         </div>
       </section>
+
+      <ObservatoryThreadFeed/>
 
       <section className="dashboard-telemetry" aria-label={t('Ringkasan observasi', 'Observation summary')}>
         <div><Moon size={18} /><span><small>{t('Usia bulan', 'Moon age')}</small><b>{moon.age?.toFixed?.(1) ?? '—'} {t('hari', 'days')}</b></span></div>
