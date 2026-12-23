@@ -34,8 +34,8 @@ async function copyText(value) {
   } finally { input.remove(); }
 }
 
-export async function shareCommunityPost(post, browserLocation = globalThis.location) {
-  const url = communityPostUrl(post, browserLocation);
+export async function shareCommunityPost(post, browserLocation = globalThis.location, options = {}) {
+  const url = options.url || communityPostUrl(post, browserLocation);
   const title = String(post.title || post.body || 'PFI Komunitas').slice(0, 120);
   const text = String(post.body || '').trim().slice(0, 280);
   const navigator = globalThis.navigator;

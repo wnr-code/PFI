@@ -9,6 +9,7 @@ import express from 'express';
 import {randomUUID,createHash} from 'node:crypto';
 import {database} from './database.mjs';
 import {ensureLegacyGoogleSchema} from './google-schema.mjs';
+import {ensureLegacyFanpageSchema} from './fanpage-schema.mjs';
 import {sqliteD1Adapter} from './d1-adapter.mjs';
 import {legacyGoogleProvisioner} from './legacy-google.mjs';
 import {legacyPostView,legacyPostViews,canAccessLegacyPost} from './post-security.mjs';
@@ -18,6 +19,14 @@ import {
 } from '../worker/google-auth.js';
 import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
 import {normalizeUsername,normalizeWhatsApp} from '../worker/user-schema.js';
+import {
+ FanpageError,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages,
+ institutionPageView,listInstitutionPagePosts,updateInstitutionPage,createInstitutionPost,
+ updateInstitutionPost,deleteInstitutionPost,listInstitutionManagers,setInstitutionManager,
+ removeInstitutionManager,institutionOwnerDashboard,institutionPageForApplicationStatement,
+ requirePageAccess,requirePagePermission,normalizeInstitutionApplication,institutionPageSlug,listInstitutionOwnerAccounts,
+ listInstitutionComments,deleteInstitutionComment,
+} from '../worker/institution-fanpage.js';
 const sha=v=>createHash('sha256').update(v).digest('hex'),iso=()=>new Date().toISOString();
 const fail=(status,message)=>{const e=new Error(message);e.status=status;throw e;};
 function legacyAvatarMime(bytes){
@@ -51,6 +60,7 @@ const groups={nusantara:{name:'Jaringan Nusantara',desc:'Kelompok pengamat hilal
 function prefs(input){const p={};for(const [key,opts] of Object.entries({site:SITES.map(s=>s.id),theme:['light','dark'],mode:['pemula','profesional'],lang:['id','en']}))if(key in input)p[key]=choice(input[key],opts);if('notify' in input)p.notify=!!input.notify;for(const key of ['saved','favorites','read'])if(Array.isArray(input[key]))p[key]=input[key].slice(-150).map(v=>text(v,180));if(Array.isArray(input.reminders))p.reminders=input.reminders.slice(-80).map(e=>({id:text(e.id,160,1),type:choice(e.type,['full','new','rukyat','quarter']),date:new Date(e.date).toISOString(),title:text(e.title,120,1),en:text(e.en,120,1),desc:text(e.desc,700),descEn:text(e.descEn,700),loc:SITES.find(s=>s.id===e.loc?.id)||SITES[0]}));return p;}
 export function createApi(db=database(),options={}){
  ensureLegacyGoogleSchema(db);
+ ensureLegacyFanpageSchema(db);
  const falaq=sqliteD1Adapter(db);
  const googleEnv={
   falaq,
@@ -66,7 +76,7 @@ export function createApi(db=database(),options={}){
  // Proxy headers are opt-in and must only be enabled behind a trusted proxy.
  if(options.trustProxy||process.env.PFI_TRUST_PROXY==='1')app.set('trust proxy',options.trustProxy||1);
  const attempts=new Map();let purgeAt=0;
- app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','same-origin');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&(req.get('X-PFI-Request')!=='workspace'||(!req.is('application/json')&&!req.is('multipart/form-data'))))return res.status(403).json({error:'Gunakan formulir resmi PFI untuk tindakan ini.'});if(Date.now()>purgeAt){purgeAt=Date.now()+900000;db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());for(const[k,v]of attempts)if(v.until<Date.now())attempts.delete(k);}next();});
+ app.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','same-origin');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&(req.get('X-PFI-Request')!=='workspace'||(!req.is('application/json')&&!req.is('multipart/form-data')&&!/^application\/json(?:\s*;|$)/i.test(req.get('content-type')||''))))return res.status(403).json({error:'Gunakan formulir resmi PFI untuk tindakan ini.'});if(Date.now()>purgeAt){purgeAt=Date.now()+900000;db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());for(const[k,v]of attempts)if(v.until<Date.now())attempts.delete(k);}next();});
  app.use(express.json({limit:'5mb'}));
  app.use(async(req,res,next)=>{try{
   const request=googleFetchRequest(req);
@@ -84,7 +94,7 @@ export function createApi(db=database(),options={}){
  app.get('/auth/google/session',runGoogle(request=>googleSession(request,googleEnv)));
  app.post('/auth/google/logout',runGoogle(request=>googleLogout(request,googleEnv)));
  const auth=(req,res,next)=>req.user?next():res.status(401).json({error:'Silakan masuk untuk menyimpan dan menerbitkan data.'});
- const reviewer=(req,res,next)=>['reviewer','admin'].includes(req.user?.role)?next():res.status(403).json({error:'Tindakan ini khusus peninjau PFI.'});
+ const reviewer=(req,res,next)=>canReviewPlatform(req.user)?next():res.status(403).json({error:'Tindakan ini khusus peninjau PFI atau owner.'});
  const throttle=(bucket,limit,window=900000)=>(req,res,next)=>{const k=bucket+':'+(req.user?.id||req.socket.remoteAddress||'local'),old=attempts.get(k),v=old&&old.until>Date.now()?old:{n:0,until:Date.now()+window};v.n++;attempts.set(k,v);return v.n<=limit?next():res.status(429).json({error:'Terlalu banyak permintaan. Coba lagi beberapa saat nanti.'});};
  function state(u){return u?{account:privateAccount(u),prefs:JSON.parse(u.prefs),groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(u.id).map(r=>r.group_id),history:db.prepare('SELECT result FROM calculations WHERE user_id=? ORDER BY created DESC LIMIT 100').all(u.id).map(r=>JSON.parse(r.result))}:{account:null};}
  app.get('/health',(req,res)=>{
@@ -142,9 +152,116 @@ export function createApi(db=database(),options={}){
  const postView=(p,u,options)=>legacyPostView(db,p,u,options);
  const postViews=(posts,u)=>legacyPostViews(db,posts,u);
  app.get('/rukyat-map',(req,res)=>res.json(db.prepare("SELECT * FROM posts WHERE type='rukyat' AND status='verified' AND COALESCE(group_id,'')='' ORDER BY created DESC LIMIT 500").all().map(p=>postView(p,null))));
+ app.get('/institution-applications',auth,(req,res)=>{
+  if(canReviewPlatform(req.user)){
+   const rows=db.prepare(`SELECT a.*,u.name AS applicant_name,u.email AS applicant_email
+    FROM institution_applications a JOIN accounts u ON u.id=a.applicant_user_id
+    WHERE a.status IN ('pending','revision') ORDER BY a.updated ASC LIMIT 100`).all();
+   return res.json({applications:rows});
+  }
+  const application=db.prepare('SELECT * FROM institution_applications WHERE applicant_user_id=?').get(req.user.id);
+  res.json({application:application||null});
+ });
+ app.post('/institution-applications',auth,(req,res)=>{
+  const application=normalizeInstitutionApplication(req.body);
+  if(!application)fail(400,'Data lembaga tidak lengkap atau tidak valid. Periksa kembali setiap kolom.');
+  const existing=db.prepare('SELECT id,status FROM institution_applications WHERE applicant_user_id=?').get(req.user.id);
+  if(existing&&existing.status!=='revision')fail(409,existing.status==='approved'?'Lembaga Anda telah disetujui. Hubungi PFI untuk perubahan data.':'Pengajuan lembaga Anda sedang diproses atau telah ditutup.');
+  const duplicate=db.prepare('SELECT id FROM partner_institutions WHERE lower(name)=lower(?)').get(application.institution);
+  if(duplicate)fail(409,'Nama lembaga ini sudah tercatat sebagai mitra PFI.');
+  const now=iso();
+  if(existing){
+   db.prepare(`UPDATE institution_applications SET institution_name=?,institution_type=?,region=?,representative_name=?,representative_position=?,official_contact=?,website=?,purpose=?,status='pending',review_note='',reviewed_by=NULL,reviewed_at=NULL,updated=? WHERE id=? AND applicant_user_id=? AND status='revision'`).run(application.institution,application.type,application.region,application.representative,application.position,application.contact,application.website,application.purpose,now,existing.id,req.user.id);
+   return res.json({id:existing.id,status:'pending',resubmitted:true});
+  }
+  const id=randomUUID();
+  db.prepare(`INSERT INTO institution_applications
+   (id,applicant_user_id,institution_name,institution_type,region,representative_name,representative_position,official_contact,website,purpose,status,created,updated)
+   VALUES (?,?,?,?,?,?,?,?,?,?,'pending',?,?)`).run(id,req.user.id,application.institution,application.type,application.region,application.representative,application.position,application.contact,application.website,application.purpose,now,now);
+  res.status(201).json({id,status:'pending'});
+ });
+ app.post('/institution-applications/:id/review',auth,async(req,res)=>{
+  if(!canReviewPlatform(req.user))fail(403,'Khusus Tim Validasi PFI atau owner.');
+  const application=db.prepare('SELECT * FROM institution_applications WHERE id=?').get(req.params.id);
+  if(!application)fail(404,'Pengajuan lembaga tidak ditemukan.');
+  if(application.applicant_user_id===req.user.id)fail(403,'Petugas tidak boleh memeriksa pengajuannya sendiri.');
+  if(!['pending','revision'].includes(application.status))fail(409,'Pengajuan ini tidak sedang menunggu pemeriksaan.');
+  const decision=req.body?.decision,note=typeof req.body?.note==='string'?req.body.note.trim():'';
+  if(!['approved','revision','rejected'].includes(decision)||note.length<8||note.length>1000)fail(400,'Keputusan dan catatan pemeriksaan tidak valid.');
+  if(decision==='approved'&&db.prepare('SELECT id FROM partner_institutions WHERE lower(name)=lower(?)').get(application.institution_name))fail(409,'Nama lembaga sudah tercatat sebagai mitra.');
+  const now=iso();
+  db.exec('BEGIN');
+  try{
+   db.prepare(`UPDATE institution_applications SET status=?,review_note=?,reviewed_by=?,reviewed_at=?,updated=? WHERE id=? AND status IN ('pending','revision')`).run(decision,note,req.user.id,now,now,application.id);
+   db.prepare('INSERT INTO institution_application_reviews (id,application_id,reviewer_user_id,decision,note,created) VALUES (?,?,?,?,?,?)').run(randomUUID(),application.id,req.user.id,decision,note,now);
+   if(decision==='approved'){
+    const partnerId=randomUUID();
+    db.prepare(`INSERT INTO partner_institutions (id,application_id,name,institution_type,region,official_contact,website,status,created,updated) VALUES (?,?,?,?,?,?,?,'active',?,?)`).run(partnerId,application.id,application.institution_name,application.institution_type,application.region,application.official_contact,application.website,now,now);
+    db.prepare(`INSERT OR IGNORE INTO institution_pages (institution_id,slug,display_name,tagline,description,website,cover_url,avatar_url,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(partnerId,institutionPageSlug(application.institution_name,partnerId),application.institution_name,'','',application.website,'','',now,now);
+   }
+   db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  res.json({ok:true,status:decision});
+ });
+ app.get('/institution-pages',async(req,res)=>{res.json({pages:await listInstitutionPages(falaq)});});
+ app.get('/institution-owner',async(req,res)=>{res.json(await institutionOwnerDashboard(falaq,req.user,{profileTable:'accounts'}));});
+ app.get('/institution-pages/:slug/manage',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});
+  if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const access=await requirePageAccess(falaq,req.user,page.institution_id);
+  const comments=access.owner||access.permissions.includes('comments')?await listInstitutionComments(falaq,page.institution_id,{profileTable:'accounts'}):undefined;
+  res.json({page:institutionPageView(page),owner:access.owner,permissions:access.permissions,...(comments?{comments}:{}),...(access.owner?{managers:await listInstitutionManagers(falaq,req.user,page.slug,{profileTable:'accounts'}),accounts:await listInstitutionOwnerAccounts(falaq,req.user,{profileTable:'accounts'})}:{})});
+ });
+ app.get('/institution-pages/:slug/posts',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug);if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const result=await listInstitutionPagePosts(falaq,page.institution_id,{limit:req.query.limit||50,before:req.query.before||''});
+  res.json({page:institutionPageView(page),posts:postViews(result.rows,req.user),nextCursor:result.nextCursor});
+ });
+ app.post('/institution-pages/:slug/posts',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const post=await createInstitutionPost(falaq,req.user,page.slug,req.body,{publicGroup:''});
+  res.status(201).json(postView(post,req.user));
+ });
+ app.put('/institution-pages/:slug/posts/:postId',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const post=await updateInstitutionPost(falaq,req.user,page.slug,req.params.postId,req.body);res.json(postView(post,req.user));
+ });
+ app.delete('/institution-pages/:slug/posts/:postId',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  res.json(await deleteInstitutionPost(falaq,req.user,page.slug,req.params.postId));
+ });
+ app.get('/institution-pages/:slug/comments',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const access=await requirePageAccess(falaq,req.user,page.institution_id);requirePagePermission(access,'comments');
+  res.json({comments:await listInstitutionComments(falaq,page.institution_id,{profileTable:'accounts'})});
+ });
+ app.delete('/institution-pages/:slug/comments/:commentId',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  res.json(await deleteInstitutionComment(falaq,req.user,page.slug,req.params.commentId));
+ });
+ app.get('/institution-pages/:slug/managers',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  res.json({managers:await listInstitutionManagers(falaq,req.user,page.slug,{profileTable:'accounts'})});
+ });
+ app.put('/institution-pages/:slug/managers/:userId',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  res.json({manager:await setInstitutionManager(falaq,req.user,page.slug,req.params.userId,req.body,{profileTable:'accounts'})});
+ });
+ app.delete('/institution-pages/:slug/managers/:userId',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  res.json(await removeInstitutionManager(falaq,req.user,page.slug,req.params.userId));
+ });
+ app.get('/institution-pages/:slug',async(req,res)=>{
+  const page=await findInstitutionPage(falaq,req.params.slug);if(!page)fail(404,'Fanpage lembaga tidak ditemukan.');
+  const result=await listInstitutionPagePosts(falaq,page.institution_id,{limit:req.query.limit||50,before:req.query.before||''});
+  res.json({page:institutionPageView(page),posts:postViews(result.rows,req.user),nextCursor:result.nextCursor});
+ });
+ app.put('/institution-pages/:slug',async(req,res)=>{
+  const page=await updateInstitutionPage(falaq,req.user,req.params.slug,req.body);res.json({page:institutionPageView(page)});
+ });
  app.get('/posts',(req,res)=>{
   const u=req.user;let rows;
-  if(u&&['reviewer','admin'].includes(u.role))rows=db.prepare('SELECT * FROM posts ORDER BY created DESC LIMIT 100').all();
+  if(u&&canReviewPlatform(u))rows=db.prepare('SELECT * FROM posts ORDER BY created DESC LIMIT 100').all();
   else if(u)rows=db.prepare(`SELECT * FROM posts p WHERE
    (p.group_id IS NULL OR p.group_id='' OR EXISTS(SELECT 1 FROM memberships m WHERE m.group_id=p.group_id AND m.user_id=?))
    AND (p.type!='rukyat' OR p.status='verified' OR p.user_id=?) ORDER BY p.created DESC LIMIT 100`).all(u.id,u.id);
@@ -161,7 +278,7 @@ export function createApi(db=database(),options={}){
  });
  app.post('/posts',auth,throttle('post',18), (req,res)=>{const b=req.body,type=choice(b.type,['rukyat','diskusi','tanya']),title=text(b.title,130,3),body=text(b.body,4000,3),city=text(b.city,100,2),id=randomUUID(),details={};let buf,mime;if(type==='rukyat'){
   details.lat=finite(b.lat,-90,90);details.lon=finite(b.lon,-180,180);details.instrument=text(b.instrument,180,2);details.weather=text(b.weather,100,2);details.result=choice(b.result,['Terlihat','Tidak terlihat']);const obs=new Date(b.observedAt);if(!Number.isFinite(+obs)||+obs>Date.now()+60000||+obs<0)fail(400,'Waktu pengamatan harus valid dan tidak di masa depan.');details.observedAt=obs.toISOString();details.offset=choice(b.offset,[7,8,9]);if(typeof b.photo!=='string'||b.photo.length>4300000)fail(400,'Unggah foto asli JPEG, PNG, atau WebP, maksimal 3 MB.');const m=b.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)fail(400,'Format foto tidak didukung.');mime='image/'+m[1];buf=Buffer.from(m[2],'base64');const valid=m[1]==='jpeg'?buf.subarray(0,3).equals(Buffer.from([255,216,255])):m[1]==='png'?buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP';if(!valid||buf.length>3*1024*1024)fail(400,'Berkas foto tidak valid atau terlalu besar.');
- }const group=b.group?choice(b.group,Object.keys(groups)):'';if(group){const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(group,req.user.id);if(!member&&req.user.role!=='admin')fail(403,'Anda bukan anggota kelompok ini.');}db.exec('BEGIN');try{db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,req.user.id,req.user.name,type,title,body,city,JSON.stringify(details),group,type==='rukyat'?'pending':'',iso());if(buf)db.prepare('INSERT INTO photos VALUES(?,?,?,?,?)').run(randomUUID(),id,mime,sha(buf),buf);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}res.status(201).json(postView(db.prepare('SELECT * FROM posts WHERE id=?').get(id),req.user));});
+ }const group=b.group?choice(b.group,Object.keys(groups)):'';if(group){const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(group,req.user.id);if(!member&&!canManagePlatform(req.user))fail(403,'Anda bukan anggota kelompok ini.');}db.exec('BEGIN');try{db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,req.user.id,req.user.name,type,title,body,city,JSON.stringify(details),group,type==='rukyat'?'pending':'',iso());if(buf)db.prepare('INSERT INTO photos VALUES(?,?,?,?,?)').run(randomUUID(),id,mime,sha(buf),buf);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}res.status(201).json(postView(db.prepare('SELECT * FROM posts WHERE id=?').get(id),req.user));});
  const findPost=(req,res,next)=>{
   const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
   if(!post)return res.status(404).json({error:'Postingan tidak ditemukan.'});
@@ -179,7 +296,7 @@ export function createApi(db=database(),options={}){
 app.get('/groups/:id/members',auth,(req,res)=>{
  const id=choice(req.params.id,Object.keys(groups));
  const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(id,req.user.id);
- if(!member&&!['reviewer','admin'].includes(req.user.role))return res.status(403).json({error:'Anda bukan anggota kelompok ini.'});
+ if(!member&&!canReviewPlatform(req.user))return res.status(403).json({error:'Anda bukan anggota kelompok ini.'});
  const coord=db.prepare('SELECT user_id FROM group_coordinators WHERE group_id=?').get(id);
  const rows=db.prepare('SELECT a.id,a.name,a.org,a.role,a.verification FROM memberships m JOIN accounts a ON a.id=m.user_id WHERE m.group_id=? ORDER BY a.name').all(id);
  res.json({group:id,...groups[id],coordinator:coord?coord.user_id:null,members:rows.map(r=>({...account(r),isCoordinator:coord?coord.user_id===r.id:false}))});
@@ -187,7 +304,7 @@ app.get('/groups/:id/members',auth,(req,res)=>{
 app.get('/groups/:id/posts',auth,(req,res)=>{
  const id=choice(req.params.id,Object.keys(groups));
  const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(id,req.user.id);
- if(!member&&!['reviewer','admin'].includes(req.user.role))return res.status(403).json({error:'Anda bukan anggota kelompok ini.'});
+ if(!member&&!canReviewPlatform(req.user))return res.status(403).json({error:'Anda bukan anggota kelompok ini.'});
  res.json(db.prepare('SELECT * FROM posts WHERE group_id=? ORDER BY created DESC LIMIT 100').all(id).map(p=>postView(p,req.user)));
 });
 app.post('/groups/:id/coordinator',auth,(req,res)=>{const id=choice(req.params.id,Object.keys(groups));const isMember=db.prepare('SELECT 1 FROM memberships WHERE group_id=? AND user_id=?').get(id,req.user.id);if(!isMember)fail(403,'Anda belum bergabung dengan kelompok ini.');const existing=db.prepare('SELECT 1 FROM group_coordinators WHERE group_id=?').get(id);if(existing&&existing.user_id!==req.user.id)fail(403,'Kolompok ini sudah memiliki koordinator.');db.prepare('INSERT OR REPLACE INTO group_coordinators VALUES(?,?)').run(id,req.user.id);res.json({ok:true,group:id,coordinator:req.user.id});});

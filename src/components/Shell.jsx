@@ -11,6 +11,7 @@ import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
   Bell, CalendarDays, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
   ChevronsUpDown, LayoutDashboard, BookOpen, CreditCard, Share2, LogOut, LogIn, Edit3, X, Palette,
+  Building2, ShieldCheck,
 } from 'lucide-react';
 import { SITES, zone } from '../lib/astro.js';
 import { routePath } from '../lib/router.js';
@@ -22,6 +23,7 @@ export const navMain = [
   ['astronomi', 'Astronomi', 'Astronomy', Orbit],
   ['peta', 'Peta', 'Map', MapPinned],
   ['komunitas', 'Komunitas', 'Community', UsersRound],
+  ['lembaga', 'Lembaga Falaq', 'Institution Fanpages', Building2],
 ];
 
 export const navMore = [
@@ -29,6 +31,8 @@ export const navMore = [
   ['laporan', 'Pusat Laporan', 'Report Centre', Files],
   ['kamus', 'Kamus Falaq', 'Falaq Glossary', BookOpen],
   ['kalkulator', 'Kalkulator Falaq', 'Falaq Calculator', Calculator],
+  ['lembaga-owner', 'Owner Lembaga', 'Institution Owner', ShieldCheck],
+  ['validasi-lembaga', 'Validasi Lembaga', 'Institution Validation', ShieldCheck],
 ];
 
 function Observatory() {

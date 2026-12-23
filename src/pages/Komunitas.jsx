@@ -121,7 +121,7 @@ function PostContent({ post, detail = false }) {
   </>;
 }
 
-function PostCard({ post, onLike, onComments, onShare, busy }) {
+export function PostCard({ post, onLike, onComments, onShare, busy }) {
   const { data, t, open } = usePFI();
   const like = () => {
     if (!data.account) { open('auth'); return; }
@@ -144,7 +144,7 @@ function PostCard({ post, onLike, onComments, onShare, busy }) {
   </article>;
 }
 
-export function PostDetail({ postId, inSheet = false, onClose }) {
+export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunitas', backLabel, shareUrl = '' }) {
   const { data, t, lang, tell, update, open } = usePFI();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -189,7 +189,7 @@ export function PostDetail({ postId, inSheet = false, onClose }) {
 
   const share = async () => {
     if (!post) return;
-    const result = await shareCommunityPost(post);
+    const result = await shareCommunityPost(post, globalThis.location, shareUrl ? { url: shareUrl } : {});
     if (result.status === 'copied') tell(t('Tautan postingan disalin.', 'Post link copied.'));
     else if (result.status === 'manual') tell(`${t('Salin tautan ini:', 'Copy this link:')} ${result.url}`);
   };
@@ -224,10 +224,10 @@ export function PostDetail({ postId, inSheet = false, onClose }) {
     finally { setBusy(false); }
   };
 
-  const closeDetail = () => { if (inSheet && onClose) onClose(); else go('komunitas'); };
+  const closeDetail = () => { if (inSheet && onClose) onClose(); else go(backTo); };
 
   return <div className={`page-wrap community-page community-social-page post-detail-page page-enter${inSheet ? ' post-detail-sheet-content' : ''}`}>
-    {!inSheet && <button type="button" className="community-back" onClick={closeDetail}><ArrowLeft size={18}/>{t('Kembali ke Komunitas', 'Back to Community')}</button>}
+    {!inSheet && <button type="button" className="community-back" onClick={closeDetail}><ArrowLeft size={18}/>{backLabel || t('Kembali ke Komunitas', 'Back to Community')}</button>}
     {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={closeDetail}>{inSheet ? t('Tutup', 'Close') : t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
       <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail/></article>
       <section className="community-detail-actions" aria-label={t('Interaksi kiriman', 'Post interactions')}>
@@ -505,7 +505,7 @@ function CommunityFeed() {
 
   const openPost = (post) => go(`komunitas/${post.id}`);
   const openComments = (post) => setCommentPostId(post.id);
-  const canChooseGroup = groups.filter((group) => data.account?.role === 'admin' || data.groups?.includes(group.id));
+  const canChooseGroup = groups.filter((group) => ['admin', 'owner'].includes(data.account?.role) || data.groups?.includes(group.id));
 
   return <div className="page-wrap community-page community-social-page page-enter">
     <section className="community-hero">

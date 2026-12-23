@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { resolve,dirname } from 'node:path';
 import { ensureLegacyGoogleSchema } from './google-schema.mjs';
+import { ensureLegacyFanpageSchema } from './fanpage-schema.mjs';
 export function database(path=process.env.PFI_DB||resolve('.pfi-data/pfi.sqlite')){
  if(path!==':memory:')mkdirSync(dirname(path),{recursive:true,mode:0o700});
  const db=new DatabaseSync(path);db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS group_coordinators(group_id TEXT NOT NULL,user_id TEX
 CREATE TABLE IF NOT EXISTS agendas(id TEXT PRIMARY KEY,group_id TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,date TEXT NOT NULL,location TEXT NOT NULL DEFAULT '',created_by TEXT NOT NULL REFERENCES accounts(id),created TEXT NOT NULL);
  PRAGMA user_version=1;`);
  ensureLegacyGoogleSchema(db);
+ ensureLegacyFanpageSchema(db);
  db.prepare('INSERT OR IGNORE INTO posts(id,author,type,title,body,created) VALUES(?,?,?,?,?,?)').run('panduan-pengamat','Redaksi PFI','panduan','Ruang temu para pengamat langit','Selamat datang di komunitas PFI. Bagikan pertanyaan, catatan lapangan, atau laporan rukyat Anda. Untuk laporan pengamatan, sertakan koordinat, waktu setempat, instrumen, kondisi cuaca, dan foto asli. Setiap laporan perlu ditinjau sebelum memperoleh status terverifikasi.',new Date().toISOString());
  return db;
 }

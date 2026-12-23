@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { Bell, Building2, CalendarDays, Check, ChevronRight, FileText, Globe2, Languages, Mail, Medal, Phone, Save, Settings2, ShieldCheck, Sparkles, Upload, UserRound, X } from 'lucide-react';
 
 const roleInfo = {
-  observer: ['Pengamat', 'Observer'], reviewer: ['Reviewer', 'Reviewer'], admin: ['Administrator', 'Administrator'],
+  observer: ['Pengamat', 'Observer'], reviewer: ['Reviewer', 'Reviewer'], admin: ['Administrator', 'Administrator'], owner: ['Owner / Superuser', 'Owner / Superuser'],
 };
 const coverThemes = [
   ['orbit','Orbit satelit','Satellite orbit'],
