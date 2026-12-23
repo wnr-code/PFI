@@ -1773,3 +1773,137 @@ html[data-red-vision="on"]{filter:url(#pfi-red-only)}
  .community-comment-sheet-header{padding:20px 16px 14px}
  .community-comment-sheet .post-detail-sheet-content{padding:0 12px 16px}
 }
+
+/* Institution fanpages use the same social canvas as Community, but remain a
+   separate institution-related surface rather than a group or private feed. */
+.institution-page{gap:18px}
+.institution-hero{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;overflow:hidden;padding:34px;border:1px solid var(--social-border);border-radius:24px;background:radial-gradient(circle at 85% 10%,var(--social-accent-soft),transparent 35%),var(--social-card);color:var(--social-ink)}
+.institution-hero:after{content:'LF';position:absolute;right:4%;top:-35px;color:var(--social-accent);opacity:.055;font-size:170px;font-weight:950;pointer-events:none}
+.institution-hero-copy{position:relative;z-index:1;max-width:720px}
+.institution-hero .eyebrow,.institution-cover .eyebrow,.institution-feed-head span,.institution-manager header span{color:var(--social-accent);font-size:9px;font-weight:900;letter-spacing:1.4px}
+.institution-hero h1{margin:9px 0 10px;color:var(--social-ink);font-size:clamp(30px,4vw,48px)}
+.institution-hero p{max-width:680px;margin:0;color:var(--social-muted);font-size:13px;line-height:1.75}
+.institution-hero-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:9px;flex:none}
+.institution-directory-tools{display:flex;align-items:center;gap:16px;padding:14px 16px;border:1px solid var(--social-border);border-radius:16px;background:var(--social-card)}
+.institution-directory-tools .community-search{flex:1}
+.institution-directory-tools>span{flex:none;color:var(--social-muted);font-size:11px;font-weight:750}
+.institution-directory-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.institution-directory-card{display:flex;flex-direction:column;min-height:230px;padding:20px;border:1px solid var(--social-border);border-radius:18px;background:var(--social-card);color:var(--social-ink);box-shadow:0 5px 20px rgba(15,23,42,.04);transition:transform .2s,border-color .2s,box-shadow .2s}
+.institution-directory-card:hover{transform:translateY(-3px);border-color:var(--social-accent);box-shadow:0 12px 30px rgba(15,23,42,.09)}
+.institution-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.institution-avatar{display:grid;place-items:center;flex:none;width:48px;height:48px;border:1px solid var(--social-accent);border-radius:15px;background:var(--social-accent-soft);color:var(--social-accent);font-size:15px;font-weight:900;letter-spacing:.5px}
+.institution-avatar.large{width:82px;height:82px;border-radius:24px;font-size:25px;box-shadow:0 8px 25px rgba(0,0,0,.16)}
+.institution-directory-card h2{margin:18px 0 7px;color:var(--social-ink);font-size:18px;line-height:1.35}
+.institution-directory-card>p{display:-webkit-box;overflow:hidden;margin:0;color:var(--social-muted);font-size:12px;line-height:1.65;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+.institution-card-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:18px;color:var(--social-accent)}
+.institution-card-meta>span{display:inline-flex;align-items:center;gap:6px;color:var(--social-muted);font-size:11px}
+.institution-state{min-height:180px}
+.institution-cover{position:relative;isolation:isolate;overflow:hidden;min-height:260px;border:1px solid var(--social-border);border-radius:24px;background:linear-gradient(135deg,#102e4c,#07182a);color:#f2f7fc}
+.institution-cover>img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.institution-cover-shade{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(4,15,29,.94),rgba(4,15,29,.55)),linear-gradient(0deg,rgba(4,15,29,.65),transparent)}
+.institution-cover-content{display:flex;align-items:center;gap:22px;min-height:260px;padding:32px}
+.institution-cover-content>div{min-width:0}
+.institution-cover h1{margin:8px 0;color:#f4f8fc;font-size:clamp(28px,4vw,44px)}
+.institution-cover p{max-width:700px;margin:0;color:#c2d1df;font-size:13px;line-height:1.7}
+.institution-cover-meta{display:flex;flex-wrap:wrap;gap:14px;margin-top:17px;color:#d7e5ef;font-size:11px}
+.institution-cover-meta>span{display:inline-flex;align-items:center;gap:6px}
+.institution-detail-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:20px;border:1px solid var(--social-border);border-radius:18px;background:var(--social-card)}
+.institution-detail-toolbar>div:first-child{max-width:720px}
+.institution-detail-toolbar b{color:var(--social-ink);font-size:15px}
+.institution-detail-toolbar p{margin:7px 0;color:var(--social-muted);font-size:12px;line-height:1.7}
+.institution-detail-toolbar a{display:inline-flex;align-items:center;gap:6px;color:var(--social-accent);font-size:11px;font-weight:800}
+.institution-detail-toolbar>div:last-child{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.institution-feed-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:4px 2px}
+.institution-feed-head h2{margin:4px 0 0;color:var(--social-ink);font-size:22px}
+.institution-feed-head small{color:var(--social-muted);font-size:11px}
+.institution-load-more{justify-self:center;width:max-content;margin:0 auto}
+.institution-guest-note{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;color:var(--social-muted);font-size:11px;text-align:center}
+.institution-manager{display:flex;flex-direction:column;gap:16px;padding:22px;border:1px solid var(--social-accent);border-radius:20px;background:var(--social-raised);box-shadow:0 15px 45px rgba(15,23,42,.12)}
+.institution-manager>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.institution-manager>header h2{margin:4px 0 0;color:var(--social-ink);font-size:21px}
+.institution-manager>header>button{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--social-muted);background:var(--social-card)}
+.institution-manager-notice{display:flex;align-items:flex-start;gap:9px;padding:12px 14px;border-radius:12px;background:var(--social-accent-soft);color:var(--social-accent)}
+.institution-manager-notice svg{flex:none;margin-top:2px}
+.institution-manager-notice p{margin:0;color:var(--social-muted);font-size:11px;line-height:1.6}
+.institution-manager-tabs{display:flex;flex-wrap:wrap;gap:7px}
+.institution-manager-tabs button{padding:9px 13px;border-radius:9px;color:var(--social-muted);background:var(--social-card);font-size:11px;font-weight:800}
+.institution-manager-tabs button.active{background:var(--social-accent);color:var(--social-accent-ink)}
+.institution-manager-form{display:grid;gap:13px;padding:17px;border:1px solid var(--social-border);border-radius:14px;background:var(--social-card)}
+.institution-manager-form h3{margin:0;color:var(--social-ink);font-size:16px}
+.institution-manager-form .field>span{color:var(--social-muted);font-size:10px;font-weight:800}
+.institution-manager-form input,.institution-manager-form textarea,.institution-manager-form select{width:100%;padding:11px 12px;border:1px solid var(--social-border);border-radius:10px;background:var(--social-raised);color:var(--social-ink);font:inherit;outline:none}
+.institution-manager-form input:focus,.institution-manager-form textarea:focus,.institution-manager-form select:focus{border-color:var(--social-accent)}
+.institution-form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.institution-form-actions{display:flex;flex-wrap:wrap;gap:8px}
+.institution-manage-list,.institution-manager-list{display:grid;gap:9px}
+.institution-manage-list>article{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--social-border);border-radius:12px;background:var(--social-raised)}
+.institution-manage-list b{color:var(--social-ink);font-size:12px}
+.institution-manage-list p{margin:5px 0 0;color:var(--social-muted);font-size:11px;line-height:1.5}
+.institution-manage-list>article>div:last-child{display:flex;gap:5px;flex:none}
+.institution-manage-list button{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;color:var(--social-muted);background:var(--social-card)}
+.institution-manage-list button:hover{color:var(--social-accent)}
+.institution-manager-assign{display:grid;gap:13px}
+.institution-manager-assign fieldset{display:grid;gap:9px;margin:0;padding:12px;border:1px solid var(--social-border);border-radius:11px}
+.institution-manager-assign legend{padding:0 5px;color:var(--social-muted);font-size:10px;font-weight:800}
+.institution-manager-assign fieldset label{display:flex;align-items:center;gap:8px;color:var(--social-ink);font-size:11px}
+.institution-manager-assign input[type=checkbox]{width:16px;height:16px;accent-color:var(--social-accent)}
+.institution-manager-list>article{display:flex;align-items:center;gap:11px;padding:13px;border:1px solid var(--social-border);border-radius:12px;background:var(--social-raised);color:var(--social-accent)}
+.institution-manager-list>article>div{min-width:0;flex:1}
+.institution-manager-list b{display:block;color:var(--social-ink);font-size:12px}
+.institution-manager-list small{display:block;margin-top:3px;color:var(--social-muted);font-size:10px;overflow-wrap:anywhere}
+.institution-manager-list p{margin:5px 0 0;color:var(--social-muted);font-size:10px}
+.institution-manager-list .btn{flex:none;padding:7px 9px;font-size:9px}
+.institution-owner-actions{display:flex;flex-wrap:wrap;gap:9px}
+.institution-owner-section{display:grid;gap:13px}
+.institution-owner-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.institution-owner-grid .card{padding:18px}
+.institution-owner-grid h2{margin:15px 0 6px;font-size:17px}
+.institution-owner-grid p{margin:0 0 8px;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.institution-owner-grid small{display:block;margin-bottom:14px;color:var(--muted);font-size:10px}
+.role-badge.owner{color:#f2c66d;background:rgba(242,198,109,.12)}
+@media(max-width:1100px){.institution-directory-grid,.institution-owner-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .institution-hero{align-items:flex-start;flex-direction:column;padding:24px 20px;border-radius:19px}
+ .institution-hero-actions{width:100%}
+ .institution-directory-tools{align-items:stretch;flex-direction:column;gap:9px}
+ .institution-directory-grid,.institution-owner-grid{grid-template-columns:1fr}
+ .institution-cover-content{align-items:flex-start;flex-direction:column;gap:16px;min-height:0;padding:24px 20px}
+ .institution-cover{min-height:0}
+ .institution-avatar.large{width:68px;height:68px;border-radius:20px;font-size:21px}
+ .institution-detail-toolbar{flex-direction:column;padding:17px}
+ .institution-detail-toolbar>div:last-child{width:100%}
+ .institution-detail-toolbar .btn{flex:1;justify-content:center}
+ .institution-manager{padding:16px}
+ .institution-form-row{grid-template-columns:1fr}
+ .institution-manager-list>article{align-items:flex-start;flex-wrap:wrap}
+}
+@media(max-width:420px){.institution-hero-actions .btn{width:100%;justify-content:center}.institution-detail-toolbar>div:last-child{flex-direction:column}.institution-detail-toolbar .btn{width:100%}}
+
+/* Dashboard leads with the public observation conversation. The scoped social
+   tokens keep the shared PostCard and comment sheet readable in every theme. */
+.dashboard-page .observatory-thread-section.community-page.community-social-page{
+ --social-card:var(--surface);--social-raised:rgba(255,255,255,.035);
+ --social-ink:var(--white);--social-muted:var(--muted);--social-border:var(--line);
+ --social-accent:var(--gold);--social-accent-soft:rgba(231,184,95,.1);--social-accent-ink:#17202b;
+ gap:18px;padding:0;border:0;border-radius:0;background:transparent;color:var(--white);
+}
+.observatory-thread-section{min-width:0}
+.observatory-thread-header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:21px 23px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,rgba(20,36,61,.94),rgba(12,25,44,.9));box-shadow:var(--shadow)}
+.observatory-thread-header>div{min-width:0}
+.observatory-thread-header .section-kicker{display:block;margin-bottom:5px}
+.observatory-thread-header h2{margin:0;color:var(--white);font-size:22px;letter-spacing:-.025em}
+.observatory-thread-header p{max-width:700px;margin:7px 0 0;color:var(--muted);font-size:12px;line-height:1.65}
+.observatory-thread-header .text-action{flex:none;min-height:40px;white-space:nowrap}
+.observatory-thread-feed{grid-template-columns:1fr;gap:14px}
+.observatory-thread-section .community-post{box-shadow:0 12px 38px rgba(0,0,0,.12)}
+.observatory-thread-section .community-post-body p{font-size:14px;line-height:1.65}
+.observatory-thread-section .community-post-body h3{font-size:17px}
+.observatory-thread-section .community-state{min-height:170px}
+.observatory-thread-warning{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid rgba(226,111,111,.25);border-radius:12px;color:#f1b5b5;background:rgba(173,55,55,.08);font-size:11px;line-height:1.5}
+.observatory-thread-warning button{display:inline-flex;align-items:center;gap:6px;flex:none;padding:7px 10px;border:1px solid rgba(226,111,111,.25);border-radius:9px;color:inherit;font-size:10px;font-weight:800}
+@media(max-width:700px){
+ .observatory-thread-header{align-items:flex-start;flex-direction:column;gap:14px;padding:18px}
+ .observatory-thread-header h2{font-size:20px}
+ .observatory-thread-header .text-action{align-self:flex-start}
+ .observatory-thread-warning{align-items:flex-start;flex-direction:column}
+}

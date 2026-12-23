@@ -4,7 +4,7 @@ const DETAIL_FIELDS = [
   // Legacy rows used these names; retain them as known public observation data.
   'lat', 'lon', 'offset', 'result',
 ];
-const REVIEWER_ROLES = new Set(['reviewer', 'admin']);
+const REVIEWER_ROLES = new Set(['reviewer', 'admin', 'owner']);
 
 export function legacyPostDetails(value) {
   let details = {};

@@ -19,7 +19,7 @@ export default function ValidasiLembaga(){
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState('');
  const [error,setError]=useState('');
- const allowed=['reviewer','admin'].includes(data.account?.role);
+ const allowed=['reviewer','admin','owner'].includes(data.account?.role);
  const load=useCallback(async()=>{
   setLoading(true);setError('');
   try{const result=await api('/api/institution-applications');setItems(result.applications||[]);}
@@ -38,7 +38,7 @@ export default function ValidasiLembaga(){
   }catch(e){tell(e.message||t('Keputusan gagal disimpan.','Unable to save decision.'));}
   finally{setBusy('');}
  };
- if(!allowed)return <div className="page-wrap"><section className="card"><div className="card-body"><h2>{t('Akses terbatas','Restricted access')}</h2><p>{t('Halaman ini hanya untuk anggota Tim Validasi PFI yang memiliki peran reviewer atau administrator platform.','This page is only for PFI Validation Team members with reviewer or platform administrator access.')}</p></div></section></div>;
+ if(!allowed)return <div className="page-wrap"><section className="card"><div className="card-body"><h2>{t('Akses terbatas','Restricted access')}</h2><p>{t('Halaman ini hanya untuk anggota Tim Validasi PFI, administrator platform, atau owner/superuser.','This page is only for PFI Validation Team members, platform administrators, or the owner/superuser.')}</p></div></section></div>;
  return <div className="page-wrap pfi-policy-page">
   <header className="policy-hero"><div className="policy-hero-icon"><ShieldCheck size={23}/></div><div className="eyebrow"><i/>{t('DASHBOARD INTERNAL','INTERNAL DASHBOARD')}</div><h1>{t('Validasi Lembaga Mitra','Partner Institution Validation')}</h1><p>{t('Periksa identitas lembaga, kecocokan perwakilan, dan informasi pengajuan sebelum menetapkan keputusan.','Review institution identity, representative authority, and application details before making a decision.')}</p></header>
   <div className="policy-boundary"><ClipboardList size={18}/><p>{t('Pemeriksaan ini terpisah dari moderasi laporan rukyat dan verifikasi akun pengamat. Jangan menyetujui pengajuan sendiri atau kasus yang memiliki konflik kepentingan.','This review is separate from rukyat report moderation and observer account verification. Do not approve your own application or a case involving a conflict of interest.')}</p></div>

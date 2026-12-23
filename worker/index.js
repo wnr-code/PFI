@@ -10,6 +10,14 @@ import {
   GOOGLE_CALLBACK_PATH, beginGoogleLogin, googleCallback, googleLogout, googleSession,
   guardGoogleCsrf, findGoogleSessionUser, googleConfig,
 } from './google-auth.js';
+import {
+  FanpageError, canReviewPlatform, canManagePlatform, isInstitutionOwner,
+  requirePageAccess, requirePagePermission, findInstitutionPage, listInstitutionPages, institutionPageView, listInstitutionPagePosts,
+  listInstitutionComments, deleteInstitutionComment,
+  updateInstitutionPage, createInstitutionPost, updateInstitutionPost, deleteInstitutionPost,
+  listInstitutionManagers, setInstitutionManager, removeInstitutionManager,
+  institutionOwnerDashboard, institutionPageForApplicationStatement, listInstitutionOwnerAccounts,
+} from './institution-fanpage.js';
 
 export { ensureUserSchema, usernameBase, usernameCandidate } from './user-schema.js';
 
@@ -71,14 +79,14 @@ export function normalizeHisabSite(siteId, location) {
 export function canViewPost(post, profile) {
   if (!post) return false;
   if (post.type !== 'rukyat' || post.status === 'verified') return true;
-  return Boolean(profile && (profile.id === post.user_id || ['reviewer', 'admin'].includes(profile.role)));
+  return Boolean(profile && (profile.id === post.user_id || canReviewPlatform(profile)));
 }
 
 async function canAccessPost(env, post, profile) {
   if (!canViewPost(post, profile)) return false;
   if (!post?.group_id) return true;
   if (!profile) return false;
-  if (['reviewer', 'admin'].includes(profile.role)) return true;
+  if (canReviewPlatform(profile)) return true;
   const membership = await env.falaq.prepare(
     'SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?'
   ).bind(post.group_id, profile.id).first();
@@ -95,7 +103,7 @@ export function uploadContentLengthStatus(header) {
 
 // Group data is visible only to members and authorized reviewers/admins.
 export function canViewGroup(profile, isMember) {
-  return Boolean(profile && (isMember || ['reviewer', 'admin'].includes(profile.role)));
+  return Boolean(profile && (isMember || canReviewPlatform(profile)));
 }
 
 export function groupSlug(value) {
@@ -141,7 +149,7 @@ export function normalizeInstitutionApplication(body) {
 
 export function canReviewInstitutionApplication(application, profile) {
   return Boolean(application && profile &&
-    ['reviewer', 'admin'].includes(profile.role) &&
+    canReviewPlatform(profile) &&
     application.applicant_user_id !== profile.id &&
     ['pending', 'revision'].includes(application.status));
 }
@@ -204,7 +212,7 @@ export function normalizeRukyatDetails(details) {
 
 // Only reviewers/admins may moderate, and never their own account or report.
 export function canReviewEntity(entity, item, profile) {
-  if (!item || !profile || !['reviewer', 'admin'].includes(profile.role)) return false;
+  if (!item || !profile || !canReviewPlatform(profile)) return false;
   if (entity === 'users') return item.id !== profile.id;
   if (entity === 'posts') return item.user_id !== profile.id;
   return false;
@@ -329,7 +337,7 @@ async function postView(env, post, profile, { includeComments = true, includeAll
     group: post.group_id || '',
     date: post.created,
     status: post.status,
-    reviewNote: profile && (profile.id === post.user_id || ['reviewer', 'admin'].includes(profile.role)) ? post.review_note : '',
+    reviewNote: profile && (profile.id === post.user_id || canReviewPlatform(profile)) ? post.review_note : '',
     photo: photo ? `/api/photos/${photo.id}` : null,
     photoHash: photo?.sha256 || null,
     initial: authorName.split(' ').slice(0, 2).map((part) => part[0]).join(''),
@@ -389,7 +397,7 @@ async function getPosts(request, env, profile) {
   const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 50));
   // Pending rukyat reports are private to their author and reviewers.
   // Public visitors only see reports after a reviewer verifies them.
-  const rows = profile && ['reviewer', 'admin'].includes(profile.role)
+  const rows = profile && canReviewPlatform(profile)
     ? await env.falaq.prepare(
         'SELECT * FROM posts ORDER BY created DESC LIMIT ?'
       ).bind(limit).all()
@@ -419,7 +427,7 @@ async function uploadPostPhoto(request, env, postId) {
   ).bind(postId).first();
   if (!post) return fail(404, 'Laporan tidak ditemukan.');
   if (post.type !== 'rukyat') return fail(400, 'Lampiran foto hanya tersedia untuk laporan rukyat.');
-  if (post.user_id !== profile.id && profile.role !== 'admin') {
+  if (post.user_id !== profile.id && !canManagePlatform(profile)) {
     return fail(403, 'Anda tidak memiliki izin untuk melampirkan foto pada laporan ini.');
   }
   if (post.group_id && !await canAccessPost(env, post, profile)) {
@@ -574,6 +582,7 @@ export default {
           'users', 'groups', 'memberships', 'group_coordinators', 'calculations',
           'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
           'institution_applications', 'partner_institutions', 'institution_application_reviews',
+          'institution_pages', 'institution_page_managers', 'institution_page_posts',
         ];
         const google = googleConfig(env);
         const tablesToCheck = google.configured
@@ -706,7 +715,7 @@ export default {
           const membership = await env.falaq.prepare(
             'SELECT 1 AS yes FROM memberships WHERE group_id = ? AND user_id = ?'
           ).bind(groupId, profile.id).first();
-          if (!membership && profile.role !== 'admin') return fail(403, 'Anda belum menjadi anggota kelompok ini.');
+          if (!membership && !canManagePlatform(profile)) return fail(403, 'Anda belum menjadi anggota kelompok ini.');
         }
 
         const id = uuid();
@@ -831,7 +840,7 @@ export default {
       if (url.pathname === '/api/groups' && request.method === 'POST') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk untuk membuat kelompok.');
-        if (profile.role !== 'admin') return fail(403, 'Hanya admin yang dapat membuat kelompok.');
+        if (!canManagePlatform(profile)) return fail(403, 'Hanya admin atau owner yang dapat membuat kelompok.');
         const body = await request.json().catch(() => null);
         const name = typeof body?.name === 'string' ? body.name.trim() : '';
         const description = typeof body?.description === 'string' ? body.description.trim() : '';
@@ -1005,10 +1014,124 @@ export default {
       }
 
 
+      // Public institution fanpages. They are related to partner institutions,
+      // not groups, and reuse the Community post/interaction contracts below.
+      if (url.pathname === '/api/institution-pages' && request.method === 'GET') {
+        return json({ pages: await listInstitutionPages(env.falaq) });
+      }
+
+      if (url.pathname === '/api/institution-owner' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        return json(await institutionOwnerDashboard(env.falaq, profile));
+      }
+
+      const institutionManageMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)\/manage$/);
+      if (institutionManageMatch && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        const page = await findInstitutionPage(env.falaq, institutionManageMatch[1], { publicOnly: false });
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        const access = await requirePageAccess(env.falaq, profile, page.institution_id);
+        const comments = access.owner || access.permissions.includes('comments')
+          ? await listInstitutionComments(env.falaq, page.institution_id) : undefined;
+        return json({
+          page: institutionPageView(page), owner: access.owner, permissions: access.permissions,
+          ...(comments ? { comments } : {}),
+          ...(access.owner ? {
+            managers: await listInstitutionManagers(env.falaq, profile, page.slug),
+            accounts: await listInstitutionOwnerAccounts(env.falaq, profile),
+          } : {}),
+        });
+      }
+
+      const institutionPostsMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)\/posts$/);
+      if (institutionPostsMatch && ['GET', 'POST'].includes(request.method)) {
+        const profile = await profileFor(request, env);
+        const page = await findInstitutionPage(env.falaq, institutionPostsMatch[1]);
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        if (request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          const post = await createInstitutionPost(env.falaq, profile, page.slug, body);
+          return json(await postView(env, post, profile), 201);
+        }
+        const result = await listInstitutionPagePosts(env.falaq, page.institution_id, {
+          limit: url.searchParams.get('limit') || 50,
+          before: url.searchParams.get('before') || '',
+        });
+        return json({
+          page: institutionPageView(page), posts: await postViews(env, result.rows, profile),
+          nextCursor: result.nextCursor,
+        });
+      }
+
+      const institutionPostMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)\/posts\/([a-zA-Z0-9_-]+)$/);
+      if (institutionPostMatch && ['PUT', 'DELETE'].includes(request.method)) {
+        const profile = await profileFor(request, env);
+        const page = await findInstitutionPage(env.falaq, institutionPostMatch[1], { publicOnly: false });
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        if (request.method === 'DELETE') {
+          return json(await deleteInstitutionPost(env.falaq, profile, page.slug, institutionPostMatch[2]));
+        }
+        const body = await request.json().catch(() => null);
+        const post = await updateInstitutionPost(env.falaq, profile, page.slug, institutionPostMatch[2], body);
+        return json(await postView(env, post, profile));
+      }
+
+      const institutionCommentsMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)\/comments(?:\/([a-zA-Z0-9_-]+))?$/);
+      if (institutionCommentsMatch && ['GET', 'DELETE'].includes(request.method)) {
+        const profile = await profileFor(request, env);
+        const page = await findInstitutionPage(env.falaq, institutionCommentsMatch[1], { publicOnly: false });
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        const access = await requirePageAccess(env.falaq, profile, page.institution_id);
+        requirePagePermission(access, 'comments');
+        if (request.method === 'DELETE') {
+          if (!institutionCommentsMatch[2]) return fail(400, 'Komentar wajib dipilih.');
+          return json(await deleteInstitutionComment(env.falaq, profile, page.slug, institutionCommentsMatch[2]));
+        }
+        return json({ comments: await listInstitutionComments(env.falaq, page.institution_id) });
+      }
+
+      const institutionManagersMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)\/managers\/?([a-zA-Z0-9_-]*)$/);
+      if (institutionManagersMatch && ['GET', 'PUT', 'DELETE'].includes(request.method)) {
+        const profile = await profileFor(request, env);
+        const page = await findInstitutionPage(env.falaq, institutionManagersMatch[1], { publicOnly: false });
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        const userId = institutionManagersMatch[2];
+        if (request.method === 'GET') {
+          return json({ managers: await listInstitutionManagers(env.falaq, profile, page.slug) });
+        }
+        if (!userId) return fail(400, 'Akun page admin wajib dipilih.');
+        if (request.method === 'DELETE') {
+          return json(await removeInstitutionManager(env.falaq, profile, page.slug, userId));
+        }
+        const body = await request.json().catch(() => null);
+        return json({ manager: await setInstitutionManager(env.falaq, profile, page.slug, userId, body) });
+      }
+
+      const institutionPageMatch = url.pathname.match(/^\/api\/institution-pages\/([a-z0-9-]+)$/);
+      if (institutionPageMatch && ['GET', 'PUT'].includes(request.method)) {
+        const profile = await profileFor(request, env);
+        const slug = institutionPageMatch[1];
+        if (request.method === 'PUT') {
+          const body = await request.json().catch(() => null);
+          const page = await updateInstitutionPage(env.falaq, profile, slug, body);
+          return json({ page: institutionPageView(page) });
+        }
+        const page = await findInstitutionPage(env.falaq, slug);
+        if (!page) return fail(404, 'Fanpage lembaga tidak ditemukan.');
+        const result = await listInstitutionPagePosts(env.falaq, page.institution_id, {
+          limit: url.searchParams.get('limit') || 50,
+          before: url.searchParams.get('before') || '',
+        });
+        return json({
+          page: institutionPageView(page), posts: await postViews(env, result.rows, profile),
+          nextCursor: result.nextCursor,
+        });
+      }
+
       if (url.pathname === '/api/institution-applications' && request.method === 'GET') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk untuk melihat pengajuan lembaga.');
-        if (['reviewer','admin'].includes(profile.role)) {
+        if (canReviewPlatform(profile)) {
           const rows = await env.falaq.prepare(`
             SELECT a.*,u.name AS applicant_name,u.email AS applicant_email
             FROM institution_applications a JOIN users u ON u.id=a.applicant_user_id
@@ -1068,7 +1191,7 @@ export default {
       if (institutionReviewMatch && request.method === 'POST') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk.');
-        if (!['reviewer','admin'].includes(profile.role)) return fail(403, 'Khusus Tim Validasi PFI.');
+        if (!canReviewPlatform(profile)) return fail(403, 'Khusus Tim Validasi PFI atau owner.');
         const id = institutionReviewMatch[1];
         const application = await env.falaq.prepare(
           'SELECT * FROM institution_applications WHERE id=?'
@@ -1098,11 +1221,15 @@ export default {
             .bind(uuid(),id,profile.id,decision,note,now),
         ];
         if (decision === 'approved') {
+          const partnerId = uuid();
           statements.push(env.falaq.prepare(`INSERT INTO partner_institutions
             (id,application_id,name,institution_type,region,official_contact,website,status,created,updated)
             VALUES (?,?,?,?,?,?,?,'active',?,?)`)
-            .bind(uuid(),id,application.institution_name,application.institution_type,
+            .bind(partnerId,id,application.institution_name,application.institution_type,
               application.region,application.official_contact,application.website,now,now));
+          statements.push(institutionPageForApplicationStatement(env.falaq, {
+            ...application, id: partnerId,
+          }, now));
         }
         await env.falaq.batch(statements);
         return json({ ok: true, status: decision });
@@ -1111,7 +1238,7 @@ export default {
       if (url.pathname === '/api/moderation' && request.method === 'GET') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk.');
-        if (!['reviewer','admin'].includes(profile.role)) return fail(403, 'Khusus petugas verifikasi.');
+        if (!canReviewPlatform(profile)) return fail(403, 'Khusus petugas verifikasi atau owner.');
         const [users, posts] = await Promise.all([
           env.falaq.prepare("SELECT id,name,org,evidence,created FROM users WHERE verification='pending' ORDER BY created").all(),
           env.falaq.prepare("SELECT * FROM posts WHERE type='rukyat' AND status='pending' ORDER BY created").all(),
@@ -1125,7 +1252,7 @@ export default {
       if (moderationMatch && request.method === 'POST') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk.');
-        if (!['reviewer','admin'].includes(profile.role)) return fail(403, 'Khusus petugas verifikasi.');
+        if (!canReviewPlatform(profile)) return fail(403, 'Khusus petugas verifikasi atau owner.');
         const [, entity, id] = moderationMatch;
         if (!['users','posts'].includes(entity)) return fail(400, 'Jenis data tidak valid.');
         const body = await request.json().catch(() => null);
@@ -1176,7 +1303,7 @@ export default {
           'SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?'
         ).bind(groupId, profile.id).first();
         if (!canViewGroup(profile, Boolean(membership))) return fail(403, 'Anda bukan anggota kelompok ini.');
-        const rows = profile && ['reviewer','admin'].includes(profile.role)
+        const rows = profile && canReviewPlatform(profile)
           ? await env.falaq.prepare('SELECT * FROM posts WHERE group_id=? ORDER BY created DESC LIMIT 100').bind(groupId).all()
           : profile
             ? await env.falaq.prepare("SELECT * FROM posts WHERE group_id=? AND (type!='rukyat' OR status='verified' OR user_id=?) ORDER BY created DESC LIMIT 100").bind(groupId, profile.id).all()
@@ -1284,6 +1411,7 @@ export default {
 
       return await env.ASSETS.fetch(request);
     } catch (error) {
+      if (error instanceof FanpageError) return fail(error.status, error.message);
       const diagnostic = publicDiagnostic(error);
       console.error('PFI Worker error', {
         requestId,

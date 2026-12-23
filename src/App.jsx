@@ -23,6 +23,8 @@ import Kamus from './pages/Kamus.jsx';
 import KalkulatorLapangan from './pages/KalkulatorLapangan.jsx';
 import Pengaturan from './pages/Pengaturan.jsx';
 import AjukanLembaga from './pages/AjukanLembaga.jsx';
+import ValidasiLembaga from './pages/ValidasiLembaga.jsx';
+import LembagaFalaq from './pages/LembagaFalaq.jsx';
 import { PedomanKeanggotaan, PedomanLembaga, PedomanVerifikasi, PedomanKeahlian, PedomanRukyat, PedomanEtika } from './pages/PedomanDetail.jsx';
 
 const routes = {
@@ -40,6 +42,9 @@ const routes = {
   kalkulator: KalkulatorLapangan,
   pengaturan: Pengaturan,
   'ajukan-lembaga': AjukanLembaga,
+  'validasi-lembaga': ValidasiLembaga,
+  lembaga: LembagaFalaq,
+  'lembaga-owner': LembagaFalaq,
   'pedoman-keanggotaan': PedomanKeanggotaan,
   'pedoman-lembaga': PedomanLembaga,
   'pedoman-verifikasi': PedomanVerifikasi,

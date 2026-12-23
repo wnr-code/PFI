@@ -70,6 +70,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     render(<Dashboard />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/ilmu falaq/i);
     expect(screen.getByRole('heading', {name:'Jelajahi fase Bulan'})).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Thread pengamatan' })).toBeTruthy();
     expect(screen.getByText(/Titik pengamatan/).textContent).toContain(loc.city);
     expect(screen.getAllByRole('img', { name: /Ilustrasi fase bulan, iluminasi/i })).toHaveLength(2);
     expect(screen.queryByRole('heading', { name: /Kamus istilah Falaq/i })).toBeFalsy();

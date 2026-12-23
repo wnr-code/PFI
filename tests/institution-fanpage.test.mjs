@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFile, readdir } from 'node:fs/promises';
+import worker from '../worker/index.js';
+import { createGoogleSession } from '../worker/google-sessions.js';
+import { sqliteD1Adapter } from '../server/d1-adapter.mjs';
+import {
+  FanpageError, institutionPageSlug, normalizeInstitutionPage, parsePagePermissions,
+} from '../worker/institution-fanpage.js';
+
+async function setup() {
+  const db = new DatabaseSync(':memory:');
+  for (const file of (await readdir(new URL('../migrations/', import.meta.url))).filter((name) => name.endsWith('.sql')).sort()) {
+    db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+  }
+  const d1 = sqliteD1Adapter(db);
+  const env = { falaq: d1, r2falaq: { async put() {}, async get() {} } };
+  const sessions = new Map();
+  async function session(user) {
+    if (!sessions.has(user)) {
+      if (!db.prepare('SELECT id FROM users WHERE id=?').get(user)) {
+        db.prepare('INSERT INTO users (id,email,name,created) VALUES (?,?,?,?)').run(user, `${user}@example.test`, user, new Date().toISOString());
+      }
+      const csrfToken = 'a'.repeat(43);
+      const token = await createGoogleSession(d1, { userId: user, lifetimeSeconds: 3600, csrfToken });
+      sessions.set(user, { token, csrfToken });
+    }
+    const { token, csrfToken } = sessions.get(user);
+    return { cookie: `pfi_google_session=${token}; pfi_google_csrf=${csrfToken}`, csrf: csrfToken };
+  }
+  async function call(path, method = 'GET', user = null, body = undefined) {
+    const auth = user ? await session(user) : null;
+    const headers = {
+      ...(auth ? { cookie: auth.cookie, 'X-PFI-CSRF': auth.csrf, 'X-PFI-Request': 'workspace' } : {}),
+      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+    };
+    return worker.fetch(new Request(`https://pfi.test${path}`, {
+      method, headers, body: body !== undefined ? JSON.stringify(body) : undefined,
+    }), env, {});
+  }
+  return { db, call };
+}
+
+async function makeApplication(call, db, applicant = 'applicant') {
+  const response = await call('/api/institution-applications', 'POST', applicant, {
+    institution: 'Pesantren Falak Uji', type: 'pesantren_madrasah', region: 'Tasikmalaya',
+    representative: 'Ahmad', position: 'Pengasuh', contact: 'sekretariat@example.org',
+    website: 'https://example.org', purpose: 'Kolaborasi rukyat',
+  });
+  assert.equal(response.status, 201, await response.clone().text());
+  const application = db.prepare('SELECT * FROM institution_applications WHERE applicant_user_id=?').get(applicant);
+  return application;
+}
+
+test('fanpage migration preserves accounts and permits a distinct owner role', async () => {
+  const { db } = await setup();
+  try {
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('existing','existing@example.test','Existing','admin','2026-01-01')").run();
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('owner','owner@example.test','Owner','owner','2026-01-01')").run();
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='existing'").get().role, 'admin');
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='owner'").get().role, 'owner');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
+
+test('migration preserves existing profiles, posts, institution relations, and foreign keys', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    const files = (await readdir(new URL('../migrations/', import.meta.url)))
+      .filter((name) => name.endsWith('.sql') && name < '0012_').sort();
+    for (const file of files) db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('old','old@example.test','Old Admin','admin','2026-01-01')").run();
+    db.prepare("INSERT INTO posts(id,user_id,author,type,title,body,created) VALUES ('old-post','old','Old Admin','diskusi','Judul','Isi','2026-01-01')").run();
+    db.prepare("INSERT INTO likes(post_id,user_id) VALUES ('old-post','old')").run();
+    db.prepare("INSERT INTO institution_applications(id,applicant_user_id,institution_name,institution_type,region,representative_name,representative_position,official_contact,status,created,updated) VALUES ('app-old','old','Lembaga Lama','lainnya','Tasik','A','P','old@example.test','approved','2026-01-01','2026-01-01')").run();
+    db.prepare("INSERT INTO partner_institutions(id,application_id,name,institution_type,region,official_contact,created,updated) VALUES ('partner-old','app-old','Lembaga Lama','lainnya','Tasik','old@example.test','2026-01-01','2026-01-01')").run();
+    db.exec(await readFile(new URL('../migrations/0012_institution_fanpages.sql', import.meta.url), 'utf8'));
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='old'").get().role, 'admin');
+    assert.equal(db.prepare("SELECT user_id FROM posts WHERE id='old-post'").get().user_id, 'old');
+    assert.equal(db.prepare("SELECT user_id FROM likes WHERE post_id='old-post'").get().user_id, 'old');
+    assert.equal(db.prepare("SELECT institution_id FROM institution_pages WHERE institution_id='partner-old'").get().institution_id, 'partner-old');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('new-owner','owner@example.test','Owner','owner','2026-01-01')").run();
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='new-owner'").get().role, 'owner');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
+
+test('owner approval creates a public fanpage and ordinary members can interact without approval', async () => {
+  const { db, call } = await setup();
+  try {
+    for (const user of ['owner', 'member', 'applicant']) await call('/api/session', 'GET', user);
+    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    const application = await makeApplication(call, db);
+    assert.equal(application.status, 'pending');
+    const review = await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Identitas dan perwakilan telah diperiksa.' });
+    assert.equal(review.status, 200, await review.clone().text());
+    const partner = db.prepare('SELECT * FROM partner_institutions WHERE application_id=?').get(application.id);
+    assert.ok(partner);
+    const page = db.prepare('SELECT * FROM institution_pages WHERE institution_id=?').get(partner.id);
+    assert.ok(page);
+
+    const directory = await call('/api/institution-pages');
+    assert.equal(directory.status, 200);
+    assert.ok((await directory.json()).pages.some((item) => item.slug === page.slug));
+    const created = await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'owner', {
+      title: 'Panduan rukyat resmi', body: 'Informasi resmi dari lembaga mitra.', city: 'Tasikmalaya', type: 'panduan',
+    });
+    assert.equal(created.status, 201, await created.clone().text());
+    const post = await created.json();
+    const publicDetail = await call(`/api/institution-pages/${page.slug}`);
+    assert.equal(publicDetail.status, 200);
+    const publicBody = await publicDetail.json();
+    assert.equal(publicBody.page.slug, page.slug);
+    assert.equal(publicBody.posts[0].id, post.id);
+
+    const liked = await call(`/api/posts/${post.id}/like`, 'POST', 'member', { liked: true });
+    assert.equal(liked.status, 200, await liked.clone().text());
+    assert.equal((await liked.json()).liked, true);
+    const commented = await call(`/api/posts/${post.id}/comments`, 'POST', 'member', { text: 'Terima kasih, informasi ini membantu.' });
+    assert.equal(commented.status, 201, await commented.clone().text());
+    assert.equal((await commented.json()).commentCount, 1);
+    const guestDetail = await call(`/api/posts/${post.id}`);
+    assert.equal(guestDetail.status, 200);
+    assert.equal((await guestDetail.json()).comments[0].text, 'Terima kasih, informasi ini membantu.');
+  } finally { db.close(); }
+});
+
+test('page admin has only assigned content permission and cannot access owner functions', async () => {
+  const { db, call } = await setup();
+  try {
+    for (const user of ['owner', 'member', 'admin', 'applicant']) await call('/api/session', 'GET', user);
+    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    db.prepare("UPDATE users SET role='admin' WHERE id='admin'").run();
+    const application = await makeApplication(call, db);
+    await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Dokumen lembaga telah lengkap.' });
+    const partner = db.prepare('SELECT * FROM partner_institutions WHERE application_id=?').get(application.id);
+    const slug = db.prepare('SELECT slug FROM institution_pages WHERE institution_id=?').get(partner.id).slug;
+    const assigned = await call(`/api/institution-pages/${slug}/managers/member`, 'PUT', 'owner', { permissions: ['posts'] });
+    assert.equal(assigned.status, 200, await assigned.clone().text());
+
+    const manage = await call(`/api/institution-pages/${slug}/manage`, 'GET', 'member');
+    assert.equal(manage.status, 200, await manage.clone().text());
+    const manageBody = await manage.json();
+    assert.equal(manageBody.owner, false);
+    assert.deepEqual(manageBody.permissions, ['posts']);
+    assert.equal(Object.hasOwn(manageBody, 'managers'), false);
+    assert.equal(Object.hasOwn(manageBody, 'accounts'), false);
+    assert.equal((await call(`/api/institution-pages/${slug}`, 'PUT', 'member', { displayName: 'Ubah tanpa izin' })).status, 403);
+    assert.equal((await call(`/api/institution-owner`, 'GET', 'member')).status, 403);
+    assert.equal((await call(`/api/institution-pages/${slug}/manage`, 'GET', 'admin')).status, 403);
+    assert.equal((await call(`/api/institution-pages/${slug}/managers/admin`, 'DELETE', 'member')).status, 403);
+    const created = await call(`/api/institution-pages/${slug}/posts`, 'POST', 'member', { title: 'Konten oleh page admin', body: 'Diterbitkan sesuai permission.', city: 'Tasik', type: 'diskusi' });
+    assert.equal(created.status, 201, await created.clone().text());
+    const createdPost = await created.json();
+    const comment = await call(`/api/posts/${createdPost.id}/comments`, 'POST', 'applicant', { text: 'Komentar yang perlu dimoderasi.' });
+    assert.equal(comment.status, 201, await comment.clone().text());
+    const commentId = (await comment.json()).comments.at(-1).id;
+    assert.equal((await call(`/api/institution-pages/${slug}/comments/${commentId}`, 'DELETE', 'member')).status, 403);
+    assert.equal((await call(`/api/institution-pages/${slug}/managers/member`, 'PUT', 'owner', { permissions: ['posts', 'comments'] })).status, 200);
+    assert.equal((await call(`/api/institution-pages/${slug}/comments/${commentId}`, 'DELETE', 'member')).status, 200);
+  } finally { db.close(); }
+});
+
+test('fanpage post pagination uses a stable cursor', async () => {
+  const { db, call } = await setup();
+  try {
+    for (const user of ['owner', 'applicant']) await call('/api/session', 'GET', user);
+    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    const application = await makeApplication(call, db);
+    await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Pengajuan disetujui setelah pemeriksaan.' });
+    const partner = db.prepare('SELECT * FROM partner_institutions WHERE application_id=?').get(application.id);
+    const slug = db.prepare('SELECT slug FROM institution_pages WHERE institution_id=?').get(partner.id).slug;
+    for (let index = 1; index <= 3; index += 1) {
+      const response = await call(`/api/institution-pages/${slug}/posts`, 'POST', 'owner', { title: `Post ${index}`, body: `Isi postingan ${index}`, city: 'Tasik', type: 'diskusi' });
+      assert.equal(response.status, 201);
+      // Distinct timestamps make the cursor ordering deterministic in SQLite.
+      db.prepare('UPDATE posts SET created=? WHERE id=(SELECT post_id FROM institution_page_posts fp JOIN posts p ON p.id=fp.post_id WHERE fp.institution_id=? AND p.title=?)').run(`2026-12-18T10:0${index}:00.000Z`, partner.id, `Post ${index}`);
+    }
+    const first = await call(`/api/institution-pages/${slug}?limit=1`);
+    const firstBody = await first.json();
+    assert.equal(firstBody.posts.length, 1);
+    assert.ok(firstBody.nextCursor);
+    const second = await call(`/api/institution-pages/${slug}?limit=1&before=${encodeURIComponent(firstBody.nextCursor)}`);
+    const secondBody = await second.json();
+    assert.equal(secondBody.posts.length, 1);
+    assert.notEqual(secondBody.posts[0].id, firstBody.posts[0].id);
+  } finally { db.close(); }
+});
+
+test('fanpage input validation rejects unsafe URLs and invalid permissions', () => {
+  assert.equal(institutionPageSlug('Pesantren Falak', 'abc-123'), 'pesantren-falak-abc-123');
+  assert.throws(() => normalizeInstitutionPage({ displayName: 'Lembaga', slug: 'bad slug' }), FanpageError);
+  assert.throws(() => normalizeInstitutionPage({ displayName: 'Lembaga', slug: 'valid-slug', avatarUrl: 'http://insecure.example.test/a.jpg' }), FanpageError);
+  assert.deepEqual(parsePagePermissions(['posts', 'posts', 'unknown']), ['posts']);
+  assert.throws(() => parsePagePermissions([], { strict: true }), FanpageError);
+});
