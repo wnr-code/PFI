@@ -116,6 +116,43 @@ jobs:
           import json
           from pathlib import Path
 
+          def rows(path):
+              payload = json.loads(Path(path).read_text(encoding='utf-8'))
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          try:
+              candidates = rows('deletion-candidates.json')
+              photos = rows('deletion-photos.json')
+              violations = rows('deletion-foreign-keys-before.json')
+              summary = ', '.join(
+                  f"{row.get('id')}:{row.get('title')}" for row in candidates[:20]
+              )
+              message = (
+                  f'Candidates={len(candidates)}; photos={len(photos)}; '
+                  f'foreign_key_violations={len(violations)}; {summary}'
+              )
+              escaped = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::notice title=Deletion diagnostics::{escaped[:3500]}')
+              Path('deletion-diagnostics.json').write_text(
+                  json.dumps({
+                      'candidates': [
+                          {'id': row.get('id'), 'title': row.get('title')}
+                          for row in candidates
+                      ],
+                      'photo_rows': len(photos),
+                      'foreign_key_violations': len(violations),
+                  }, ensure_ascii=False, indent=2) + '\n',
+                  encoding='utf-8',
+              )
+          except Exception as error:
+              print(f'::warning title=Deletion diagnostics::Diagnostic read failed: {type(error).__name__}: {error}')
+          PY
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
           expected = {
             'd4d4c82e-1bd0-409d-b4a7-fe9ce821c329': 'Tes tanya',
             'cca4dd90-6515-4f17-be6f-b81bbf2cb0cc': 'Tess',
@@ -220,6 +257,7 @@ jobs:
           path: |
             backup-manifest.json
             deletion-candidate-manifest.json
+            deletion-diagnostics.json
             deletion-result.json
           if-no-files-found: error
           retention-days: 30
