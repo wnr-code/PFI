@@ -66,11 +66,11 @@ jobs:
           WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
 
           TABLES="$("${WRANGLER[@]}" --command='PRAGMA table_list' --json)"
-          printf 'Production tables:\n%s\n' "$TABLES"
+          printf '%s\n' "$TABLES" > production-tables.json
 
           if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"users"'; then
             USER_COLUMNS="$("${WRANGLER[@]}" --command='PRAGMA table_info("users")' --json)"
-            printf 'Production users columns:\n%s\n' "$USER_COLUMNS"
+            printf '%s\n' "$USER_COLUMNS" > production-users-columns.json
             if echo "$USER_COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"role_fanpage_legacy"'; then
               echo "WARNING: users.role_fanpage_legacy exists; an earlier role migration may be incomplete." | tee production-d1-schema-warning.txt
             fi
@@ -82,19 +82,47 @@ jobs:
           fi
 
           if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"d1_migrations"'; then
-            echo "Applied migration metadata (read-only query):"
-            "${WRANGLER[@]}" --command='SELECT id,name,applied_at FROM d1_migrations ORDER BY id' --json
+            "${WRANGLER[@]}" --command='SELECT id,name,applied_at FROM d1_migrations ORDER BY id' --json > production-applied-migrations.json
           else
             echo "d1_migrations is absent; no migration metadata has been recorded."
+            printf '[]\n' > production-applied-migrations.json
           fi
 
-          echo "Schema objects referencing role (read-only query):"
-          "${WRANGLER[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('index','trigger','view') AND sql LIKE '%role%'" --json
-          echo "Foreign-key violations before migration (read-only query):"
+          "${WRANGLER[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('index','trigger','view') AND sql LIKE '%role%'" --json > production-role-objects.json
           FK_CHECK="$("${WRANGLER[@]}" --command='PRAGMA foreign_key_check' --json)"
-          printf '%s\n' "$FK_CHECK"
+          printf '%s\n' "$FK_CHECK" > production-foreign-keys-before.json
           if echo "$FK_CHECK" | grep -Eq '"table"[[:space:]]*:'; then
             echo "WARNING: existing foreign-key violations must be resolved before apply." | tee -a production-d1-schema-warning.txt
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          def rows(name):
+              path = Path(name)
+              if not path.exists():
+                  return []
+              payload = json.loads(path.read_text(encoding='utf-8'))
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          tables = rows('production-tables.json')
+          columns = rows('production-users-columns.json')
+          migrations = rows('production-applied-migrations.json')
+          role_objects = rows('production-role-objects.json')
+          violations = rows('production-foreign-keys-before.json')
+          print('Tables:', ', '.join(sorted(row.get('name', '') for row in tables)) or '(none)')
+          print('Users columns:', ', '.join(row.get('name', '') for row in columns) or '(none)')
+          print('Applied migrations:', ', '.join(row.get('name', '') for row in migrations) or '(none)')
+          print('Role schema objects:', json.dumps(role_objects, ensure_ascii=False))
+          print('Foreign-key violations before migration:', len(violations))
+          if violations:
+              print(json.dumps(violations, ensure_ascii=False))
+          PY
+          if [[ -s production-d1-schema-warning.txt ]]; then
+            echo "Schema warnings:"
+            cat production-d1-schema-warning.txt
           fi
           echo "Read-only inspection complete."
 
@@ -111,7 +139,7 @@ jobs:
           let current = '';
           for (const line of lines) {
             const escaped = line.replaceAll('%', '%25').replaceAll('\r', '%0D');
-            if (current && current.length + escaped.length + 1 > 6000) {
+            if (current && current.length + escaped.length + 1 > 3000) {
               chunks.push(current);
               current = '';
             }
