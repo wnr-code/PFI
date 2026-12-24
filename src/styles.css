@@ -2742,3 +2742,6 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .hisab-method-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
 .hisab-method-links a { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .hisab-method-links { display: grid; } }
+.book-seed-action { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0; }
+.book-seed-action small { max-width: 42rem; line-height: 1.5; }
+@media (max-width: 600px) { .book-seed-action .btn { width: 100%; justify-content: center; white-space: normal; } }

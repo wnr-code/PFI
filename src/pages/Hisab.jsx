@@ -240,7 +240,7 @@ export default function Hisab() {
         </details>
       </aside>
 
-      <HilalChain t={t} />
+      <HilalChain t={t} seed={result?.period && result?.loc ? {year:result.period.year,month:result.period.month,lat:result.loc.lat,lon:result.loc.lon,elev:result.loc.elev,offset:result.loc.offset} : null} />
       <HilalTableManual t={t} />
       <NurulHilalManual t={t} />
       <SolarEclipseBookManual t={t} />
