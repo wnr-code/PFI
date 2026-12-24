@@ -163,6 +163,13 @@ jobs:
             '28c74a4e-4211-410f-a27e-16ff07dabb43': 'Tesss',
           }
 
+          # These two reviewed candidates are explicitly excluded from deletion.
+          excluded = {
+            'd929d8f3-c1d0-44cc-ac5b-46dc15a55a37': 'Tesss laporana',
+            'ca93bfa7-0a84-4bfd-aa84-f8959fffe9de': 'Tesss',
+          }
+          expected_candidates = {**expected, **excluded}
+
           def rows(path):
               payload = json.loads(Path(path).read_text(encoding='utf-8'))
               if isinstance(payload, list):
@@ -171,12 +178,12 @@ jobs:
 
           candidates = rows('deletion-candidates.json')
           actual = {row.get('id'): row for row in candidates}
-          if set(actual) != set(expected):
+          if set(actual) != set(expected_candidates):
               raise SystemExit(
                   'Deletion candidate set changed; refusing deletion. '
-                  f'Expected {sorted(expected)}, found {sorted(actual)}'
+                  f'Expected {sorted(expected_candidates)}, found {sorted(actual)}'
               )
-          for post_id, title in expected.items():
+          for post_id, title in expected_candidates.items():
               row = actual[post_id]
               if row.get('title') != title:
                   raise SystemExit(f'Title mismatch for {post_id}; refusing deletion.')
@@ -189,10 +196,16 @@ jobs:
               raise SystemExit('Existing foreign-key violations found; refusing deletion.')
 
           Path('deletion-candidate-manifest.json').write_text(
-              json.dumps({'ids': sorted(expected), 'titles': expected}, ensure_ascii=False, indent=2) + '\n',
+              json.dumps({
+                  'ids': sorted(expected),
+                  'titles': expected,
+                  'excluded_ids': sorted(excluded),
+                  'excluded_titles': excluded,
+                  'candidate_ids': sorted(expected_candidates),
+              }, ensure_ascii=False, indent=2) + '\n',
               encoding='utf-8',
           )
-          print('Verified exactly seven approved post IDs, no photo metadata, and no foreign-key violations.')
+          print('Verified seven deletion IDs plus two explicitly excluded candidates; no photo metadata or foreign-key violations.')
           PY
 
       - name: Delete only the seven confirmed post IDs
@@ -225,28 +238,46 @@ jobs:
                   return [row for entry in payload for row in entry.get('results', [])]
               return payload.get('results', [])
 
+          deleted_ids = [
+              'd4d4c82e-1bd0-409d-b4a7-fe9ce821c329',
+              'cca4dd90-6515-4f17-be6f-b81bbf2cb0cc',
+              '72dca34e-47db-4208-9344-4760b36c09b7',
+              '1d183d38-a68f-43e1-bf92-5e40e93d62d3',
+              '03401b96-e3ee-4f70-a5b7-286a7ea62982',
+              '4b533ba5-2cf6-4b07-9f60-ee87d71774c2',
+              '28c74a4e-4211-410f-a27e-16ff07dabb43',
+          ]
+          excluded = {
+              'd929d8f3-c1d0-44cc-ac5b-46dc15a55a37': 'Tesss laporana',
+              'ca93bfa7-0a84-4bfd-aa84-f8959fffe9de': 'Tesss',
+          }
+          if len(deleted_ids) != 7 or set(deleted_ids) & set(excluded):
+              raise SystemExit('Deletion manifest scope is invalid.')
+
           remaining = rows('deletion-remaining.json')
-          if remaining:
-              raise SystemExit(f'Matching posts remain after deletion: {remaining}')
+          actual_remaining = {row.get('id'): row for row in remaining}
+          if set(actual_remaining) != set(excluded):
+              raise SystemExit(
+                  'Unexpected matching posts remain after deletion; refusing to certify. '
+                  f'Expected only {sorted(excluded)}, found {sorted(actual_remaining)}'
+              )
+          for post_id, title in excluded.items():
+              if actual_remaining[post_id].get('title') != title:
+                  raise SystemExit(f'Excluded post title changed for {post_id}; refusing to certify.')
+
           violations = rows('deletion-foreign-keys-after.json')
           if violations:
               raise SystemExit(f'Foreign-key violations remain after deletion: {violations}')
           result = {
-              'deleted_ids': [
-                  'd4d4c82e-1bd0-409d-b4a7-fe9ce821c329',
-                  'cca4dd90-6515-4f17-be6f-b81bbf2cb0cc',
-                  '72dca34e-47db-4208-9344-4760b36c09b7',
-                  '1d183d38-a68f-43e1-bf92-5e40e93d62d3',
-                  '03401b96-e3ee-4f70-a5b7-286a7ea62982',
-                  '4b533ba5-2cf6-4b07-9f60-ee87d71774c2',
-                  '28c74a4e-4211-410f-a27e-16ff07dabb43',
-              ],
+              'deleted_ids': deleted_ids,
+              'excluded_ids': sorted(excluded),
               'remaining_matching_posts': len(remaining),
+              'remaining_matching_ids': sorted(actual_remaining),
               'foreign_key_violations': len(violations),
               'verified': True,
           }
           Path('deletion-result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-          print('Verified seven approved posts deleted; no matching posts or foreign-key violations remain.')
+          print('Verified seven approved posts deleted; only the two explicitly excluded matching posts remain; no foreign-key violations.')
           PY
 
       - name: Retain backup and deletion manifests
