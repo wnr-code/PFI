@@ -2569,3 +2569,29 @@ body .app .community-page .community-fab{min-width:52px;min-height:52px}
   body .app .dashboard-page .schedule-card .card-footer{display:none}
   body .app .dashboard-page .quick-action:first-child{display:none}
 }
+
+/* Feed cards show a compact report digest; full evidence stays one tap away. */
+.community-observation-disclosure{margin-top:12px;border:1px solid var(--social-border,var(--field-border,#334155));border-radius:12px;overflow:hidden;background:var(--social-raised,var(--field-raised,#1f2937))}
+.community-observation-disclosure>summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 13px;cursor:pointer;list-style:none;color:var(--social-ink,var(--field-ink,#f8fafc))}
+.community-observation-disclosure>summary::-webkit-details-marker{display:none}
+.community-observation-disclosure>summary>span{font-size:13px;font-weight:750}
+.community-observation-disclosure>summary>small{margin-left:auto;color:var(--social-muted,var(--field-muted,#a5b1c2));font-size:11px;text-align:right}
+.community-observation-disclosure>summary:after{content:'+';color:var(--social-accent,var(--field-accent,#90caf9));font-size:20px}
+.community-observation-disclosure[open]>summary:after{content:'−'}
+.community-observation-disclosure .community-observation{margin:0;border:0;border-top:1px solid var(--social-border,var(--field-border,#334155));border-radius:0}
+@media(max-width:900px){
+  .topbar .theme-settings-link,.topbar .help-button{display:none!important}
+  .community-page.community-social-page .community-post-social-stats{display:none}
+  .community-observation-disclosure>summary{flex-wrap:wrap}
+  .community-observation-disclosure>summary>small{flex-basis:100%;order:3;margin:0;text-align:left}
+  .community-observation-disclosure>summary:after{margin-left:auto}
+}
+@media(max-width:760px){
+  .community-page.community-social-page .community-hero,
+  .community-page.community-social-page .community-social-brand{display:none}
+  .community-page.community-social-page .community-social-nav{padding:6px}
+  .community-page.community-social-page .community-social-nav-links{order:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:3px}
+  .community-page.community-social-page .community-social-nav-links button{min-width:0;padding:8px 3px;gap:4px;font-size:12px}
+  .community-page.community-social-page .community-post-footer>div:first-child:empty{display:none}
+  .community-page.community-social-page .post-status{display:inline-flex;width:auto}
+}
