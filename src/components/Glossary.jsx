@@ -8,6 +8,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Search, X } from 'lucide-react';
 import { usePFI } from '../state.jsx';
+import { FORMULA_GUIDES, BOOK_PDF, METHOD_NOTES } from '../lib/glossary-formulas.js';
 
 const TERMS = [
   ['Hisab', 'Perhitungan astronomis untuk mengetahui posisi Matahari dan Bulan serta memperkirakan awal bulan Hijriah.', 'Astronomical calculations used to determine the positions of the Sun and Moon and estimate the start of a Hijri month.'],
@@ -74,11 +75,23 @@ const TERMS = [
 export default function Glossary() {
   const { t } = usePFI();
   const [query, setQuery] = useState('');
-  const filtered = useMemo(() => TERMS.filter((entry) => entry.join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [query]);
+  const [view, setView] = useState('all');
+  const filtered = useMemo(() => TERMS.filter(([term,id,en,aliases]) => {
+    const guide = FORMULA_GUIDES[term];
+    if (view === 'formulas' && !guide) return false;
+    if (view === 'terms' && guide) return false;
+    const text = [term,id,en,aliases || '', ...(guide || [])].join(' ').toLocaleLowerCase();
+    return text.includes(query.trim().toLocaleLowerCase());
+  }), [query, view]);
   return <section className="card glossary-card" aria-labelledby="glossary-title">
     <div className="card-header"><div><span className="section-kicker">{t('PANDUAN PEMULA', 'BEGINNER GUIDE')}</span><h2 id="glossary-title"><BookOpen size={19}/>{t('Kamus istilah Falaq', 'Falaq glossary')}</h2></div><span className="glossary-count">{filtered.length}</span></div>
-    <div className="glossary-search"><Search size={16}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Cari istilah, misalnya hilal atau azimut…', 'Search a term, such as crescent or azimuth…')} aria-label={t('Cari istilah Falaq', 'Search Falaq terms')}/>{query && <button type="button" onClick={() => setQuery('')} aria-label={t('Hapus pencarian', 'Clear search')}><X size={15}/></button>}</div>
-    <div className="glossary-grid">{filtered.map(([term, id, en]) => <details key={term} className="glossary-item"><summary>{term}</summary><p>{t(id, en)}</p></details>)}</div>
+    <p className="glossary-howto">{t('Pilih Rumus untuk melihat arti simbol, contoh atau batas pemakaian. Nomor halaman merujuk ke halaman cetak terjemahan kitab; bukan bukti seluruh metode sudah terverifikasi.', 'Choose Formulas to see symbols, examples and limitations. Page numbers refer to the printed book translation; they do not certify the complete method.')}</p>
+    <div className="glossary-search"><Search size={16}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Cari istilah atau simbol, misalnya hc, ΔT, gerhana…', 'Search a term or symbol, e.g. hc, ΔT, eclipse…')} aria-label={t('Cari istilah Falaq', 'Search Falaq terms')}/>{query && <button type="button" onClick={() => setQuery('')} aria-label={t('Hapus pencarian', 'Clear search')}><X size={15}/></button>}</div>
+    <div className="glossary-view" role="group" aria-label={t('Jenis entri kamus', 'Glossary entry type')}>{[['all',t('Semua','All')],['formulas',t('Rumus','Formulas')],['terms',t('Istilah','Terms')]].map(([id,label])=><button type="button" key={id} aria-pressed={view===id} className={view===id?'active':''} onClick={()=>setView(id)}>{label}</button>)}</div>
+    <div className="glossary-grid">{filtered.map(([term, id, en]) => {
+      const guide = FORMULA_GUIDES[term];
+      return <details key={term} className={`glossary-item ${guide ? 'has-formula' : ''}`}><summary><span className="glossary-term-name">{term}</span>{guide && <span className="glossary-formula-tag">{t('Rumus','Formula')}</span>}</summary><div className="glossary-item-content"><p>{t(id, en)}</p>{guide && <div className="glossary-formula-guide"><b>{t('Rumus / hubungan','Formula / relationship')}</b><code>{guide[0]}</code><p>{t(guide[1],guide[2])}</p><b>{t('Arti simbol dan satuan','Symbols and units')}</b><p>{t(guide[3],guide[4])}</p><b>{t('Kapan tidak boleh disimpulkan','What this does not establish')}</b><p>{t(guide[5],guide[6])}</p><div className="glossary-sources"><a href={BOOK_PDF} target="_blank" rel="noreferrer">{t('Kitab, hlm. cetak','Book, printed pp.')} {guide[7]}</a><a href={METHOD_NOTES} target="_blank" rel="noreferrer">{t('Status penerapan PFI','PFI implementation status')}</a></div></div>}</div></details>;
+    })}</div>
     {!filtered.length && <p className="glossary-empty">{t('Istilah tidak ditemukan. Coba kata lain.', 'Term not found. Try another word.')}</p>}
   </section>;
 }
