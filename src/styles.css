@@ -2778,3 +2778,16 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .glossary-sources { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .3rem; font-size: .78rem; }
 .glossary-sources a { overflow-wrap: anywhere; }
 @media(max-width:580px){.glossary-howto{margin:.75rem 1rem 0}.glossary-view{padding:.5rem 1rem}.glossary-sources{display:grid}.glossary-item .glossary-item-content>p,.glossary-item .glossary-formula-guide p{font-size:.87rem}}
+/* Calculation handoffs: readable data rows, never clamp or hide published values. */
+.community-post-body .calculation-post{min-width:0;margin:10px 0 16px;padding:14px;border:1px solid var(--social-border,var(--line));border-radius:12px;background:var(--social-raised,rgba(130,143,160,.09))}
+.calculation-post-badge{display:inline-flex;max-width:100%;padding:6px 9px;border-radius:7px;color:var(--social-accent,var(--gold));background:rgba(242,200,111,.12);font-size:11px;font-weight:800;letter-spacing:.02em;overflow-wrap:anywhere}
+.calculation-post .calculation-post-rows{display:grid;list-style:none;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:12px 0}
+.calculation-post .calculation-post-rows li{min-width:0;padding:10px 12px;border:1px solid var(--social-border,var(--line));border-radius:9px;background:var(--social-card,rgba(255,255,255,.03));color:var(--social-ink,#edf3fa);font-size:13px;font-weight:700;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.community-post-body .calculation-post .calculation-post-note{display:block;margin:8px 0 0;padding:9px 0 0;border-top:1px solid var(--social-border,var(--line));color:var(--social-muted,var(--muted));font-size:12px;line-height:1.6;white-space:normal;overflow:visible;-webkit-line-clamp:unset}
+.calculation-compose-preview{min-width:0;margin:0 0 14px;padding:12px;border:1px solid var(--social-border,var(--line));border-radius:12px}
+.calculation-compose-preview>b{display:block;margin-bottom:5px;font-size:13px}
+.calculation-compose-preview .calculation-post{padding:10px;min-width:0}
+@media(max-width:580px){.calculation-post .calculation-post-rows{grid-template-columns:1fr}.community-post-body .calculation-post{padding:11px}}
+/* Community feed must not silently cut post text; allow long tokens to wrap. */
+.community-page .community-post:not(.community-post-detail) .community-post-body > p{display:block;overflow:visible;-webkit-line-clamp:unset;white-space:pre-wrap;overflow-wrap:anywhere}
+.community-page .community-post-body h3,.community-page .community-post-body .calculation-post-note{overflow-wrap:anywhere}
