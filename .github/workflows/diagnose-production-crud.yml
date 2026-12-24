@@ -35,6 +35,9 @@ jobs:
           print('::notice title=Observability result fields::'+str(list(data)),flush=True)
           events=data.get('events') or []
           print('::notice title=Matching error events::'+str(len(events)),flush=True)
+          if isinstance(events,dict):
+            print('::notice title=Event collection type::map with '+str(len(events))+' keys',flush=True)
+            events=list(events.values())
           for item in events[:15]:
             text=json.dumps(item,ensure_ascii=False)
             # No raw requests, paths, account identifiers, email addresses or stack traces in public CI logs.
