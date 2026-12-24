@@ -36,9 +36,10 @@ jobs:
           events=data.get('events') or []
           print('::notice title=Matching error events::'+str(len(events)),flush=True)
           if isinstance(events,dict):
-            print('::notice title=Event collection type::map with '+str(len(events))+' keys',flush=True)
-            events=list(events.values())
+            print('::notice title=Event collection keys::'+str(list(events)),flush=True)
+            events=events.get('events',list(events.values()))
           for item in events[:15]:
+            print('::notice title=Event shape::'+str(list(item) if isinstance(item,dict) else type(item).__name__),flush=True)
             text=json.dumps(item,ensure_ascii=False)
             # No raw requests, paths, account identifiers, email addresses or stack traces in public CI logs.
             codes=re.findall(r'D1_ERROR|SQLITE_[A-Z_]+|database write limit|quota exceeded|database is locked|readonly|UNIQUE constraint|foreign key constraint|constraint failed|no such table|no such column|too many SQL variables|not authorized',text,re.I)
