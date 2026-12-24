@@ -13,6 +13,9 @@ import {
   communityCommentCount, communityIdentity, observationTimestamp, toLocalInputValue, zoneForOffset,
 } from '../lib/community.js';
 import { shareCommunityPost } from '../lib/community-share.js';
+import { takeCalculationDraft } from '../lib/calculation-share.js';
+import { deviceLocation } from '../lib/device-location.js';
+import { onGrantedLocation } from '../lib/auto-location.js';
 import { COMMUNITY_CATEGORY_INTENT, consumeCommunityCategory, openCommunityCategory } from '../lib/community-navigation.js';
 import GroupManager from '../components/GroupManager.jsx';
 import { COMMUNITY_CATEGORIES, validCommunityCategory } from '../lib/community-categories.js';
@@ -449,10 +452,33 @@ function CommunityFeed() {
   const [postType, setPostType] = useState('diskusi');
   const [selectedGroup, setSelectedGroup] = useState('');
   const [publisher, setPublisher] = useState('personal');
+  useEffect(() => {
+    if (!data.account) return;
+    const draft = takeCalculationDraft();
+    if (!draft) return;
+    setSection('forum'); setPostType('diskusi'); setSelectedGroup('');
+    setNewPostTitle(draft.title); setNewPost(draft.body);
+    setPostCategory(validCommunityCategory(draft.category) ? draft.category : 'ilmu-falak');
+    setShowComposer(true);
+  }, [data.account?.id]);
   const [publishablePages, setPublishablePages] = useState([]);
   const [publisherError, setPublisherError] = useState('');
   const [rukyat, setRukyat] = useState(() => blankRukyat(loc));
   const [observation, setObservation] = useState(() => blankObservation(loc));
+  const [reportGpsBusy, setReportGpsBusy] = useState(false);
+  const locateReport = () => {
+    setReportGpsBusy(true);
+    deviceLocation().then(coords => {
+      const point = { lat: Number(coords.latitude.toFixed(7)), lon: Number(coords.longitude.toFixed(7)) };
+      if (postType === 'rukyat') setRukyat(current => ({ ...current, ...point }));
+      else if (postType === 'observasi') setObservation(current => ({ ...current, ...point }));
+      tell(t('Koordinat terisi dari perangkat. Pastikan ini benar-benar lokasi pengamatan.', 'Device coordinates filled. Confirm this is the actual observation location.'));
+    }).catch(error => tell(error.message)).finally(() => setReportGpsBusy(false));
+  };
+  useEffect(() => {
+    if (!showComposer || !['rukyat', 'observasi'].includes(postType)) return undefined;
+    return onGrantedLocation(locateReport);
+  }, [showComposer, postType]);
   const [organizers, setOrganizers] = useState([]);
   const [events, setEvents] = useState([]);
   const [eventCursor, setEventCursor] = useState(null);
@@ -720,6 +746,7 @@ function CommunityFeed() {
       <section className="community-compose-card" role="dialog" aria-modal="true" aria-labelledby="community-composer-title">
         <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'redaksi' ? t('Redaksi PFI', 'PFI Editorial') : postType === 'rukyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
         <form onSubmit={createPost} className="community-composer">
+          {newPost.startsWith('Hasil perhitungan (simulasi,') && <p className="field-warning" role="status">{t('Hasil perhitungan adalah simulasi, bukan laporan pengamatan terverifikasi. Tinjau angka dan sumber sebelum menerbitkan.','Calculation results are simulations, not verified observations. Review figures and sources before publishing.')}</p>}
           <div className="community-type-picker">{(section === 'observatorium' ? [
             ['observasi', 'Observasi umum', 'General observation', Telescope], ['rukyat', 'Laporan Rukyat', 'Crescent report', Telescope],
           ] : [
@@ -731,6 +758,7 @@ function CommunityFeed() {
           <div className="field community-title"><label htmlFor="post-title">{t('Judul (opsional)', 'Title (optional)')}</label><input id="post-title" value={newPostTitle} onChange={(event) => setNewPostTitle(event.target.value)} maxLength={120} placeholder={t('Ringkas topik kiriman', 'Summarize the topic')}/></div>
           <div className="field community-notes"><label htmlFor="post-body">{t('Apa yang ingin Anda bagikan?', 'What would you like to share?')}</label><textarea id="post-body" autoFocus value={newPost} onChange={(event) => setNewPost(event.target.value)} placeholder={t('Tuliskan catatan secara jelas dan bermanfaat…', 'Write a clear and useful note…')} minLength={3} maxLength={4000} required rows={4}/><small className="field-hint">{newPost.length}/4000</small></div>
           {canChooseGroup.length > 0 && publisher === 'personal' && postType !== 'redaksi' && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
+          {['rukyat','observasi'].includes(postType) && <div className="report-gps-action"><button type="button" className="btn secondary" onClick={locateReport} disabled={reportGpsBusy}><MapPin size={16}/>{reportGpsBusy ? t('Mencari GPS…','Locating…') : t('Isi koordinat dari GPS','Fill coordinates from GPS')}</button><small>{t('Periksa kembali: lokasi perangkat harus sama dengan lokasi pengamatan.','Check that the device location matches the actual observation site.')}</small></div>}
           {postType === 'observasi' && <div className="rukyat-form-grid">
             <div className="field"><label htmlFor="obs-object">{t('Objek langit','Celestial object')}</label><input id="obs-object" required maxLength={120} value={observation.object} onChange={e=>setObservation({...observation,object:e.target.value})}/></div>
             <div className="field"><label htmlFor="obs-time">{t('Waktu lokal pengamatan','Local observation time')}</label><input id="obs-time" required type="datetime-local" value={observation.observedAt} onChange={e=>setObservation({...observation,observedAt:e.target.value})}/></div>

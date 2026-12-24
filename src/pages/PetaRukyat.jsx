@@ -1,3 +1,5 @@
+import { deviceLocation } from '../lib/device-location.js';
+import { onGrantedLocation } from '../lib/auto-location.js';
 /*
  * Dibuat/diperbarui: 2026-11-19
  * Dibuat oleh: AEP
@@ -210,32 +212,23 @@ export default function PetaRukyat() {
 
   const located = useMemo(() => reports.filter(validCoordinates), [reports]);
   const locateMe = useCallback(() => {
-    if (!navigator.geolocation) {
-      setLocationError(t('Perangkat atau browser tidak mendukung GPS lokasi.', 'This device or browser does not support geolocation.'));
-      return;
-    }
     setLocating(true);
     setLocationError('');
-    navigator.geolocation.getCurrentPosition((result) => {
+    deviceLocation().then((coords) => {
       const next = {
-        latitude: result.coords.latitude,
-        longitude: result.coords.longitude,
-        accuracy: Number.isFinite(result.coords.accuracy) && result.coords.accuracy >= 0 ? result.coords.accuracy : null,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: Number.isFinite(coords.accuracy) && coords.accuracy >= 0 ? coords.accuracy : null,
       };
       if (!validCoordinates(next)) { setLocationError(t('Koordinat GPS tidak valid. Coba lagi.', 'Invalid GPS coordinates. Please try again.')); setLocating(false); return; }
       setCurrentLocation(next);
       setLocating(false);
-      if (mapInstance.current) mapInstance.current.setView([next.latitude, next.longitude], 15, { animate: true });
-    }, (error) => {
-      const message = error.code === 1
-        ? t('Izin lokasi ditolak. Aktifkan izin lokasi untuk situs ini di browser.', 'Location permission denied. Enable location access for this site in your browser.')
-        : error.code === 2
-          ? t('Posisi tidak tersedia. Coba aktifkan GPS perangkat.', 'Position unavailable. Try enabling device GPS.')
-          : t('Permintaan lokasi terlalu lama. Coba lagi.', 'Location request timed out. Try again.');
-      setLocationError(message);
+    }).catch((error) => {
+      setLocationError(error.message);
       setLocating(false);
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+    });
   }, [t]);
+  useEffect(() => onGrantedLocation(locateMe), [locateMe]);
   const skySite = useMemo(() => SITES.find((site) => site.id === skySiteId) || SITES[0], [skySiteId]);
   const skyData = useMemo(() => { try { return { sun: position('Sun', skyNow, skySite), moon: position('Moon', skyNow, skySite), phase: lunar(skyNow), valid: true }; } catch { return { valid: false }; } }, [skyNow, skySite]);
   useEffect(() => { const timer = window.setInterval(() => setSkyNow(new Date()), 30000); return () => window.clearInterval(timer); }, []);
@@ -397,6 +390,10 @@ export default function PetaRukyat() {
       }
     };
   }, [mode, lang, mapRevision]);
+
+  useEffect(() => {
+    if (mode === 'map' && mapReady && currentLocation) mapInstance.current?.setView([currentLocation.latitude, currentLocation.longitude], 15, { animate: true });
+  }, [mode, mapReady, currentLocation]);
 
   // Perbarui marker tanpa membongkar dan membuat ulang instance Leaflet.
   useEffect(() => {

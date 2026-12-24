@@ -229,7 +229,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.change(screen.getByLabelText(/Lintang/i), { target: { value: '0' } });
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Gunakan GPS/i }));
-    expect(screen.getByLabelText(/Elevasi \(meter\)/i).value).toBe('');
+    await waitFor(() => expect(screen.getByLabelText(/Elevasi \(meter\)/i).value).toBe(''));
     expect(screen.getByRole('alert').textContent).toMatch(/nilai yang valid/i);
     Object.defineProperty(navigator, 'geolocation', { configurable: true, value: original });
   });
