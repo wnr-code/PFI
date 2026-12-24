@@ -199,17 +199,18 @@ describe('Research review and public event archive', () => {
     context.route = 'komunitas/research-1';
     const research = { ...feedPosts[0], id:'research-1', authorId:'user-1', title:'Penelitian awal', body:'Metode awal', category:'arah-kiblat', publicationKind:'penelitian', status:'revision', reviewNote:'Perlu sumber data lebih lengkap.' };
     api.mockImplementation(async (path, method, body) => {
+      if (path === '/api/posts/research-1' && method === 'PUT') return { ...research,...body };
       if (path === '/api/posts/research-1') return research;
-      if (path === '/api/posts/research-1/research' && method === 'PUT') return { ...research,...body };
       if (path === '/api/posts/research-1/research-review' && method === 'POST') return { ...research,status:'pending',reviewNote:'' };
       throw new Error(`Unexpected ${path}`);
     });
     render(<Komunitas/>);
     expect(await screen.findByText('Perlu sumber data lebih lengkap.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Perbaiki naskah'}));
-    fireEvent.change(screen.getByLabelText('Isi penelitian'),{target:{value:'Metode baru dengan data lengkap'}});
-    fireEvent.click(screen.getByRole('button',{name:'Simpan perbaikan'}));
-    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/research-1/research','PUT',expect.objectContaining({body:'Metode baru dengan data lengkap'})));
+    fireEvent.click(screen.getByRole('button',{name:'Edit kiriman'}));
+    const manage=screen.getByRole('dialog',{name:'Edit kiriman'});
+    fireEvent.change(within(manage).getByLabelText('Isi'),{target:{value:'Metode baru dengan data lengkap'}});
+    fireEvent.click(within(manage).getByRole('button',{name:'Simpan perubahan'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/research-1','PUT',expect.objectContaining({body:'Metode baru dengan data lengkap'})));
     fireEvent.click(await screen.findByRole('button',{name:'Ajukan telaah penelitian'}));
     await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/research-1/research-review','POST',{}));
     expect(await screen.findByText(/publikasi ini belum ditelaah/)).toBeTruthy();
@@ -250,5 +251,43 @@ describe('Interactive publication metadata', () => {
     expect(screen.queryByRole('dialog',{name:'Rincian publikasi'})).toBeNull();
     expect(screen.getByLabelText('Bidang ilmu').value).toBe('ilmu-falak');
     expect(screen.getByRole('link',{name:'Profil Pengamat API'}).getAttribute('href')).toBe('/u/pengamat-api');
+  });
+});
+
+describe('Post management controls', () => {
+  it('confirms own deletion and removes the deleted post from local state', async () => {
+    context.route='komunitas/own-post';
+    const owned={...feedPosts[0],id:'own-post',authorId:'user-1',category:'ilmu-falak'};
+    api.mockImplementation(async (path,method,body)=>{
+      if(path==='/api/posts/own-post' && method==='DELETE') return {ok:true};
+      if(path==='/api/posts/own-post') return owned;
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText(owned.body)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Hapus kiriman'}));
+    const dialog=screen.getByRole('dialog',{name:'Hapus kiriman'});
+    expect(within(dialog).getByRole('button',{name:'Hapus permanen'}).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(/Ketik HAPUS KIRIMAN/),{target:{value:'HAPUS KIRIMAN'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Hapus permanen'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/own-post','DELETE',expect.objectContaining({confirmation:'HAPUS KIRIMAN'})));
+    expect(go).toHaveBeenCalledWith('komunitas');
+  });
+  it('requires a recorded reason when owner changes someone else’s post', async () => {
+    context.route='komunitas/other-post';context.data.account={id:'site-owner',role:'owner',name:'Owner'};
+    const other={...feedPosts[0],id:'other-post',authorId:'someone-else',category:'ilmu-falak'};
+    api.mockImplementation(async (path,method,body)=>{
+      if(path==='/api/posts/other-post' && method==='PUT') return {...other,...body};
+      if(path==='/api/posts/other-post') return other;
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText(other.body)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Edit kiriman'}));
+    const dialog=screen.getByRole('dialog',{name:'Edit kiriman'});
+    fireEvent.change(within(dialog).getByLabelText('Isi'),{target:{value:'Perbaikan konten'}});
+    fireEvent.change(within(dialog).getByLabelText(/Alasan tindakan owner/),{target:{value:'Perbaikan keilmuan yang diperlukan'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Simpan perubahan'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/other-post','PUT',expect.objectContaining({reason:'Perbaikan keilmuan yang diperlukan'})));
   });
 });

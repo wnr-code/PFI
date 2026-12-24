@@ -1,4 +1,5 @@
 import { normalizeCommunityEvent } from '../src/lib/community-event.js';
+import { authorizePostChange, normalizePostEdit, requireOwnerReason, POST_AUDIT_SCHEMA } from '../worker/post-management.js';
 import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 /*
@@ -134,8 +135,10 @@ export function createApi(db=database(),options={}){
  }catch(error){next(error);}});
  app.delete('/content/:entity/:id',auth,owner,async(req,res,next)=>{try{
   requireDeletionConfirmation(req.body,DELETE_CONFIRMATIONS.ownerContent);
-  const result=await deleteContent(db,{profileTable:'accounts',entity:req.params.entity,id:req.params.id,storage:null});
-  await sendDeletion(req,res,result);
+  const existing=req.params.entity==='posts'?db.prepare('SELECT user_id FROM posts WHERE id=?').get(req.params.id):null;
+  let auditId='';if(existing&&existing.user_id!==req.user.id){db.exec(POST_AUDIT_SCHEMA);auditId=randomUUID();db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(auditId,req.params.id,req.user.id,existing.user_id||'','delete','Penghapusan via panel owner dengan konfirmasi HAPUS KONTEN','attempted',iso());}
+  try{const result=await deleteContent(db,{profileTable:'accounts',entity:req.params.entity,id:req.params.id,storage:null});if(auditId)db.prepare("UPDATE post_management_audit SET outcome='completed' WHERE id=?").run(auditId);await sendDeletion(req,res,result);}
+  catch(error){if(auditId)db.prepare("UPDATE post_management_audit SET outcome='failed' WHERE id=?").run(auditId);throw error;}
  }catch(error){next(error);}});
  app.put('/preferences',auth,(req,res)=>{const p={...JSON.parse(req.user.prefs),...prefs(req.body)};db.prepare('UPDATE accounts SET prefs=? WHERE id=?').run(JSON.stringify(p),req.user.id);res.json({ok:true});});
  app.post('/profile/avatar',auth,express.raw({type:'multipart/form-data',limit:2*1024*1024+65536}),async(req,res)=>{
@@ -364,7 +367,39 @@ export function createApi(db=database(),options={}){
   if(!canAccessLegacyPost(db,post,req.user))return res.status(req.user?403:401).json({error:'Postingan tidak dapat diakses.'});
   req.post=post;next();
  };
- app.get('/posts/:id',findPost,(req,res)=>res.json(postView(req.post,req.user,{includeAllComments:req.query.comments==='all'})));
+ app.get('/post-management/audit',auth,owner,(req,res)=>{
+  db.exec(POST_AUDIT_SCHEMA);
+  res.json(db.prepare('SELECT post_id,actor_id,author_id,action,reason,outcome,created FROM post_management_audit ORDER BY created DESC LIMIT 100').all());
+ });
+ app.get('/posts/:id',findPost,(req,res)=>{
+  const page=db.prepare('SELECT f.slug,f.display_name AS name FROM institution_page_posts ipp JOIN institution_pages f ON f.institution_id=ipp.institution_id WHERE ipp.post_id=?').get(req.post.id);
+  res.json({...postView(req.post,req.user,{includeAllComments:req.query.comments==='all'}),...(page?{institution:page}:{})});
+ });
+ app.put('/posts/:id',auth,(req,res)=>{
+  const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
+  const institution=post?db.prepare('SELECT 1 FROM institution_page_posts WHERE post_id=?').get(post.id):null;
+  const access=authorizePostChange(post,req.user,{institution:Boolean(institution)});
+  const reason=access.otherUser?requireOwnerReason(req.body):'';
+  const edit=normalizePostEdit(post,req.body,{owner:access.owner});
+  if(edit.title===post.title&&edit.body===post.body&&edit.details===post.details)fail(400,'Tidak ada perubahan pada kiriman.');
+  db.exec('BEGIN');try{
+    db.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').run(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id);
+    if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),post.id,req.user.id,post.user_id||'','edit',reason,'completed',iso());}
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  res.json(postView(db.prepare('SELECT * FROM posts WHERE id=?').get(post.id),req.user));
+ });
+ app.delete('/posts/:id',auth,async(req,res,next)=>{try{
+  const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
+  const institution=post?db.prepare('SELECT 1 FROM institution_page_posts WHERE post_id=?').get(post.id):null;
+  const access=authorizePostChange(post,req.user,{institution:Boolean(institution)});
+  const reason=access.otherUser?requireOwnerReason(req.body):'';
+  if(req.body?.confirmation!=='HAPUS KIRIMAN')fail(400,'Ketik HAPUS KIRIMAN untuk mengonfirmasi penghapusan.');
+  let auditId='';if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);auditId=randomUUID();db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(auditId,post.id,req.user.id,post.user_id||'','delete',reason,'attempted',iso());}
+  try{const result=await deleteContent(db,{profileTable:'accounts',entity:'posts',id:post.id,storage:null});if(auditId)db.prepare("UPDATE post_management_audit SET outcome='completed' WHERE id=?").run(auditId);await sendDeletion(req,res,result);}
+  catch(error){if(auditId)db.prepare("UPDATE post_management_audit SET outcome='failed' WHERE id=?").run(auditId);throw error;}
+ }catch(error){next(error);}});
+
  app.post('/posts/:id/like',auth,findPost,(req,res)=>{if(req.body.liked===true)db.prepare('INSERT OR IGNORE INTO likes VALUES(?,?)').run(req.params.id,req.user.id);else db.prepare('DELETE FROM likes WHERE post_id=? AND user_id=?').run(req.params.id,req.user.id);res.json(postView(req.post,req.user));});
  app.post('/posts/:id/comments',auth,throttle('comment',60),findPost,(req,res)=>{const value=text(req.body.text,1400,1);db.prepare('INSERT INTO comments VALUES(?,?,?,?,?)').run(randomUUID(),req.post.id,req.user.id,value,iso());res.status(201).json(postView(req.post,req.user));});
  app.post('/groups/:id',auth,(req,res)=>{const id=choice(req.params.id,Object.keys(groups));if(req.body.join===true)db.prepare('INSERT OR IGNORE INTO memberships VALUES(?,?)').run(id,req.user.id);else{db.exec('BEGIN');try{db.prepare('DELETE FROM memberships WHERE group_id=? AND user_id=?').run(id,req.user.id);db.prepare('DELETE FROM group_coordinators WHERE group_id=? AND user_id=?').run(id,req.user.id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}res.json({groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(req.user.id).map(r=>r.group_id)});});
