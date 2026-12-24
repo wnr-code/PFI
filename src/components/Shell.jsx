@@ -250,10 +250,10 @@ export function BottomNav() {
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [moreOpen]);
-  const primaryItems = navMain.filter(([id]) => id !== 'lembaga');
+  const primaryItems = navMain.filter(([id]) => ['beranda', 'hisab', 'komunitas'].includes(id));
   const role = data.account?.role;
   const moreItems = [
-    ...navMain.filter(([id]) => id === 'lembaga'),
+    ...navMain.filter(([id]) => !['beranda', 'hisab', 'komunitas'].includes(id)),
     ...navMore.filter(([id]) => id !== 'peta').filter(([id]) => {
       if (!['lembaga-owner', 'validasi-lembaga', 'moderasi'].includes(id)) return true;
       if (id === 'lembaga-owner') return role === 'owner';
@@ -262,6 +262,12 @@ export function BottomNav() {
     ['pengaturan', 'Pengaturan', 'Settings', Palette],
   ];
   const openMore = (id) => { setMoreOpen(false); go(id); };
+  const moreActive = moreItems.some(([id]) => id === page);
+  const categories = [
+    [t('Observasi', 'Observation'), ['kalender', 'astronomi', 'peta', 'laporan']],
+    [t('Referensi & alat', 'Reference & tools'), ['kamus', 'kalkulator']],
+    [t('Komunitas & akun', 'Community & account'), ['lembaga', 'lembaga-owner', 'validasi-lembaga', 'moderasi', 'pengaturan']],
+  ];
 
   return <>
     {moreOpen && <div
@@ -279,16 +285,22 @@ export function BottomNav() {
           <div><small>PFI</small><h2 id="bottom-sheet-title">{t('Menu lainnya', 'More menu')}</h2></div>
           <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Tutup menu lainnya', 'Close more menu')}><X size={20} /></button>
         </header>
-        <div className="bottom-sheet-grid">
-          {moreItems.map(([id, idname, en, I]) => <button
-            type="button"
-            key={id}
-            className={`bottom-sheet-item ${page === id ? 'active' : ''}`}
-            onClick={() => openMore(id)}
-          >
-            <I size={20} /><span>{t(idname, en)}</span><ChevronRight size={17} />
-          </button>)}
-        </div>
+        {categories.map(([title, ids]) => {
+          const items = moreItems.filter(([id]) => ids.includes(id));
+          return items.length > 0 && <div className="bottom-sheet-group" key={title}>
+            <h3>{title}</h3>
+            <div className="bottom-sheet-grid">
+              {items.map(([id, idname, en, I]) => <button
+                type="button"
+                key={id}
+                className={`bottom-sheet-item ${page === id ? 'active' : ''}`}
+                onClick={() => openMore(id)}
+              >
+                <I size={20} /><span>{t(idname, en)}</span><ChevronRight size={17} />
+              </button>)}
+            </div>
+          </div>;
+        })}
       </section>
     </div>}
     <nav className="bottom-nav" aria-label={t('Navigasi bawah', 'Bottom navigation')}>
@@ -306,7 +318,7 @@ export function BottomNav() {
       ))}
       <button
         type="button"
-        className={`bottom-item bottom-more ${moreOpen ? 'active' : ''}`}
+        className={`bottom-item bottom-more ${moreOpen || moreActive ? 'active' : ''}`}
         aria-expanded={moreOpen}
         aria-controls="bottom-more-sheet"
         onClick={() => setMoreOpen(value => !value)}

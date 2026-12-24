@@ -159,25 +159,6 @@ export default function Hisab() {
         <div className="hisab-head-actions"><span className="method-badge"><Calculator size={16}/>MABIMS 2021</span><button className="btn secondary" onClick={() => go('kalkulator')}><Compass size={16}/>{t('Kalkulator Lapangan', 'Field Calculator')}</button></div>
       </header>
 
-      <aside className="hisab-method-info" aria-label={t('Sumber dan batasan hisab', 'Calculation sources and limitations')}>
-        <strong>{t('Ad-Durrul Aniq masih hibrida', 'Ad-Durrul Aniq is still hybrid')}</strong>
-        <p>{t('Ijtimak memakai tabel kitab; data dasar hilal dan iluminasi masih memakai Astronomy Engine. Hasil bukan penetapan resmi awal bulan.', 'Conjunction uses the book tables; the underlying crescent data and illumination still use Astronomy Engine. Results are not an official month declaration.')}</p>
-        <details><summary>{t('Lihat sumber, rumus, dan bagian yang belum tersedia', 'View sources, formulas, and unavailable features')}</summary>
-          <ul>
-            <li>{t('Ijtimak: tabel dan delapan ta’dil kitab hlm. 224–231. ET didekati TT; konversi ΔT menggunakan Astronomy Engine dan UT didekati UTC. Ijtimak kitab ditampilkan terpisah, tidak dipakai untuk data hilal.', 'Conjunction: book tables and eight corrections, pp. 224–231. ET is approximated as TT; Astronomy Engine supplies ΔT and UT is approximated as UTC. The book conjunction is shown separately and does not drive crescent data.')}</li>
-            <li>{t('Hilal: posisi dasar dan Matahari terbenam memakai Astronomy Engine; koreksi tinggi dan parameter hilal menggunakan rumus kitab hlm. 28–29, 41–43.', 'Crescent: base positions and sunset use Astronomy Engine; altitude corrections and crescent parameters use the book formulas on pp. 28–29, 41–43.')}</li>
-            <li>{t('Hisab otomatis masih memakai iluminasi modern. Hisab utama belum memakai tanggal dan sunset tabel kitab; perkiraan terpisah serta lembar gerak, koreksi dan Nurul Hilal tersedia di bawah. Metode gerhana kitab belum otomatis.', 'The automatic result still uses modern illumination. The main calculation does not yet use book-table dates or sunset; separate estimates and worksheets are available below. Book eclipse methods are not automated.')}</li>
-            <li>{t('Buka tab Ad-Durrul Aniq setelah menghitung untuk melihat delapan ta’dil, rumus, dan rujukannya.', 'After calculating, open the Ad-Durrul Aniq tab to see the eight corrections, formulas, and references.')}</li>
-          </ul>
-        </details>
-      </aside>
-
-      <HilalChain t={t} />
-      <HilalTableManual t={t} />
-      <NurulHilalManual t={t} />
-      <SolarEclipseBookManual t={t} />
-      <LunarEclipseBookManual t={t} />
-
       <section className="card hisab-parameters">
         <div className="card-header"><div><span className="section-kicker">{t('PARAMETER HISAB', 'CALCULATION PARAMETERS')}</span><h2>{t('Tentukan periode dan lokasi', 'Select period and location')}</h2></div><Settings size={20}/></div>
         <div className="card-body">
@@ -229,6 +210,31 @@ export default function Hisab() {
           </div>
         </div>
       </section>
+
+      <details className="hisab-advanced">
+        <summary>{t('Metode dan lembar kerja lanjutan', 'Methods and advanced worksheets')}</summary>
+        <div className="hisab-advanced-content">
+      <aside className="hisab-method-info" aria-label={t('Sumber dan batasan hisab', 'Calculation sources and limitations')}>
+        <strong>{t('Ad-Durrul Aniq masih hibrida', 'Ad-Durrul Aniq is still hybrid')}</strong>
+        <p>{t('Ijtimak memakai tabel kitab; data dasar hilal dan iluminasi masih memakai Astronomy Engine. Hasil bukan penetapan resmi awal bulan.', 'Conjunction uses the book tables; the underlying crescent data and illumination still use Astronomy Engine. Results are not an official month declaration.')}</p>
+        <details><summary>{t('Lihat sumber, rumus, dan bagian yang belum tersedia', 'View sources, formulas, and unavailable features')}</summary>
+          <ul>
+            <li>{t('Ijtimak: tabel dan delapan ta’dil kitab hlm. 224–231. ET didekati TT; konversi ΔT menggunakan Astronomy Engine dan UT didekati UTC. Ijtimak kitab ditampilkan terpisah, tidak dipakai untuk data hilal.', 'Conjunction: book tables and eight corrections, pp. 224–231. ET is approximated as TT; Astronomy Engine supplies ΔT and UT is approximated as UTC. The book conjunction is shown separately and does not drive crescent data.')}</li>
+            <li>{t('Hilal: posisi dasar dan Matahari terbenam memakai Astronomy Engine; koreksi tinggi dan parameter hilal menggunakan rumus kitab hlm. 28–29, 41–43.', 'Crescent: base positions and sunset use Astronomy Engine; altitude corrections and crescent parameters use the book formulas on pp. 28–29, 41–43.')}</li>
+            <li>{t('Hisab otomatis masih memakai iluminasi modern. Hisab utama belum memakai tanggal dan sunset tabel kitab; perkiraan terpisah serta lembar gerak, koreksi dan Nurul Hilal tersedia di bawah. Metode gerhana kitab belum otomatis.', 'The automatic result still uses modern illumination. The main calculation does not yet use book-table dates or sunset; separate estimates and worksheets are available below. Book eclipse methods are not automated.')}</li>
+            <li>{t('Buka tab Ad-Durrul Aniq setelah menghitung untuk melihat delapan ta’dil, rumus, dan rujukannya.', 'After calculating, open the Ad-Durrul Aniq tab to see the eight corrections, formulas, and references.')}</li>
+          </ul>
+        </details>
+      </aside>
+
+      <HilalChain t={t} />
+      <HilalTableManual t={t} />
+      <NurulHilalManual t={t} />
+      <SolarEclipseBookManual t={t} />
+      <LunarEclipseBookManual t={t} />
+
+        </div>
+      </details>
 
       {result && (() => {
         const modern = result.models.modern; const kitab = result.models.adDurrul; const resultSite = result.loc; const dates = hisabDateContext(result.period, resultSite, result.sunset);
