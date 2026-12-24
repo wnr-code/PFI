@@ -39,13 +39,12 @@ function typeInfo(type) {
 function AuthorAvatar({ entity, small = false, decorative = false }) {
   const { t } = usePFI();
   const identity = communityIdentity(entity);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => setFailed(false), [identity.avatarUrl]);
+  const [failedUrl, setFailedUrl] = useState('');
+  const failed = failedUrl === identity.avatarUrl;
 
   return <div className={`avatar community-avatar${small ? ' small' : ''}`}>
     {identity.avatarUrl && !failed
-      ? <img src={identity.avatarUrl} alt={decorative ? '' : `${identity.name} — ${t('Foto profil', 'Profile photo')}`} aria-hidden={decorative || undefined} referrerPolicy="no-referrer" onError={() => setFailed(true)}/>
+      ? <img src={identity.avatarUrl} alt={decorative ? '' : `${identity.name} — ${t('Foto profil', 'Profile photo')}`} aria-hidden={decorative || undefined} referrerPolicy="no-referrer" onError={() => setFailedUrl(identity.avatarUrl)}/>
       : <span aria-hidden="true">{identity.initial}</span>}
   </div>;
 }
@@ -79,7 +78,7 @@ function formatDateTime(value, lang) {
   } catch { return '—'; }
 }
 
-function ObservationDetails({ post }) {
+function ObservationDetails({ post, detail = false }) {
   const { t, lang } = usePFI();
   const latitude = post.latitude ?? post.lat;
   const longitude = post.longitude ?? post.lon;
@@ -95,7 +94,12 @@ function ObservationDetails({ post }) {
     [t('Elevasi', 'Elevation'), post.elevation !== null && post.elevation !== undefined && post.elevation !== '' ? `${post.elevation} m` : ''],
   ].filter(([, value]) => value !== '' && value !== null && value !== undefined);
   if (!rows.length) return null;
-  return <dl className="community-observation">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+  const list = <dl className="community-observation">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+  if (detail) return list;
+  return <details className="community-observation-disclosure">
+    <summary><span>{t('Rincian pengamatan', 'Observation details')}</span><small>{[visibility, post.observedAt ? formatDateTime(post.observedAt, lang) : ''].filter(Boolean).join(' · ')}</small></summary>
+    {list}
+  </details>;
 }
 
 function PostContent({ post, detail = false }) {
@@ -115,7 +119,7 @@ function PostContent({ post, detail = false }) {
     <div className="community-post-body">
       {post.title && post.title !== post.body && <h3>{post.title}</h3>}
       <p>{post.body}</p>
-      <ObservationDetails post={post}/>
+      <ObservationDetails post={post} detail={detail}/>
       {detail && post.reviewNote && <div className="community-review-note"><b>{t('Catatan peninjau', 'Reviewer note')}</b><p>{post.reviewNote}</p></div>}
     </div>
   </>;

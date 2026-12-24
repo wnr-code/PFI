@@ -57,6 +57,10 @@ describe('Community API-backed interactions', () => {
     render(<Komunitas/>);
     expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Foto laporan rukyat' }).getAttribute('src')).toBe('/api/photos/photo-1');
+    const disclosure = screen.getByText('Rincian pengamatan').closest('details');
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(within(disclosure).getByText('Rincian pengamatan'));
+    expect(disclosure.open).toBe(true);
     expect(screen.getByText('Teleskop API')).toBeTruthy();
     expect(screen.getByText('Terlihat')).toBeTruthy();
     expect(screen.getByText('@pengamat-api')).toBeTruthy();
