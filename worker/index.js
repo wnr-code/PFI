@@ -779,6 +779,8 @@ export default {
       }
 
       if (url.pathname === '/api/hisab' && request.method === 'POST') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk menggunakan Hisab.');
         const body = await request.json().catch(() => null);
         if (!body || typeof body !== 'object') return fail(400, 'Data permintaan tidak valid.');
         const site = normalizeHisabSite(body.site, body.location);
@@ -800,13 +802,10 @@ export default {
         catch (error) { if (error instanceof RangeError) return fail(422, error.message); throw error; }
         result.engine = 'Astronomy Engine 2.1.19';
 
-        const profile = await profileFor(request, env);
-        result.saved = Boolean(profile);
-        if (profile) {
-          await env.falaq.prepare(
-            'INSERT INTO calculations (id,user_id,result,created) VALUES (?,?,?,?)'
-          ).bind(result.id, profile.id, JSON.stringify(result), result.created).run();
-        }
+        result.saved = true;
+        await env.falaq.prepare(
+          'INSERT INTO calculations (id,user_id,result,created) VALUES (?,?,?,?)'
+        ).bind(result.id, profile.id, JSON.stringify(result), result.created).run();
         return json(result, 200);
       }
 

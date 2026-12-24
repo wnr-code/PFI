@@ -6,7 +6,7 @@
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
 import React from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, LockKeyhole, BookOpen } from 'lucide-react';
 import { go, usePFI } from './state.jsx';
 import { Sidebar, Topbar, BottomNav } from './components/Shell.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
@@ -59,12 +59,25 @@ const routes = {
   'pedoman-etika': PedomanEtika,
 };
 
+
+function CalculationSignIn({ page }) {
+  const { open, t } = usePFI();
+  const isHisab = page === 'hisab';
+  return <section className="card calculation-signin" aria-labelledby="calculation-signin-title">
+    <span className="section-kicker"><LockKeyhole size={16}/> {t('AKSES PERHITUNGAN', 'CALCULATION ACCESS')}</span>
+    <h1 id="calculation-signin-title">{isHisab ? t('Hisab memerlukan akun', 'Sign in to use Hisab') : t('Kalkulator Lapangan memerlukan akun', 'Sign in to use the Field Calculator')}</h1>
+    <p>{t('Masuk untuk menghitung dan menggunakan lembar kerja. Pengunjung tetap dapat membaca sumber dan batasan metode; hasil perhitungan bukan penetapan resmi.', 'Sign in to calculate and use worksheets. Visitors can still read method sources and limitations; calculation results are not official determinations.')}</p>
+    <div className="calculation-signin-actions"><button className="btn primary" type="button" onClick={() => open('auth')}>{t('Masuk untuk menghitung', 'Sign in to calculate')}</button><a className="btn secondary" target="_blank" rel="noreferrer" href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md"><BookOpen size={17}/>{t('Baca sumber dan batasan', 'Read sources and limitations')}</a></div>
+  </section>;
+}
+
 export default function App() {
   const { page, modal, toast, ready, data } = usePFI();
   const [copied, setCopied] = React.useState(false);
   // Community feeds and detail links are public. Only account-owned pages are
   // guarded; public member routes (`u/:username`) remain readable as well.
   const privateRoute = page === 'profil' || page === 'onboarding';
+  const calculationRoute = page === 'hisab' || page === 'kalkulator';
   const Page = privateRoute && !data.account ? Dashboard : (routes[page] || Dashboard);
   const hasErrorCode = /Kode:\s*\S+/.test(toast);
 
@@ -106,7 +119,7 @@ export default function App() {
                 PFI dimuat…
               </div>
             ) : (
-              <Page />
+              calculationRoute && !data.account ? <CalculationSignIn page={page}/> : <Page />
             )}
           </div>
         </main>

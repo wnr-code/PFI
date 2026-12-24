@@ -6,6 +6,7 @@
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
 import { ijtimaAdDurrul } from './adDurrul.js';
+import { rangkaianHilalKitab } from './adDurrulChain.js';
 import { bookAzimuthDifference } from './angles.js';
 import { Observer, Equator, EquatorFromVector, GeoVector, Horizon, MoonPhase, RotateVector, Rotation_EQJ_EQD, SearchMoonPhase, Illumination, AngleFromSun, SearchRiseSet, SearchAltitude, SearchHourAngle, InverseRefraction, SearchLunarEclipse, SearchGlobalSolarEclipse, SearchLocalSolarEclipse, KM_PER_AU } from 'astronomy-engine';
 export const DAY=86400000;
@@ -147,8 +148,37 @@ export function calculateHisab(period,l,method='comparison',observationMode='aft
  // Target awal bulan memakai ijtimak akhir bulan sebelumnya; hasil kitab ditampilkan terpisah.
  adDurrul.ijtima=null;
  if(Number.isInteger(period.year)&&Number.isInteger(period.month)&&period.month>=1&&period.month<=12){try{const closingMonth=period.month===1?12:period.month-1,closingYear=period.month===1?period.year-1:period.year;adDurrul.ijtima=ijtimaAdDurrul(closingYear,closingMonth);}catch(error){if(!(error instanceof RangeError))throw error;}}
+ // Independent book-table track: its fixed-table sunset and observation date
+ // can differ from the modern track. Never substitute its values into the
+ // modern MABIMS criterion or label the hybrid track a pure book result.
+ adDurrul.tableTrack = {status:'unavailable',reason:'Bulan, lokasi, atau tanggal belum dapat diproses dengan tabel kitab.'};
+ if (Number.isInteger(period.year) && Number.isInteger(period.month)) {
+  const month = period.month === 1 ? 12 : period.month - 1;
+  const year = period.month === 1 ? period.year - 1 : period.year;
+  try {
+   const track = rangkaianHilalKitab({year,month,latitude:l.lat,longitude:l.lon,elevation:l.elev,zone:l.offset});
+   adDurrul.tableTrack = {
+    status:'estimated', input:{year,month,latitude:l.lat,longitude:l.lon,elevation:l.elev,zone:l.offset},
+    conjunctionUtc:track.observation.conjunction.utc,
+    observationDate:track.observation.observationDate,
+    sunsetUtc:track.observation.sunsetUtc,
+    sunsetLmt:track.observation.sunset.lmt.time,
+    recomputedSunsetLmtHours:track.horizon.sunsetLmtHours,
+    altitude:track.horizon.hcPrime,
+    geocentricAltitude:track.horizon.hc,
+    elongation:track.horizon.elongation,
+    bookElongation:track.horizon.elongationBook,
+    illumination:track.horizon.illumination.percent,
+    source:'Ad-Durrul Aniq hlm. 21, 25–29, 41–43, 224–256; tabel dan waktu perkiraan',
+    assumptions:'ET≈TT, ΔT Astronomy Engine, UT≈UTC, ghurub tabel tetap tidak spesifik tahun; bukan keputusan visibilitas.',
+   };
+  } catch (error) {
+   if (!(error instanceof RangeError)) throw error;
+   adDurrul.tableTrack = {status:'unavailable',reason:error.message};
+  }
+ }
  const comparison={altitudeDifference:modern.moon.alt-adDurrul.topocentricAltitude,elongationDifference:modern.elongation-adDurrul.elongation,note:'Diagnostic only: the models use different altitude corrections; this is not an accuracy verdict.'};
- return{id:crypto.randomUUID(),created:new Date().toISOString(),period,loc:l,method:'comparison',observationMode,observationDate:observationMode==='manual-date'?observationDate:null,conj:conj.toISOString(),sunset:sunset.toISOString(),moon,sun,elongation,age,meets:modern.meets,models:{modern,adDurrul},comparison,criteria:{name:'MABIMS 2021',minAltitude:3,minElongation:6.4},audit:{schema:'pfi-hisab-v2',modernEngine:'Astronomy Engine 2.1.19',kitabReference:'Ad-Durrul Aniq terjemahan Kemenag RI 2025, hlm. 8–11, 28–29, 39–43, dan tabel 224–231',kitabModelStatus:'hybrid-corrections',verifiedKitabScope:'Tabel ijtimak dan delapan ta’dil; koreksi hilal hc, HP, P, Ref, Dip, sdc, hc′, elongasi, muktsul, z, Y, dan C',pendingKitabScope:'Integrasi tabel gerak dan Nurul Hilal ke hisab utama; rangkaian gerhana kitab lengkap dan validasi independen',ephemerisBase:'Astronomy Engine 2.1.19',locationSource:l.source||'catalog',locationAccuracy:Number.isFinite(l.accuracy)?l.accuracy:null,calculatedAt:new Date().toISOString()}};
+ return{id:crypto.randomUUID(),created:new Date().toISOString(),period,loc:l,method:'comparison',observationMode,observationDate:observationMode==='manual-date'?observationDate:null,conj:conj.toISOString(),sunset:sunset.toISOString(),moon,sun,elongation,age,meets:modern.meets,models:{modern,adDurrul},comparison,criteria:{name:'MABIMS 2021',minAltitude:3,minElongation:6.4},audit:{schema:'pfi-hisab-v2',modernEngine:'Astronomy Engine 2.1.19',kitabReference:'Ad-Durrul Aniq terjemahan Kemenag RI 2025, hlm. 8–11, 28–29, 39–43, dan tabel 224–231',kitabModelStatus:'hybrid-corrections',tableTrackStatus:adDurrul.tableTrack.status,verifiedKitabScope:'Tabel ijtimak dan delapan ta’dil; koreksi hilal hc, HP, P, Ref, Dip, sdc, hc′, elongasi, muktsul, z, Y, dan C',pendingKitabScope:'Penyatuan waktu observasi tabel dengan ephemeris modern, rangkaian gerhana kitab lengkap dan validasi independen',ephemerisBase:'Astronomy Engine 2.1.19',locationSource:l.source||'catalog',locationAccuracy:Number.isFinite(l.accuracy)?l.accuracy:null,calculatedAt:new Date().toISOString()}};
 }
 export function qibla(l){
  if(!l||!Number.isFinite(l.lat)||Math.abs(l.lat)>90||!Number.isFinite(l.lon)||Math.abs(l.lon)>180)throw new RangeError('Koordinat kiblat tidak valid.');
