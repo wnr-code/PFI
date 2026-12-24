@@ -45,4 +45,8 @@ jobs:
             # No raw requests, paths, account identifiers, email addresses or stack traces in public CI logs.
             codes=re.findall(r'D1_ERROR|SQLITE_[A-Z_]+|database write limit|quota exceeded|database is locked|readonly|UNIQUE constraint|foreign key constraint|constraint failed|no such table|no such column|too many SQL variables|not authorized',text,re.I)
             if codes: print('::notice title=Database error category::'+str(sorted(set(codes))),flush=True)
+            if 'SQLITE_AUTH' in codes:
+              print('::notice title=Auth failure time::'+str(item.get('timestamp','')),flush=True)
+              print('::notice title=Auth failure SQL verbs::'+str(sorted(set(re.findall(r'\b(?:CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|SELECT|PRAGMA)\b',text,re.I)))),flush=True)
+              print('::notice title=Auth failure source frames::'+str(sorted(set(re.findall(r'(?:worker|server)/[a-z-]+\.(?:js|mjs):\d+',text))))[:500],flush=True)
           PY
