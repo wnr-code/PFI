@@ -182,6 +182,8 @@ test('owner approval creates a fanpage and appoints the applicant without granti
     const announced = await announcement.json();
     assert.equal(announced.publicationKind, 'pengumuman');
     assert.equal(announced.category, 'ilmu-falak');
+    assert.equal((await call(`/api/posts/${announced.id}`, 'PUT', 'applicant', {title:'Ubah pengumuman',body:'Isi perubahan',category:'ilmu-falak'})).status,409);
+    assert.equal((await call(`/api/posts/${announced.id}`, 'DELETE', 'owner', {confirmation:'HAPUS KIRIMAN',reason:'Alasan penutupan konten'})).status,409);
     const notifications = await (await call('/api/notifications', 'GET', 'member')).json();
     assert.ok(notifications.some(item => item.kind === 'institution' && item.path === `lembaga/${page.slug}/${announced.id}`));
     assert.equal((await (await call(`/api/posts/${announced.id}`)).json()).publicationKind, 'pengumuman');

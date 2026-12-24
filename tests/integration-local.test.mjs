@@ -468,3 +468,78 @@ test('notifications are scoped to the account and link to real activity and publ
     assert.equal(guest.some(item=>item.id==='event-private-event'),false);
   } finally {db.close();}
 });
+
+test('authors edit/delete only their own ordinary posts, owner acts with reason and durable audit', async () => {
+  const {db,call,objects}=await setup();
+  try {
+    for(const user of ['author','other','admin','site-owner']) await call('/api/session','GET',user);
+    db.prepare("UPDATE users SET role='admin' WHERE id='admin'").run();
+    db.prepare("INSERT INTO user_owner_flags(user_id,is_owner) VALUES('site-owner',1)").run();
+    const base={type:'diskusi',title:'Diskusi falak',body:'Metode awal yang jelas',city:'Tasikmalaya',category:'ilmu-falak'};
+    const created=await call('/api/posts','POST','author',base);assert.equal(created.status,201);
+    const {id}=await created.json();
+    const edit={title:'Diskusi falak revisi',body:'Metode baru yang lebih jelas',category:'arah-kiblat'};
+    assert.equal((await call(`/api/posts/${id}`,'PUT','other',edit)).status,403);
+    assert.equal((await call(`/api/posts/${id}`,'PUT','admin',edit)).status,403);
+    assert.equal((await call(`/api/posts/${id}`,'PUT','author',{...edit,category:'kategori-palsu'})).status,400);
+    const own=await call(`/api/posts/${id}`,'PUT','author',edit);
+    assert.equal(own.status,200,await own.clone().text());
+    assert.equal((await own.json()).category,'arah-kiblat');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM post_management_audit').get().n,0);
+    assert.equal((await call(`/api/posts/${id}`,'PUT','site-owner',edit)).status,400);
+    const ownerEdit=await call(`/api/posts/${id}`,'PUT','site-owner',{...edit,body:'Dikoreksi oleh pengelola',reason:'Memperbaiki konten keliru'});
+    assert.equal(ownerEdit.status,200,await ownerEdit.clone().text());
+    assert.equal((await ownerEdit.json()).authorId,'author');
+    assert.equal(db.prepare("SELECT action,actor_id,author_id,outcome FROM post_management_audit WHERE post_id=?").get(id).actor_id,'site-owner');
+    assert.equal((await call('/api/post-management/audit','GET','author')).status,403);
+    const history=await (await call('/api/post-management/audit','GET','site-owner')).json();
+    assert.ok(history.some(row=>row.post_id===id&&row.reason==='Memperbaiki konten keliru'));
+    assert.equal(history[0].body,undefined);
+    assert.equal((await call(`/api/posts/${id}`,'DELETE','other',{confirmation:'HAPUS KIRIMAN'})).status,403);
+    assert.equal((await call(`/api/posts/${id}`,'DELETE','site-owner',{confirmation:'HAPUS KIRIMAN'})).status,400);
+    assert.equal((await call(`/api/posts/${id}`,'DELETE','site-owner',{reason:'Pelanggaran pedoman keilmuan'})).status,400);
+    const removed=await call(`/api/posts/${id}`,'DELETE','site-owner',{confirmation:'HAPUS KIRIMAN',reason:'Pelanggaran pedoman keilmuan'});
+    assert.equal(removed.status,200,await removed.clone().text());
+    assert.equal((await call(`/api/posts/${id}`)).status,404);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM post_management_audit WHERE post_id=? AND action='delete' AND outcome='completed'").get(id).n,1);
+    const second=await (await call('/api/posts','POST','author',base)).json();
+    assert.equal((await call(`/api/posts/${second.id}`,'DELETE','author',{confirmation:'HAPUS KIRIMAN'})).status,200);
+    assert.equal((await call(`/api/posts/${second.id}`)).status,404);
+  } finally {db.close();}
+});
+
+test('verified rukyat cannot be edited by author and owner edit revokes verification; fanpage is managed separately', async () => {
+  const {db,call}=await setup();
+  try {
+    await call('/api/session','GET','author');await call('/api/session','GET','site-owner');
+    db.prepare("INSERT INTO user_owner_flags(user_id,is_owner) VALUES('site-owner',1)").run();
+    const details={latitude:-7.4,longitude:108.1,elevation:700,observedAt:'2026-11-19T18:00:00+07:00',timeZone:'WIB',instrument:'Teleskop',weather:'Cerah',visibility:'Terlihat'};
+    db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('verified-report','author','Author','rukyat','Rukyat awal','Laporan awal','Tasikmalaya',JSON.stringify(details),null,'verified',new Date().toISOString());
+    const edit={title:'Rukyat diperbaiki',body:'Catatan baru',category:'hisab-rukyat'};
+    assert.equal((await call('/api/posts/verified-report','PUT','author',edit)).status,409);
+    const changed=await call('/api/posts/verified-report','PUT','site-owner',{...edit,reason:'Perbaikan setelah koreksi data'});
+    assert.equal(changed.status,200,await changed.clone().text());
+    assert.equal((await changed.json()).status,'pending');
+    assert.equal((await call('/api/posts/verified-report')).status,404);
+    assert.equal((await call('/api/posts/verified-report','GET','author')).status,200);
+  } finally {db.close();}
+});
+
+test('deleting an authored observation removes its stored photo and dependent activity', async () => {
+  const {db,call,objects}=await setup();
+  try {
+    const details={object:'Bulan',instrument:'Teleskop',weather:'Cerah',result:'Terlihat kawah',observedAt:'2026-11-19T18:00:00+07:00',latitude:-7.4,longitude:108.1};
+    const created=await call('/api/posts','POST','author',{type:'diskusi',publicationKind:'observasi',title:'Observasi bulan',body:'Data kawah bulan',city:'Tasikmalaya',category:'observasi-langit',details});
+    assert.equal(created.status,201);const post=await created.json();
+    const png=new Blob([new Uint8Array([137,80,78,71,13,10,26,10,1])],{type:'image/png'});
+    const form=new FormData();form.append('photo',png,'bulan.png');
+    const uploaded=await call(`/api/posts/${post.id}/photo`,'POST','author',form);
+    assert.equal(uploaded.status,201);
+    assert.equal(objects.size,1);
+    assert.equal((await call(`/api/posts/${post.id}/comments`,'POST','other',{text:'Terima kasih'})).status,201);
+    const removed=await call(`/api/posts/${post.id}`,'DELETE','author',{confirmation:'HAPUS KIRIMAN'});
+    assert.equal(removed.status,200,await removed.clone().text());
+    assert.equal(objects.size,0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments WHERE post_id=?').get(post.id).n,0);
+  } finally {db.close();}
+});

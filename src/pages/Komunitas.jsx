@@ -18,7 +18,7 @@ import GroupManager from '../components/GroupManager.jsx';
 import { COMMUNITY_CATEGORIES, validCommunityCategory } from '../lib/community-categories.js';
 import {
   ArrowLeft, Camera, CalendarDays, CheckCircle2, ChevronRight, FileText, Heart, House,
-  HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Share2, Telescope, UsersRound, X,
+  HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Share2, Telescope, Trash2, Pencil, UsersRound, X,
 } from 'lucide-react';
 
 const TABS = [
@@ -189,8 +189,9 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingAllComments, setLoadingAllComments] = useState(false);
-  const [editingResearch, setEditingResearch] = useState(false);
-  const [researchDraft, setResearchDraft] = useState({ title:'', body:'', category:'' });
+  const [manageMode, setManageMode] = useState('');
+  const [manageDraft, setManageDraft] = useState({ title:'', body:'', category:'', reason:'', confirmation:'' });
+  const [manageError, setManageError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -251,14 +252,34 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
     finally { setBusy(false); }
   };
 
-  const saveResearch = async (event) => {
-    event.preventDefault();setBusy(true);
+  const savePostEdit = async event => {
+    event.preventDefault(); if (busy || !post) return;
+    setBusy(true);setManageError('');
     try {
-      applyPost(await api(`/api/posts/${encodeURIComponent(post.id)}/research`, 'PUT', researchDraft));
-      setEditingResearch(false);tell(t('Penelitian diperbarui.','Research updated.'));
-    } catch (error) { tell(error.message || t('Perubahan gagal disimpan.','Could not save changes.')); }
+      const updated = await api(`/api/posts/${encodeURIComponent(post.id)}`, 'PUT', manageDraft);
+      applyPost(updated);setManageMode('');tell(t('Kiriman diperbarui.','Post updated.'));
+    } catch(error) { setManageError(error.message || t('Gagal memperbarui kiriman.','Could not update post.')); }
     finally { setBusy(false); }
   };
+  const removePost = async event => {
+    event.preventDefault(); if (busy || !post || manageDraft.confirmation !== 'HAPUS KIRIMAN') return;
+    setBusy(true);setManageError('');
+    try {
+      const result = await api(`/api/posts/${encodeURIComponent(post.id)}`, 'DELETE', {confirmation:manageDraft.confirmation,reason:manageDraft.reason});
+      update(current => ({posts:(current.posts||[]).filter(item=>item.id!==post.id)}));
+      window.dispatchEvent(new CustomEvent('pfi:post-deleted',{detail:post.id}));
+      setManageMode('');
+      tell(result.cleanupRequired ? t('Kiriman dihapus; sebagian foto memerlukan pembersihan penyimpanan.','Post deleted; some photos need storage cleanup.') : t('Kiriman dihapus.','Post deleted.'));
+      if (inSheet && onClose) onClose(); else go(backTo);
+    } catch(error) { setManageError(error.message || t('Gagal menghapus kiriman.','Could not delete post.')); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => {
+    if (!manageMode) return undefined;
+    const escape = event => { if (event.key === 'Escape' && !busy) setManageMode(''); };
+    window.addEventListener('keydown',escape);
+    return () => window.removeEventListener('keydown',escape);
+  }, [manageMode,busy]);
 
   const requestResearchReview = async () => {
     if (busy || !post) return;
@@ -287,25 +308,36 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   return <div className={`page-wrap community-page community-social-page post-detail-page page-enter${inSheet ? ' post-detail-sheet-content' : ''}`}>
     {!inSheet && <button type="button" className="community-back" onClick={closeDetail}><ArrowLeft size={18}/>{backLabel || t('Kembali ke Komunitas', 'Back to Community')}</button>}
     {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={closeDetail}>{inSheet ? t('Tutup', 'Close') : t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
-      <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail source={source}/></article>
+      <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail source={source || post.institution || null}/></article>
       <section className="community-detail-actions" aria-label={t('Interaksi kiriman', 'Post interactions')}>
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} onClick={like} disabled={busy}><Heart size={19} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</button>
         <span><MessageCircle size={19}/>{communityCommentCount(post)} {t('komentar', 'comments')}</span>
         <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={share}><Share2 size={18}/>{t('Bagikan', 'Share')}</button>
         {post.status === 'verified' && <span className="post-status verified"><CheckCircle2 size={14}/>{post.publicationKind === 'penelitian' ? t('Ditelaah', 'Reviewed') : t('Terverifikasi', 'Verified')}</span>}
       </section>
+      {data.account && (post.authorId === data.account.id || data.account.role === 'owner') && <section className="community-manage-actions" aria-label={t('Pengelolaan kiriman','Post management')}>
+        {post.institution || source ? <button type="button" className="btn secondary" onClick={()=>go(`lembaga/${(source || post.institution).slug}`)}>{t('Kelola lewat halaman lembaga','Manage on institution page')}</button> : <>
+          {(data.account.role === 'owner' || !['pending','verified'].includes(post.status) || !['rukyat','penelitian'].includes(post.publicationKind || post.type)) && <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',reason:'',confirmation:''});setManageError('');setManageMode('edit')}}><Pencil size={16}/>{t('Edit kiriman','Edit post')}</button>}
+          <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',reason:'',confirmation:''});setManageError('');setManageMode('delete')}}><Trash2 size={16}/>{t('Hapus kiriman','Delete post')}</button>
+        </>}
+      </section>}
       {post.publicationKind === 'penelitian' && <div className="community-review-note">
-        {post.authorId === data.account?.id && ['', 'revision'].includes(post.status) && !editingResearch && <button type="button" className="btn secondary" onClick={()=>{setResearchDraft({title:post.title,body:post.body,category:post.category||''});setEditingResearch(true)}}>{t('Perbaiki naskah','Edit research')}</button>}
-        {editingResearch && <form className="knowledge-event-form" onSubmit={saveResearch}>
-          <label>{t('Judul','Title')}<input required minLength={3} maxLength={120} value={researchDraft.title} onChange={e=>setResearchDraft({...researchDraft,title:e.target.value})}/></label>
-          <label>{t('Kategori','Category')}<select required value={researchDraft.category} onChange={e=>setResearchDraft({...researchDraft,category:e.target.value})}><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en])=><option value={id} key={id}>{t(label,en)}</option>)}</select></label>
-          <label>{t('Isi penelitian','Research text')}<textarea required minLength={3} maxLength={4000} value={researchDraft.body} onChange={e=>setResearchDraft({...researchDraft,body:e.target.value})}/></label>
-          <button type="submit" className="btn primary" disabled={busy}>{t('Simpan perbaikan','Save changes')}</button><button type="button" className="btn secondary" onClick={()=>setEditingResearch(false)}>{t('Batal','Cancel')}</button>
-        </form>}
-        {post.authorId === data.account?.id && ['', 'revision'].includes(post.status) && !post.group && !editingResearch && <button type="button" className="btn secondary" disabled={busy} onClick={requestResearchReview}>{t('Ajukan telaah penelitian','Request research review')}</button>}
+        {post.authorId === data.account?.id && ['', 'revision'].includes(post.status) && !post.group && <button type="button" className="btn secondary" disabled={busy} onClick={requestResearchReview}>{t('Ajukan telaah penelitian','Request research review')}</button>}
         {post.status === 'pending' && <p>{t('Menunggu telaah keilmuan; publikasi ini belum ditelaah.','Awaiting academic review; this publication has not been reviewed.')}</p>}
         {post.status === 'revision' && <p>{t('Peninjau meminta perbaikan. Penulis dapat mengajukan ulang setelah memperbaiki naskah.','Revisions requested. The author may resubmit after updating the work.')}</p>}
       </div>}
+      {manageMode && createPortal(<div className="community-label-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setManageMode('')}}>
+        <section className="community-label-sheet community-manage-sheet" role="dialog" aria-modal="true" aria-label={manageMode === 'edit' ? t('Edit kiriman','Edit post') : t('Hapus kiriman','Delete post')}>
+          <header><h2>{manageMode === 'edit' ? t('Edit kiriman','Edit post') : t('Hapus kiriman','Delete post')}</h2><button type="button" onClick={()=>setManageMode('')} aria-label={t('Tutup','Close')} disabled={busy}><X size={20}/></button></header>
+          <p>{manageMode === 'edit' ? t('Judul, isi dan kategori dapat diubah. Bukti observasi, waktu kegiatan, dan sumber tetap sebagaimana dilaporkan.','Title, text and category can change. Observation evidence, event time and source remain as recorded.') : t('Penghapusan permanen juga menghapus komentar dan lampiran.','Permanent deletion also removes comments and attachments.')}</p>
+          <form onSubmit={manageMode==='edit'?savePostEdit:removePost}>
+            {manageMode==='edit' ? <><label>{t('Judul','Title')}<input required minLength={3} maxLength={120} value={manageDraft.title} onChange={event=>setManageDraft({...manageDraft,title:event.target.value})}/></label><label>{t('Isi','Content')}<textarea required minLength={3} maxLength={4000} value={manageDraft.body} onChange={event=>setManageDraft({...manageDraft,body:event.target.value})}/></label><label>{t('Kategori','Category')}<select required value={manageDraft.category} onChange={event=>setManageDraft({...manageDraft,category:event.target.value})}><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en])=><option key={id} value={id}>{t(label,en)}</option>)}</select></label></> : <label>{t('Ketik HAPUS KIRIMAN untuk mengonfirmasi','Type HAPUS KIRIMAN to confirm')}<input required value={manageDraft.confirmation} onChange={event=>setManageDraft({...manageDraft,confirmation:event.target.value})} autoComplete="off"/></label>}
+            {data.account?.role === 'owner' && post.authorId !== data.account.id && <label>{t('Alasan tindakan owner (wajib)','Owner action reason (required)')}<textarea required minLength={8} maxLength={500} value={manageDraft.reason} onChange={event=>setManageDraft({...manageDraft,reason:event.target.value})}/></label>}
+            {manageError && <p role="alert">{manageError}</p>}
+            <button className={`btn ${manageMode==='delete'?'danger':'primary'}`} type="submit" disabled={busy || (manageMode==='delete' && manageDraft.confirmation!=='HAPUS KIRIMAN')}>{manageMode==='edit'?t('Simpan perubahan','Save changes'):t('Hapus permanen','Delete permanently')}</button>
+          </form>
+        </section>
+      </div>,document.body)}
       <section className="community-comments" aria-label={inSheet ? t('Komentar', 'Comments') : undefined} aria-labelledby={inSheet ? undefined : 'community-comments-title'}>
         {!inSheet && <header><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comments-title">{t('Komentar', 'Comments')}</h2></div><MessageCircle size={21}/></header>}
         <div className="community-comment-list">
@@ -366,6 +398,7 @@ function CommunityFeed() {
     return () => window.removeEventListener(COMMUNITY_CATEGORY_INTENT, receive);
   }, []);
   const [posts, setPosts] = useState([]);
+  useEffect(() => { const removed = event => setPosts(items => items.filter(item => item.id !== event.detail)); window.addEventListener('pfi:post-deleted',removed);return () => window.removeEventListener('pfi:post-deleted',removed); }, []);
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');

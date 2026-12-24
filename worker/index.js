@@ -1,4 +1,5 @@
 import { normalizeCommunityEvent } from '../src/lib/community-event.js';
+import { authorizePostChange, normalizePostEdit, requireOwnerReason, POST_AUDIT_SCHEMA, PostManagementError } from './post-management.js';
 import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 // PFI — Platform Falak Indonesia | Maintainer: @wnr-code
@@ -667,9 +668,22 @@ export default {
         return await deletionResponse(async () => {
           const body = await request.json().catch(() => null);
           requireDeletionConfirmation(body, DELETE_CONFIRMATIONS.ownerContent);
-          return await deleteContent(env.falaq, {
-            profileTable: 'users', entity: ownerContentMatch[1], id: ownerContentMatch[2], storage: env.r2falaq,
-          });
+          const isPost = ownerContentMatch[1] === 'posts';
+          const existing = isPost ? await env.falaq.prepare('SELECT user_id FROM posts WHERE id=?').bind(ownerContentMatch[2]).first() : null;
+          let auditId = '';
+          if (existing && existing.user_id !== profile.id) {
+            await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
+            auditId = uuid();
+            await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,ownerContentMatch[2],profile.id,existing.user_id||'','delete','Penghapusan via panel owner dengan konfirmasi HAPUS KONTEN','attempted',new Date().toISOString()).run();
+          }
+          try {
+            const result = await deleteContent(env.falaq, {profileTable:'users',entity:ownerContentMatch[1],id:ownerContentMatch[2],storage:env.r2falaq});
+            if (auditId) await env.falaq.prepare('UPDATE post_management_audit SET outcome=? WHERE id=?').bind(result.cleanupRequired?'storage_cleanup_required':'completed',auditId).run();
+            return result;
+          } catch(error) {
+            if (auditId) await env.falaq.prepare("UPDATE post_management_audit SET outcome='failed' WHERE id=?").bind(auditId).run();
+            throw error;
+          }
         });
       }
 
@@ -956,13 +970,80 @@ export default {
         return json(await postView(env,{...post,status:'pending',review_note:''},profile));
       }
 
+      if (url.pathname === '/api/post-management/audit' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        if (effectiveRole(profile) !== 'owner') return fail(403, 'Hanya owner dapat melihat audit pengelolaan kiriman.');
+        await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
+        const rows = await env.falaq.prepare('SELECT post_id,actor_id,author_id,action,reason,outcome,created FROM post_management_audit ORDER BY created DESC LIMIT 100').all();
+        return json(rows.results || []);
+      }
+
       const postDetailMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)$/);
+      if (postDetailMatch && ['PUT','DELETE'].includes(request.method)) {
+        if (!deletionRequestAllowed(request)) return fail(403, 'Permintaan pengelolaan kiriman tidak sah.');
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        const post = await env.falaq.prepare('SELECT * FROM posts WHERE id=?').bind(postDetailMatch[1]).first();
+        let institution = null;
+        if (post) try { institution = await env.falaq.prepare('SELECT 1 AS yes FROM institution_page_posts WHERE post_id=?').bind(post.id).first(); }
+        catch (error) { if (!/no such table: institution_page_posts/i.test(String(error?.message || error))) throw error; }
+        let access, body, reason = '';
+        try {
+          access = authorizePostChange(post,profile,{institution:Boolean(institution)});
+          body = await request.json().catch(()=>null);
+          if (access.otherUser) reason = requireOwnerReason(body);
+        } catch (error) {
+          if (error instanceof PostManagementError) return fail(error.status,error.message);
+          throw error;
+        }
+        if (request.method === 'PUT') {
+          let edit;
+          try { edit = normalizePostEdit(post,body,{owner:access.owner}); }
+          catch (error) { if (error instanceof PostManagementError) return fail(error.status,error.message); throw error; }
+          const changed = edit.title!==post.title || edit.body!==post.body || edit.details!==post.details;
+          if (!changed) return fail(400, 'Tidak ada perubahan pada kiriman.');
+          if (access.otherUser) {
+            await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
+            await env.falaq.batch([
+              env.falaq.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').bind(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id),
+              env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(uuid(),post.id,profile.id,post.user_id||'','edit',reason,'completed',new Date().toISOString()),
+            ]);
+          } else {
+            await env.falaq.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').bind(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id).run();
+          }
+          const updated = await env.falaq.prepare('SELECT * FROM posts WHERE id=?').bind(post.id).first();
+          return json(await postView(env,updated,profile));
+        }
+        if (body?.confirmation !== 'HAPUS KIRIMAN') return fail(400, 'Ketik HAPUS KIRIMAN untuk mengonfirmasi penghapusan.');
+        let auditId = '';
+        if (access.otherUser) {
+          await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
+          auditId = uuid();
+          await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,post.id,profile.id,post.user_id||'','delete',reason,'attempted',new Date().toISOString()).run();
+        }
+        try {
+          const result = await deleteContent(env.falaq,{profileTable:'users',entity:'posts',id:post.id,storage:env.r2falaq});
+          if (auditId) await env.falaq.prepare('UPDATE post_management_audit SET outcome=? WHERE id=?').bind(result.cleanupRequired?'storage_cleanup_required':'completed',auditId).run();
+          return json(result,result.cleanupRequired?202:200);
+        } catch(error) {
+          if (auditId) await env.falaq.prepare("UPDATE post_management_audit SET outcome='failed' WHERE id=?").bind(auditId).run();
+          if (error instanceof DeletionError) return fail(error.status,error.message,{code:error.code});
+          throw error;
+        }
+      }
+
+
       if (postDetailMatch && request.method === 'GET') {
         const profile = await profileFor(request, env);
         const post = await env.falaq.prepare('SELECT * FROM posts WHERE id = ?').bind(postDetailMatch[1]).first();
         // Keep private/group posts indistinguishable from missing posts.
         if (!post || !await canAccessPost(env, post, profile)) return fail(404, 'Postingan tidak ditemukan.');
-        return json(await postView(env, post, profile, { includeAllComments: url.searchParams.get('comments') === 'all' }));
+        const view = await postView(env, post, profile, { includeAllComments: url.searchParams.get('comments') === 'all' });
+        let page = null;
+        try { page = await env.falaq.prepare('SELECT f.slug,f.display_name AS name FROM institution_page_posts ipp JOIN institution_pages f ON f.institution_id=ipp.institution_id WHERE ipp.post_id=?').bind(post.id).first(); }
+        catch (error) { if (!/no such table: institution_page_posts/i.test(String(error?.message || error))) throw error; }
+        return json({...view,...(page?{institution:page}:{})});
       }
 
       const postPhotoMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/photo$/);

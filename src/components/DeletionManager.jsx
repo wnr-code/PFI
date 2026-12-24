@@ -30,6 +30,8 @@ export default function DeletionManager() {
   const [target, setTarget] = useState(null);
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditRows, setAuditRows] = useState([]);
   const isOwner = data.account?.role === 'owner';
 
   const load = async () => {
@@ -41,6 +43,7 @@ export default function DeletionManager() {
     finally { setLoading(false); }
   };
   const openPanel = () => { setOpen(true); load(); };
+  const loadAudit = async () => { try { setAuditRows(await api('/api/post-management/audit'));setAuditOpen(true); } catch (error) { setError(error.message); } };
   const choose = (kind, entity, item) => { setTarget({ kind, entity, item }); setConfirmation(''); setError(''); };
   const expected = target?.kind === 'user' ? 'HAPUS AKUN PENGGUNA' : 'HAPUS KONTEN';
 
@@ -69,7 +72,8 @@ export default function DeletionManager() {
     <div className="deletion-manager-heading"><span><ShieldCheck size={20}/></span><div><small>OWNER ONLY · SATU PER SATU</small><h2 id="deletion-manager-title">{t('Penghapusan permanen', 'Permanent deletion')}</h2><p>{t('Hapus akun atau konten satu per satu dengan konfirmasi. Lembaga terkait Owner tidak ikut cascade melalui penghapusan akun.', 'Delete each account or content item individually with confirmation. Owner-related institutions do not cascade through account deletion.')}</p></div><button type="button" className="btn secondary" onClick={openPanel} disabled={busy}><Trash2 size={16}/>{t('Kelola penghapusan', 'Manage deletion')}</button></div>
     {open && <div className="deletion-manager-panel">
       <header><div><b>{t('Pilih satu item untuk dihapus', 'Choose one item to delete')}</b><small>{t('Tidak ada tindakan massal. Penghapusan lembaga dan kontennya dilakukan terpisah.', 'No bulk action. Institution and content deletion is handled separately.')}</small></div><button type="button" onClick={()=>setOpen(false)} aria-label={t('Tutup panel penghapusan', 'Close deletion panel')} disabled={busy}><X size={18}/></button></header>
-      <div className="deletion-manager-tools"><button type="button" className="btn secondary" onClick={load} disabled={loading || busy}><RefreshCw size={15}/>{t('Muat ulang', 'Refresh')}</button></div>
+      <div className="deletion-manager-tools"><button type="button" className="btn secondary" onClick={load} disabled={loading || busy}><RefreshCw size={15}/>{t('Muat ulang', 'Refresh')}</button><button type="button" className="btn secondary" onClick={loadAudit}>{t('Riwayat pengelolaan kiriman','Post management audit')}</button></div>
+      {auditOpen && <section className="deletion-group" aria-label={t('Riwayat tindakan owner','Owner action history')}><h3>{t('Riwayat tindakan owner','Owner action history')}</h3>{auditRows.length ? <div className="deletion-group-list">{auditRows.map((item,index)=><article key={`${item.post_id}-${item.created}-${index}`}><div><b>{item.action === 'edit' ? t('Edit kiriman','Edit post') : t('Hapus kiriman','Delete post')} · {item.post_id}</b><small>{item.created} · {item.outcome}</small><p>{item.reason}</p></div></article>)}</div> : <p>{t('Belum ada tindakan owner terhadap kiriman pengguna lain.','No owner actions on other users’ posts yet.')}</p>}</section>}
       {loading && <p className="deletion-manager-state">{t('Memuat data…', 'Loading…')}</p>}
       {error && <p className="deletion-manager-error" role="alert">{error}</p>}
       {!loading && GROUPS.map(([key, label, entity]) => <section className="deletion-group" key={key}><h3>{label} <span>{(overview[key] || []).length}</span></h3>{(overview[key] || []).length === 0 ? <p>{t('Tidak ada item.', 'No items.')}</p> : <div className="deletion-group-list">{overview[key].map(item => {
