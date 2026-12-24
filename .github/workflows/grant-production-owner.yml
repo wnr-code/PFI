@@ -1,0 +1,297 @@
+# Grants owner capability only to the uniquely matched Production account.
+# This workflow never applies migrations or deploys the Worker.
+name: Grant Production Owner for dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_database:
+        description: "Ketik tepat: GRANT-PRODUCTION-OWNER-pfi-falaq-dev"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Serialize with the existing Production D1 migration and deletion workflows.
+concurrency:
+  group: pfi-production-d1-migrations
+  cancel-in-progress: false
+
+jobs:
+  validate-confirmation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require explicit owner grant confirmation
+        shell: bash
+        env:
+          CONFIRM_DATABASE: ${{ inputs.confirm_database }}
+        run: |
+          set -euo pipefail
+          if [[ "$CONFIRM_DATABASE" != "GRANT-PRODUCTION-OWNER-pfi-falaq-dev" ]]; then
+            echo "Refusing to run: expected GRANT-PRODUCTION-OWNER-pfi-falaq-dev."
+            exit 1
+          fi
+          echo "Owner grant confirmation accepted for one uniquely matched Production account."
+
+  grant-production-owner:
+    needs: validate-confirmation
+    if: ${{ inputs.confirm_database == 'GRANT-PRODUCTION-OWNER-pfi-falaq-dev' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: production
+    steps:
+      - name: Checkout approved main source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate Production-only configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q 'database_name = "pfi-falaq"' wrangler.production-migrations.toml
+          grep -q 'database_id = "0ae91ae2-8bec-474f-b72d-1b793f951d4a"' wrangler.production-migrations.toml
+          grep -q 'bucket_name = "pfi-falaq-r2"' wrangler.production-migrations.toml
+          if grep -q 'b43a00c7-7ba9-4b9a-95be-a2770ab8e3ae' wrangler.production-migrations.toml; then
+            echo "Preview database ID found in Production migration config; stopping."
+            exit 1
+          fi
+          if grep -q 'forumcgs' wrangler.production-migrations.toml; then
+            echo "Preview R2 bucket found in Production migration config; stopping."
+            exit 1
+          fi
+
+      # Export before any D1 write, including Wrangler metadata initialization.
+      - name: Capture and verify Production backup
+        id: backup
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          BACKUP_FILE="production-d1-${GITHUB_RUN_ID}-$(date -u +%Y%m%dT%H%M%SZ).sql"
+          BACKUP_KEY="backups/${BACKUP_FILE}"
+          DOWNLOAD_FILE="${BACKUP_FILE}.downloaded"
+
+          echo "WARNING: remote D1 export can temporarily make queries unavailable."
+          npx --yes wrangler@4.176.1 d1 export PRODUCTION_DB --remote \
+            --config wrangler.production-migrations.toml \
+            --output "$BACKUP_FILE" --skip-confirmation
+          test -s "$BACKUP_FILE"
+          CHECKSUM="$(sha256sum "$BACKUP_FILE" | awk '{print $1}')"
+
+          npx --yes wrangler@4.176.1 r2 object put "pfi-falaq-r2/${BACKUP_KEY}" \
+            --remote --config wrangler.production-migrations.toml \
+            --file "$BACKUP_FILE" --content-type 'application/sql' --force
+          npx --yes wrangler@4.176.1 r2 object get "pfi-falaq-r2/${BACKUP_KEY}" \
+            --remote --config wrangler.production-migrations.toml --file "$DOWNLOAD_FILE"
+          test -s "$DOWNLOAD_FILE"
+          cmp "$BACKUP_FILE" "$DOWNLOAD_FILE"
+          DOWNLOAD_CHECKSUM="$(sha256sum "$DOWNLOAD_FILE" | awk '{print $1}')"
+          test "$CHECKSUM" = "$DOWNLOAD_CHECKSUM"
+
+          printf '{"database":"pfi-falaq","key":"%s","sha256":"%s","downloaded_sha256":"%s","verified":true}\n' \
+            "$BACKUP_KEY" "$CHECKSUM" "$DOWNLOAD_CHECKSUM" | tee backup-manifest.json
+          printf 'backup_key=%s\nsha256=%s\nverified=true\n' \
+            "$BACKUP_KEY" "$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "Verified Production backup uploaded and downloaded byte-for-byte."
+
+      - name: Validate owner schema
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+          "${WRANGLER[@]}" --command="SELECT name FROM sqlite_master WHERE type='table' AND name IN ('users','user_owner_flags')" --json > owner-schema-tables.json
+          "${WRANGLER[@]}" --command='PRAGMA table_info("users")' --json > owner-schema-user-columns.json
+          "${WRANGLER[@]}" --command='PRAGMA table_info("user_owner_flags")' --json > owner-schema-flag-columns.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          def rows(path):
+              payload = json.loads(Path(path).read_text(encoding='utf-8'))
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          tables = {row.get('name') for row in rows('owner-schema-tables.json')}
+          user_columns = {row.get('name') for row in rows('owner-schema-user-columns.json')}
+          flag_columns = {row.get('name') for row in rows('owner-schema-flag-columns.json')}
+          missing_tables = {'users', 'user_owner_flags'} - tables
+          missing_user_columns = {'id', 'email', 'username', 'role'} - user_columns
+          missing_flag_columns = {'user_id', 'is_owner'} - flag_columns
+          if missing_tables or missing_user_columns or missing_flag_columns:
+              raise SystemExit(
+                  'Owner schema is not ready; refusing to write. '
+                  f'Missing tables={sorted(missing_tables)}, '
+                  f'missing users columns={sorted(missing_user_columns)}, '
+                  f'missing owner flag columns={sorted(missing_flag_columns)}.'
+              )
+          print('Verified users and user_owner_flags schema; no schema changes will be made.')
+          PY
+
+      - name: Verify exact target and pre-write state
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+          "${WRANGLER[@]}" --command="SELECT id,email,username,role FROM users WHERE lower(email)=lower('aeps2727@gmail.com') OR lower(username)=lower('dev')" --json > owner-target-users.json
+          "${WRANGLER[@]}" --command='SELECT user_id,is_owner FROM user_owner_flags ORDER BY user_id' --json > owner-flags-before.json
+          "${WRANGLER[@]}" --command='PRAGMA foreign_key_check' --json > owner-foreign-keys-before.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          TARGET_EMAIL = 'aeps2727@gmail.com'
+          TARGET_USERNAME = 'dev'
+
+          def rows(path):
+              payload = json.loads(Path(path).read_text(encoding='utf-8'))
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          users = rows('owner-target-users.json')
+          email_matches = [row for row in users if (row.get('email') or '').lower() == TARGET_EMAIL]
+          username_matches = [row for row in users if (row.get('username') or '').lower() == TARGET_USERNAME]
+          target_matches = [
+              row for row in users
+              if (row.get('email') or '').lower() == TARGET_EMAIL
+              and (row.get('username') or '').lower() == TARGET_USERNAME
+          ]
+          if len(email_matches) != 1 or len(username_matches) != 1 or len(target_matches) != 1:
+              raise SystemExit(
+                  'Target account is missing or ambiguous; refusing to write. '
+                  f'email_matches={len(email_matches)}, username_matches={len(username_matches)}, '
+                  f'target_matches={len(target_matches)}.'
+              )
+          target = target_matches[0]
+          if target['id'] != email_matches[0]['id'] or target['id'] != username_matches[0]['id']:
+              raise SystemExit('Email and username resolve to different users; refusing to write.')
+          if not target.get('id'):
+              raise SystemExit('Target user has no ID; refusing to write.')
+
+          violations = rows('owner-foreign-keys-before.json')
+          if violations:
+              raise SystemExit(f'Existing foreign-key violations found; refusing owner grant: {violations}')
+
+          before = rows('owner-flags-before.json')
+          if len({row.get('user_id') for row in before}) != len(before):
+              raise SystemExit('Duplicate owner flag rows found; refusing to write.')
+          Path('owner-target.json').write_text(
+              json.dumps({'id': target['id'], 'username': target['username']}, indent=2) + '\n',
+              encoding='utf-8',
+          )
+          Path('owner-preflight-manifest.json').write_text(
+              json.dumps({
+                  'target_user_id': target['id'],
+                  'username': target['username'],
+                  'email_matches': len(email_matches),
+                  'username_matches': len(username_matches),
+                  'owner_flag_rows_before': len(before),
+                  'foreign_key_violations_before': len(violations),
+              }, indent=2) + '\n',
+              encoding='utf-8',
+          )
+          print(f"Verified unique target {target['username']} ({target['id']}); no foreign-key violations.")
+          PY
+
+      - name: Grant owner flag only to the verified target
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+          "${WRANGLER[@]}" --command="INSERT INTO user_owner_flags(user_id,is_owner) SELECT u.id,1 FROM users u WHERE lower(u.email)=lower('aeps2727@gmail.com') AND lower(u.username)=lower('dev') AND (SELECT COUNT(*) FROM users u2 WHERE lower(u2.email)=lower('aeps2727@gmail.com'))=1 AND (SELECT COUNT(*) FROM users u3 WHERE lower(u3.username)=lower('dev'))=1 AND (SELECT COUNT(*) FROM users u4 WHERE lower(u4.email)=lower('aeps2727@gmail.com') AND lower(u4.username)=lower('dev'))=1 ON CONFLICT(user_id) DO UPDATE SET is_owner=excluded.is_owner" --yes --json > owner-grant-result.json
+
+      - name: Verify owner grant and unchanged other flags
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+          "${WRANGLER[@]}" --command="SELECT u.id,u.username,u.role,COALESCE(f.is_owner,0) AS is_owner,CASE WHEN COALESCE(f.is_owner,0)=1 THEN 'owner' ELSE u.role END AS effective_role FROM users u LEFT JOIN user_owner_flags f ON f.user_id=u.id WHERE lower(u.email)=lower('aeps2727@gmail.com') AND lower(u.username)=lower('dev')" --json > owner-target-after.json
+          "${WRANGLER[@]}" --command='SELECT user_id,is_owner FROM user_owner_flags ORDER BY user_id' --json > owner-flags-after.json
+          "${WRANGLER[@]}" --command='PRAGMA foreign_key_check' --json > owner-foreign-keys-after.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          def rows(path):
+              payload = json.loads(Path(path).read_text(encoding='utf-8'))
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          target = json.loads(Path('owner-target.json').read_text(encoding='utf-8'))
+          after_target_rows = rows('owner-target-after.json')
+          if len(after_target_rows) != 1:
+              raise SystemExit(f'Expected one target after grant, found {len(after_target_rows)}.')
+          after_target = after_target_rows[0]
+          if after_target.get('id') != target['id']:
+              raise SystemExit('Target identity changed during owner grant; refusing to certify.')
+          if after_target.get('is_owner') != 1 or after_target.get('effective_role') != 'owner':
+              raise SystemExit(f'Owner flag/effective role was not applied: {after_target}')
+
+          before_rows = rows('owner-flags-before.json')
+          after_rows = rows('owner-flags-after.json')
+          before = {row['user_id']: row['is_owner'] for row in before_rows}
+          after = {row['user_id']: row['is_owner'] for row in after_rows}
+          if len(before) != len(before_rows) or len(after) != len(after_rows):
+              raise SystemExit('Duplicate owner flag rows after grant; refusing to certify.')
+          changed = {
+              user_id for user_id in set(before) | set(after)
+              if before.get(user_id) != after.get(user_id)
+          }
+          target_id = target['id']
+          if before.get(target_id) == 1:
+              if changed:
+                  raise SystemExit(f'Other owner flags changed during idempotent grant: {sorted(changed)}')
+          elif changed != {target_id} or after.get(target_id) != 1:
+              raise SystemExit(f'Unexpected owner flag changes: {sorted(changed)}')
+
+          violations = rows('owner-foreign-keys-after.json')
+          if violations:
+              raise SystemExit(f'Foreign-key violations remain after owner grant: {violations}')
+          result = {
+              'database': 'pfi-falaq',
+              'target_user_id': target_id,
+              'username': target['username'],
+              'is_owner': 1,
+              'effective_role': 'owner',
+              'changed_owner_flags': sorted(changed),
+              'foreign_key_violations_after': len(violations),
+              'verified': True,
+          }
+          Path('owner-result.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+          print(f"Verified owner access for {target['username']} ({target_id}); no other owner flags changed.")
+          PY
+
+      - name: Retain backup and owner grant manifests
+        if: ${{ always() && steps.backup.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-owner-grant-${{ github.run_id }}
+          path: |
+            backup-manifest.json
+            owner-preflight-manifest.json
+            owner-result.json
+          if-no-files-found: warn
+          retention-days: 30
