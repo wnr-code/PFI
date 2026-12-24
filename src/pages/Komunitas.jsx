@@ -196,7 +196,7 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   const [busy, setBusy] = useState(false);
   const [loadingAllComments, setLoadingAllComments] = useState(false);
   const [manageMode, setManageMode] = useState('');
-  const [manageDraft, setManageDraft] = useState({ title:'', body:'', category:'', reason:'', confirmation:'' });
+  const [manageDraft, setManageDraft] = useState({ title:'', body:'', category:'', confirmation:'' });
   const [manageError, setManageError] = useState('');
 
   useEffect(() => {
@@ -271,7 +271,7 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
     event.preventDefault(); if (busy || !post || manageDraft.confirmation !== 'HAPUS KIRIMAN') return;
     setBusy(true);setManageError('');
     try {
-      const result = await api(`/api/posts/${encodeURIComponent(post.id)}`, 'DELETE', {confirmation:manageDraft.confirmation,reason:manageDraft.reason});
+      const result = await api(`/api/posts/${encodeURIComponent(post.id)}`, 'DELETE', {confirmation:manageDraft.confirmation});
       update(current => ({posts:(current.posts||[]).filter(item=>item.id!==post.id)}));
       window.dispatchEvent(new CustomEvent('pfi:post-deleted',{detail:post.id}));
       setManageMode('');
@@ -323,8 +323,8 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
       </section>
       {data.account && (post.authorId === data.account.id || data.account.role === 'owner') && <section className="community-manage-actions" aria-label={t('Pengelolaan kiriman','Post management')}>
         {post.institution || source ? <button type="button" className="btn secondary" onClick={()=>go(`lembaga/${(source || post.institution).slug}`)}>{t('Kelola lewat halaman lembaga','Manage on institution page')}</button> : <>
-          {(data.account.role === 'owner' || !['pending','verified'].includes(post.status) || !['rukyat','penelitian'].includes(post.publicationKind || post.type)) && <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',reason:'',confirmation:''});setManageError('');setManageMode('edit')}}><Pencil size={16}/>{t('Edit kiriman','Edit post')}</button>}
-          <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',reason:'',confirmation:''});setManageError('');setManageMode('delete')}}><Trash2 size={16}/>{t('Hapus kiriman','Delete post')}</button>
+          {(data.account.role === 'owner' || !['pending','verified'].includes(post.status) || !['rukyat','penelitian'].includes(post.publicationKind || post.type)) && <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',confirmation:''});setManageError('');setManageMode('edit')}}><Pencil size={16}/>{t('Edit kiriman','Edit post')}</button>}
+          <button type="button" className="btn secondary" onClick={()=>{setManageDraft({title:post.title,body:post.body,category:post.category||'',confirmation:''});setManageError('');setManageMode('delete')}}><Trash2 size={16}/>{t('Hapus kiriman','Delete post')}</button>
         </>}
       </section>}
       {post.publicationKind === 'penelitian' && <div className="community-review-note">
@@ -338,7 +338,6 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
           <p>{manageMode === 'edit' ? t('Judul, isi dan kategori dapat diubah. Bukti observasi, waktu kegiatan, dan sumber tetap sebagaimana dilaporkan.','Title, text and category can change. Observation evidence, event time and source remain as recorded.') : t('Penghapusan permanen juga menghapus komentar dan lampiran.','Permanent deletion also removes comments and attachments.')}</p>
           <form onSubmit={manageMode==='edit'?savePostEdit:removePost}>
             {manageMode==='edit' ? <><label>{t('Judul','Title')}<input required minLength={3} maxLength={120} value={manageDraft.title} onChange={event=>setManageDraft({...manageDraft,title:event.target.value})}/></label><label>{t('Isi','Content')}<textarea required minLength={3} maxLength={4000} value={manageDraft.body} onChange={event=>setManageDraft({...manageDraft,body:event.target.value})}/></label><label>{t('Kategori','Category')}<select required value={manageDraft.category} onChange={event=>setManageDraft({...manageDraft,category:event.target.value})}><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en])=><option key={id} value={id}>{t(label,en)}</option>)}</select></label></> : <label>{t('Ketik HAPUS KIRIMAN untuk mengonfirmasi','Type HAPUS KIRIMAN to confirm')}<input required value={manageDraft.confirmation} onChange={event=>setManageDraft({...manageDraft,confirmation:event.target.value})} autoComplete="off"/></label>}
-            {data.account?.role === 'owner' && post.authorId !== data.account.id && <label>{t('Alasan tindakan owner (wajib)','Owner action reason (required)')}<textarea required minLength={8} maxLength={500} value={manageDraft.reason} onChange={event=>setManageDraft({...manageDraft,reason:event.target.value})}/></label>}
             {manageError && <p role="alert">{manageError}</p>}
             <button className={`btn ${manageMode==='delete'?'danger':'primary'}`} type="submit" disabled={busy || (manageMode==='delete' && manageDraft.confirmation!=='HAPUS KIRIMAN')}>{manageMode==='edit'?t('Simpan perubahan','Save changes'):t('Hapus permanen','Delete permanently')}</button>
           </form>

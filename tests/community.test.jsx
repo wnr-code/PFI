@@ -273,7 +273,25 @@ describe('Post management controls', () => {
     await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/own-post','DELETE',expect.objectContaining({confirmation:'HAPUS KIRIMAN'})));
     expect(go).toHaveBeenCalledWith('komunitas');
   });
-  it('requires a recorded reason when owner changes someone else’s post', async () => {
+  it('allows owner to delete someone else’s post without a reason but requires confirmation', async () => {
+    context.route='komunitas/other-post';context.data.account={id:'site-owner',role:'owner',name:'Owner'};
+    const other={...feedPosts[0],id:'other-post',authorId:'someone-else',category:'ilmu-falak'};
+    api.mockImplementation(async (path,method,body)=>{
+      if(path==='/api/posts/other-post' && method==='DELETE') return {ok:true};
+      if(path==='/api/posts/other-post') return other;
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText(other.body)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Hapus kiriman'}));
+    const dialog=screen.getByRole('dialog',{name:'Hapus kiriman'});
+    expect(within(dialog).queryByLabelText(/Alasan tindakan owner/)).toBeFalsy();
+    expect(within(dialog).getByRole('button',{name:'Hapus permanen'}).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText(/Ketik HAPUS KIRIMAN/),{target:{value:'HAPUS KIRIMAN'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Hapus permanen'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/other-post','DELETE',{confirmation:'HAPUS KIRIMAN'}));
+  });
+  it('allows owner to change someone else’s post without entering a reason', async () => {
     context.route='komunitas/other-post';context.data.account={id:'site-owner',role:'owner',name:'Owner'};
     const other={...feedPosts[0],id:'other-post',authorId:'someone-else',category:'ilmu-falak'};
     api.mockImplementation(async (path,method,body)=>{
@@ -286,9 +304,9 @@ describe('Post management controls', () => {
     fireEvent.click(screen.getByRole('button',{name:'Edit kiriman'}));
     const dialog=screen.getByRole('dialog',{name:'Edit kiriman'});
     fireEvent.change(within(dialog).getByLabelText('Isi'),{target:{value:'Perbaikan konten'}});
-    fireEvent.change(within(dialog).getByLabelText(/Alasan tindakan owner/),{target:{value:'Perbaikan keilmuan yang diperlukan'}});
+    expect(within(dialog).queryByLabelText(/Alasan tindakan owner/)).toBeFalsy();
     fireEvent.click(within(dialog).getByRole('button',{name:'Simpan perubahan'}));
-    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/other-post','PUT',expect.objectContaining({reason:'Perbaikan keilmuan yang diperlukan'})));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/other-post','PUT',expect.objectContaining({body:'Perbaikan konten'})));
   });
 });
 

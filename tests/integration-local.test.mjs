@@ -469,7 +469,7 @@ test('notifications are scoped to the account and link to real activity and publ
   } finally {db.close();}
 });
 
-test('authors edit/delete only their own ordinary posts, owner acts with reason and durable audit', async () => {
+test('authors edit/delete only their own ordinary posts, owner acts without a reason and leaves durable audit', async () => {
   const {db,call,objects}=await setup();
   try {
     for(const user of ['author','other','admin','site-owner']) await call('/api/session','GET',user);
@@ -486,19 +486,18 @@ test('authors edit/delete only their own ordinary posts, owner acts with reason 
     assert.equal(own.status,200,await own.clone().text());
     assert.equal((await own.json()).category,'arah-kiblat');
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM post_management_audit').get().n,0);
-    assert.equal((await call(`/api/posts/${id}`,'PUT','site-owner',edit)).status,400);
-    const ownerEdit=await call(`/api/posts/${id}`,'PUT','site-owner',{...edit,body:'Dikoreksi oleh pengelola',reason:'Memperbaiki konten keliru'});
+    assert.equal((await call(`/api/posts/${id}`,'PUT','site-owner',edit)).status,400); // unchanged content
+    const ownerEdit=await call(`/api/posts/${id}`,'PUT','site-owner',{...edit,body:'Dikoreksi oleh pengelola'});
     assert.equal(ownerEdit.status,200,await ownerEdit.clone().text());
     assert.equal((await ownerEdit.json()).authorId,'author');
     assert.equal(db.prepare("SELECT action,actor_id,author_id,outcome FROM post_management_audit WHERE post_id=?").get(id).actor_id,'site-owner');
     assert.equal((await call('/api/post-management/audit','GET','author')).status,403);
     const history=await (await call('/api/post-management/audit','GET','site-owner')).json();
-    assert.ok(history.some(row=>row.post_id===id&&row.reason==='Memperbaiki konten keliru'));
+    assert.ok(history.some(row=>row.post_id===id&&row.reason==='Tindakan pengelolaan oleh Developers PFI (tanpa alasan yang diisi)'));
     assert.equal(history[0].body,undefined);
     assert.equal((await call(`/api/posts/${id}`,'DELETE','other',{confirmation:'HAPUS KIRIMAN'})).status,403);
-    assert.equal((await call(`/api/posts/${id}`,'DELETE','site-owner',{confirmation:'HAPUS KIRIMAN'})).status,400);
-    assert.equal((await call(`/api/posts/${id}`,'DELETE','site-owner',{reason:'Pelanggaran pedoman keilmuan'})).status,400);
-    const removed=await call(`/api/posts/${id}`,'DELETE','site-owner',{confirmation:'HAPUS KIRIMAN',reason:'Pelanggaran pedoman keilmuan'});
+    assert.equal((await call(`/api/posts/${id}`,'DELETE','site-owner',{})).status,400);
+    const removed=await call(`/api/posts/${id}`,'DELETE','site-owner',{confirmation:'HAPUS KIRIMAN'});
     assert.equal(removed.status,200,await removed.clone().text());
     assert.equal((await call(`/api/posts/${id}`)).status,404);
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM post_management_audit WHERE post_id=? AND action='delete' AND outcome='completed'").get(id).n,1);
@@ -517,7 +516,7 @@ test('verified rukyat cannot be edited by author and owner edit revokes verifica
     db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('verified-report','author','Author','rukyat','Rukyat awal','Laporan awal','Tasikmalaya',JSON.stringify(details),null,'verified',new Date().toISOString());
     const edit={title:'Rukyat diperbaiki',body:'Catatan baru',category:'hisab-rukyat'};
     assert.equal((await call('/api/posts/verified-report','PUT','author',edit)).status,409);
-    const changed=await call('/api/posts/verified-report','PUT','site-owner',{...edit,reason:'Perbaikan setelah koreksi data'});
+    const changed=await call('/api/posts/verified-report','PUT','site-owner',edit);
     assert.equal(changed.status,200,await changed.clone().text());
     assert.equal((await changed.json()).status,'pending');
     assert.equal((await call('/api/posts/verified-report')).status,404);
@@ -591,7 +590,7 @@ test('authenticated CRUD does not run DDL against an already migrated D1 databas
     const {id}=await created.json();
     const edited=await call(`/api/posts/${id}`,'PUT','author',{title:'Judul baru',body:'Isi baru',category:'ilmu-falak'});
     assert.equal(edited.status,200,await edited.clone().text());
-    const changed=await call(`/api/posts/${id}`,'PUT','site-owner',{title:'Judul redaksi',body:'Isi baru',category:'ilmu-falak',reason:'Koreksi sumber resmi'});
+    const changed=await call(`/api/posts/${id}`,'PUT','site-owner',{title:'Judul redaksi',body:'Isi baru',category:'ilmu-falak'});
     assert.equal(changed.status,200,await changed.clone().text());
     assert.equal((await call('/api/post-management/audit','GET','site-owner')).status,200);
     const removed=await call(`/api/posts/${id}`,'DELETE','author',{confirmation:'HAPUS KIRIMAN'});
