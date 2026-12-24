@@ -21,7 +21,7 @@ jobs:
           import json, os, time, urllib.request, urllib.error, re
           endpoint = f"https://api.cloudflare.com/client/v4/accounts/{os.environ['CLOUDFLARE_ACCOUNT_ID']}/workers/observability/telemetry/query"
           now = int(time.time()*1000)
-          payload = {'queryId':'pfi-crud-diagnostic','timeframe':{'from':now-3*3600000,'to':now},'view':'events','limit':100,'parameters':{'filters':[{'key':'$metadata.message','operation':'includes','type':'string','value':'PFI Worker error'}],'filterCombination':'and'}}
+          payload = {'queryId':'pfi-crud-diagnostic','timeframe':{'from':now-24*3600000,'to':now},'view':'events','limit':100,'parameters':{'filters':[{'key':'$metadata.message','operation':'includes','type':'string','value':'PFI Worker error'}],'filterCombination':'and'}}
           request = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'},method='POST')
           try:
             with urllib.request.urlopen(request,timeout=40) as response: result=json.load(response)
@@ -37,6 +37,7 @@ jobs:
           print('::notice title=Matching error events::'+str(len(events)),flush=True)
           if isinstance(events,dict):
             print('::notice title=Event collection keys::'+str(list(events)),flush=True)
+            print('::notice title=Total matched events::'+str(events.get('count')),flush=True)
             events=events.get('events',list(events.values()))
           for item in events[:15]:
             print('::notice title=Event shape::'+str(list(item) if isinstance(item,dict) else type(item).__name__),flush=True)
