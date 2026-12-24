@@ -20,7 +20,7 @@ import {
 import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
 import {normalizeUsername,normalizeWhatsApp,effectiveRole} from '../worker/user-schema.js';
 import {
- FanpageError,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages,
+ FanpageError,ALL_PAGE_PERMISSIONS,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages,
  institutionPageView,listInstitutionPagePosts,updateInstitutionPage,createInstitutionPost,
  updateInstitutionPost,deleteInstitutionPost,listInstitutionManagers,setInstitutionManager,
  removeInstitutionManager,institutionOwnerDashboard,institutionPageForApplicationStatement,
@@ -196,8 +196,9 @@ export function createApi(db=database(),options={}){
    db.prepare('INSERT INTO institution_application_reviews (id,application_id,reviewer_user_id,decision,note,created) VALUES (?,?,?,?,?,?)').run(randomUUID(),application.id,req.user.id,decision,note,now);
    if(decision==='approved'){
     const partnerId=randomUUID();
-    db.prepare(`INSERT INTO partner_institutions (id,application_id,name,institution_type,region,official_contact,website,status,created,updated) VALUES (?,?,?,?,?,?,?,'active',?,?)`).run(partnerId,application.id,application.institution_name,application.institution_type,application.region,application.official_contact,application.website,now,now);
+    db.prepare(`INSERT INTO partner_institutions (id,application_id,name,institution_type,region,official_contact,website,status,coordinator_user_id,created,updated) VALUES (?,?,?,?,?,?,?,'active',?,?,?)`).run(partnerId,application.id,application.institution_name,application.institution_type,application.region,application.official_contact,application.website,application.applicant_user_id,now,now);
     db.prepare(`INSERT OR IGNORE INTO institution_pages (institution_id,slug,display_name,tagline,description,website,cover_url,avatar_url,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?)`).run(partnerId,institutionPageSlug(application.institution_name,partnerId),application.institution_name,'','',application.website,'','',now,now);
+    db.prepare(`INSERT INTO institution_page_managers (institution_id,user_id,permissions,created,updated) VALUES (?,?,?,?,?)`).run(partnerId,application.applicant_user_id,JSON.stringify(ALL_PAGE_PERMISSIONS),now,now);
    }
    db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}

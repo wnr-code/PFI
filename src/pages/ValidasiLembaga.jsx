@@ -63,7 +63,7 @@ export default function ValidasiLembaga(){
     <button className="btn secondary" disabled={busy===item.id} onClick={()=>decide(item,'revision')}>{t('Minta perbaikan','Request revision')}</button>
     <button className="btn danger" disabled={busy===item.id} onClick={()=>decide(item,'rejected')}>{t('Tolak pengajuan','Reject application')}</button>
    </div>
-   <p className="institution-prep-disclaimer">{t('Persetujuan hanya mencatat lembaga sebagai mitra PFI. Penunjukan koordinator lembaga merupakan tahap terpisah dan tidak mengubah role akun.','Approval registers the institution as a PFI partner only. Appointing an institution coordinator is a separate step and does not change account roles.')}</p>
+   <p className="institution-prep-disclaimer">{t('Persetujuan mencatat lembaga sebagai mitra PFI dan menetapkan pengaju sebagai koordinator/page admin fanpage. Role akun dan akses Superuser PFI tetap tidak berubah; penugasan page admin lain tetap oleh owner.','Approval registers the institution as a PFI partner and appoints the applicant as fanpage coordinator/page admin. Account roles and PFI Superuser access remain unchanged; other page admins are still assigned by the owner.')}</p>
   </article>)}</div>
  </div>;
 }

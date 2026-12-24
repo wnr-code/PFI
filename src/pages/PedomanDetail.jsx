@@ -143,7 +143,7 @@ function InstitutionPrepForm({t,lang,account,tell}){
    <b>{t('Status pengajuan: ','Application status: ')}{statusLabel[application.status]||application.status}</b>
    {application.review_note&&<p>{t('Catatan Tim Validasi: ','Validation Team note: ')}{application.review_note}</p>}
    {application.status==='pending'&&<p>{t('Pengajuan sudah tercatat. Tidak perlu mengirim ulang selama menunggu pemeriksaan.','Your application is recorded. Please do not resubmit while it is under review.')}</p>}
-   {application.status==='approved'&&<p>{t('Lembaga telah tercatat sebagai mitra. Penunjukan koordinator dilakukan melalui proses terpisah.','The institution is registered as a partner. Coordinator appointment is handled separately.')}</p>}
+   {application.status==='approved'&&<p>{t('Lembaga telah tercatat sebagai mitra. Akun pengaju ditetapkan sebagai koordinator/page admin fanpage; role akun tidak berubah.','The institution is registered as a partner. The applicant account is appointed as fanpage coordinator/page admin; the account role is unchanged.')}</p>}
    {application.status==='rejected'&&<p>{t('Pengajuan ini ditutup. Hubungi pengelola PFI untuk klarifikasi sebelum mengajukan kembali.','This application is closed. Contact PFI administrators for clarification before applying again.')}</p>}
   </div>}
   <form onSubmit={submitApplication} className="institution-prep-grid">
@@ -154,7 +154,7 @@ function InstitutionPrepForm({t,lang,account,tell}){
    </div>
   </form>
   {draft&&<div className="institution-draft-result"><label className="field"><span>{t('Draf untuk disalin','Draft to copy')}</span><textarea readOnly rows={9} value={draft} onFocus={event=>event.target.select()}/></label><button className="btn secondary" type="button" onClick={copyDraft}>{copied?<ClipboardCheck size={16}/>:<ClipboardCopy size={16}/>} {copied?t('Tersalin','Copied'):t('Salin draf','Copy draft')}</button></div>}
-  <p className="institution-prep-disclaimer"><Info size={15}/>{t('Jangan mengirim dokumen rahasia atau nomor identitas yang tidak diperlukan. Persetujuan kemitraan tidak otomatis menunjuk koordinator atau memberikan peran administrator.','Do not submit confidential documents or unnecessary identity numbers. Partnership approval does not automatically appoint a coordinator or grant administrator access.')}</p>
+  <p className="institution-prep-disclaimer"><Info size={15}/>{t('Jangan mengirim dokumen rahasia atau nomor identitas yang tidak diperlukan. Setelah persetujuan, akun pengaju menjadi koordinator/page admin fanpage lembaga, bukan owner/superuser PFI.','Do not submit confidential documents or unnecessary identity numbers. After approval, the applicant account becomes the institution fanpage coordinator/page admin, not a PFI owner/superuser.')}</p>
  </section>;
 }
 function PedomanPage({kind}){

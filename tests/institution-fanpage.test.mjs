@@ -130,7 +130,7 @@ test('additive migrations tolerate role indexes and pre-existing fanpage objects
   } finally { db.close(); }
 });
 
-test('owner approval creates a public fanpage and ordinary members can interact without approval', async () => {
+test('owner approval creates a fanpage and appoints the applicant without granting Superuser access', async () => {
   const { db, call } = await setup();
   try {
     for (const user of ['owner', 'member', 'applicant']) await call('/api/session', 'GET', user);
@@ -141,13 +141,28 @@ test('owner approval creates a public fanpage and ordinary members can interact 
     assert.equal(review.status, 200, await review.clone().text());
     const partner = db.prepare('SELECT * FROM partner_institutions WHERE application_id=?').get(application.id);
     assert.ok(partner);
+    assert.equal(partner.coordinator_user_id, 'applicant');
+    const applicantManager = db.prepare('SELECT * FROM institution_page_managers WHERE institution_id=? AND user_id=?').get(partner.id, 'applicant');
+    assert.ok(applicantManager);
+    assert.deepEqual(JSON.parse(applicantManager.permissions), ['profile', 'posts', 'comments']);
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='applicant'").get().role, 'observer');
+    assert.equal(db.prepare("SELECT is_owner FROM user_owner_flags WHERE user_id='applicant'").get(), undefined);
     const page = db.prepare('SELECT * FROM institution_pages WHERE institution_id=?').get(partner.id);
     assert.ok(page);
+
+    const applicantManage = await call(`/api/institution-pages/${page.slug}/manage`, 'GET', 'applicant');
+    assert.equal(applicantManage.status, 200, await applicantManage.clone().text());
+    const manageBody = await applicantManage.json();
+    assert.equal(manageBody.owner, false);
+    assert.deepEqual(manageBody.permissions, ['profile', 'posts', 'comments']);
+    assert.equal(Object.hasOwn(manageBody, 'managers'), false);
+    assert.equal((await call('/api/institution-owner', 'GET', 'applicant')).status, 403);
+    assert.equal((await call(`/api/institution-pages/${page.slug}/managers/member`, 'PUT', 'applicant', { permissions: ['posts'] })).status, 403);
 
     const directory = await call('/api/institution-pages');
     assert.equal(directory.status, 200);
     assert.ok((await directory.json()).pages.some((item) => item.slug === page.slug));
-    const created = await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'owner', {
+    const created = await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'applicant', {
       title: 'Panduan rukyat resmi', body: 'Informasi resmi dari lembaga mitra.', city: 'Tasikmalaya', type: 'panduan',
     });
     assert.equal(created.status, 201, await created.clone().text());
@@ -167,6 +182,44 @@ test('owner approval creates a public fanpage and ordinary members can interact 
     const guestDetail = await call(`/api/posts/${post.id}`);
     assert.equal(guestDetail.status, 200);
     assert.equal((await guestDetail.json()).comments[0].text, 'Terima kasih, informasi ini membantu.');
+  } finally { db.close(); }
+});
+
+test('coordinator migration backfills approved applicants and preserves explicit page permissions', async () => {
+  const { db, call } = await setup();
+  try {
+    for (const user of ['applicant', 'other']) await call('/api/session', 'GET', user);
+    const rows = [
+      { user: 'applicant', application: 'app-applicant', partner: 'partner-applicant' },
+      { user: 'other', application: 'app-other', partner: 'partner-other' },
+    ];
+    for (const row of rows) {
+      db.prepare(`INSERT INTO institution_applications
+        (id,applicant_user_id,institution_name,institution_type,region,representative_name,representative_position,official_contact,status,created,updated)
+        VALUES (?,?,?,?,?,?,?,?,'approved',?,?)`)
+        .run(row.application, row.user, `${row.user} Lembaga`, 'lainnya', 'Tasik', 'Perwakilan', 'Koordinator', `${row.user}@example.org`, '2026-01-01', '2026-01-01');
+      db.prepare(`INSERT INTO partner_institutions
+        (id,application_id,name,institution_type,region,official_contact,created,updated)
+        VALUES (?,?,?,?,?,?,?,?)`)
+        .run(row.partner, row.application, `${row.user} Lembaga`, 'lainnya', 'Tasik', `${row.user}@example.org`, '2026-01-01', '2026-01-01');
+    }
+    db.prepare(`INSERT INTO institution_page_managers
+      (institution_id,user_id,permissions,created,updated) VALUES (?,?,?,?,?)`)
+      .run('partner-applicant', 'applicant', '["posts"]', '2026-01-01', '2026-01-01');
+
+    const migration = await readFile(new URL('../migrations/0014_institution_coordinators.sql', import.meta.url), 'utf8');
+    db.exec(migration);
+    db.exec(migration);
+
+    for (const row of rows) {
+      assert.equal(db.prepare('SELECT coordinator_user_id FROM partner_institutions WHERE id=?').get(row.partner).coordinator_user_id, row.user);
+      assert.equal(db.prepare('SELECT role FROM users WHERE id=?').get(row.user).role, 'observer');
+      assert.equal(db.prepare('SELECT is_owner FROM user_owner_flags WHERE user_id=?').get(row.user), undefined);
+    }
+    assert.equal(db.prepare("SELECT permissions FROM institution_page_managers WHERE institution_id='partner-applicant' AND user_id='applicant'").get().permissions, '["posts"]');
+    assert.deepEqual(JSON.parse(db.prepare("SELECT permissions FROM institution_page_managers WHERE institution_id='partner-other' AND user_id='other'").get().permissions), ['profile', 'posts', 'comments']);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM institution_page_managers').get().count, 2);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });
 
