@@ -15,8 +15,11 @@ import {legacyGoogleProvisioner} from './legacy-google.mjs';
 import {legacyPostView,legacyPostViews,canAccessLegacyPost} from './post-security.mjs';
 import {googleFetchRequest,sendGoogleResponse} from './google-http.mjs';
 import {
-  beginGoogleLogin,googleCallback,googleSession,googleLogout,guardGoogleCsrf,findGoogleSessionUser,googleConfig,
+  beginGoogleLogin,googleCallback,googleSession,googleLogout,guardGoogleCsrf,findGoogleSessionUser,googleConfig,clearGoogleAuthCookies,
 } from '../worker/google-auth.js';
+import {
+  DeletionError,DELETE_CONFIRMATIONS,deleteAccount,deleteContent,ownerOverview,requireDeletionConfirmation,
+} from '../worker/deletion.js';
 import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
 import {normalizeUsername,normalizeWhatsApp,effectiveRole} from '../worker/user-schema.js';
 import {
@@ -89,12 +92,19 @@ export function createApi(db=database(),options={}){
   next();
  }catch(error){next(error);}});
  const runGoogle=handler=>async(req,res,next)=>{try{await sendGoogleResponse(res,await handler(googleFetchRequest(req)));}catch(error){next(error);}};
+ const sendDeletion=(req,res,payload,{clearCookies=false}={})=>{
+  const headers=clearCookies?clearGoogleAuthCookies(googleFetchRequest(req)):new Headers();
+  headers.set('content-type','application/json; charset=utf-8');headers.set('cache-control','no-store');
+  const status=payload?.databaseDeleted&&payload?.ok===false?202:200;
+  return sendGoogleResponse(res,new Response(JSON.stringify(payload),{status,headers}));
+ };
  app.get('/auth/google/start',runGoogle(request=>beginGoogleLogin(request,googleEnv)));
  app.get('/auth/google/callback',runGoogle(request=>googleCallback(request,googleEnv,googleDependencies)));
  app.get('/auth/google/session',runGoogle(request=>googleSession(request,googleEnv)));
  app.post('/auth/google/logout',runGoogle(request=>googleLogout(request,googleEnv)));
  const auth=(req,res,next)=>req.user?next():res.status(401).json({error:'Silakan masuk untuk menyimpan dan menerbitkan data.'});
  const reviewer=(req,res,next)=>canReviewPlatform(req.user)?next():res.status(403).json({error:'Tindakan ini khusus peninjau PFI atau owner.'});
+ const owner=(req,res,next)=>effectiveRole(req.user)==='owner'?next():res.status(403).json({error:'Hanya Owner yang dapat mengelola penghapusan akun dan konten.'});
  const throttle=(bucket,limit,window=900000)=>(req,res,next)=>{const k=bucket+':'+(req.user?.id||req.socket.remoteAddress||'local'),old=attempts.get(k),v=old&&old.until>Date.now()?old:{n:0,until:Date.now()+window};v.n++;attempts.set(k,v);return v.n<=limit?next():res.status(429).json({error:'Terlalu banyak permintaan. Coba lagi beberapa saat nanti.'});};
  function state(u){return u?{account:privateAccount(u),prefs:JSON.parse(u.prefs),groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(u.id).map(r=>r.group_id),history:db.prepare('SELECT result FROM calculations WHERE user_id=? ORDER BY created DESC LIMIT 100').all(u.id).map(r=>JSON.parse(r.result))}:{account:null};}
  app.get('/health',(req,res)=>{
@@ -107,6 +117,23 @@ export function createApi(db=database(),options={}){
   res.status(ready?200:503).json({status:ready?'ok':'degraded',storage:'sqlite',engine:'Astronomy Engine 2.1.19',authentication:google.configured?'google_direct_configured':google.clientConfigured?'missing_redirect_uri':'missing_configuration',schema:{ready:schemaReady,missingTables}});
  });
  app.get('/session',(req,res)=>res.json(state(req.user)));
+ app.get('/deletion/owner',auth,owner,async(req,res,next)=>{try{res.json(await ownerOverview(db,{profileTable:'accounts'}));}catch(error){next(error);}});
+ app.delete('/account',auth,async(req,res,next)=>{try{
+  requireDeletionConfirmation(req.body,DELETE_CONFIRMATIONS.self);
+  const result=await deleteAccount(db,{profileTable:'accounts',userId:req.user.id,storage:null,cascadeInstitutions:true});
+  await sendDeletion(req,res,{...result,sessionCleared:true},{clearCookies:true});
+ }catch(error){next(error);}});
+ app.delete('/users/:id',auth,owner,async(req,res,next)=>{try{
+  if(req.params.id===req.user.id)fail(409,'Gunakan penghapusan akun saya untuk akun yang sedang masuk.');
+  requireDeletionConfirmation(req.body,DELETE_CONFIRMATIONS.ownerUser);
+  const result=await deleteAccount(db,{profileTable:'accounts',userId:req.params.id,storage:null,cascadeInstitutions:false});
+  await sendDeletion(req,res,result);
+ }catch(error){next(error);}});
+ app.delete('/content/:entity/:id',auth,owner,async(req,res,next)=>{try{
+  requireDeletionConfirmation(req.body,DELETE_CONFIRMATIONS.ownerContent);
+  const result=await deleteContent(db,{profileTable:'accounts',entity:req.params.entity,id:req.params.id,storage:null});
+  await sendDeletion(req,res,result);
+ }catch(error){next(error);}});
  app.put('/preferences',auth,(req,res)=>{const p={...JSON.parse(req.user.prefs),...prefs(req.body)};db.prepare('UPDATE accounts SET prefs=? WHERE id=?').run(JSON.stringify(p),req.user.id);res.json({ok:true});});
  app.post('/profile/avatar',auth,express.raw({type:'multipart/form-data',limit:2*1024*1024+65536}),async(req,res)=>{
   const {bytes,mime}=await legacyAvatarUpload(req),updated=iso(),avatarUrl=`/api/avatars/${encodeURIComponent(req.user.id)}`;
@@ -313,5 +340,5 @@ app.get('/agendas',auth,(req,res)=>{const myGroups=db.prepare('SELECT group_id F
 app.get('/agendas/:id',auth,(req,res)=>{const a=db.prepare('SELECT a.*,u.name AS creator_name FROM agendas a JOIN accounts u ON u.id=a.created_by WHERE a.id=?').get(req.params.id);if(!a)fail(404,'Agenda tidak ditemukan.');const isMember=db.prepare('SELECT 1 FROM memberships WHERE group_id=? AND user_id=?').get(a.group_id,req.user.id);if(!isMember)fail(403,'Anda bukan anggota kelompok ini.');res.json({id:a.id,group:a.group_id,groupName:groups[a.group_id]?.name||a.group_id,title:a.title,body:a.body,date:a.date,location:a.location,createdBy:a.created_by,creatorName:a.creator_name,created:a.created});});
 app.post('/agendas',auth,(req,res)=>{const{group:groupId,title,body,date,location}=req.body;const gid=choice(groupId,Object.keys(groups));const t=text(title,130,3);const b=text(body,1000,3);const loc=text(location,100,0);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'1900-01-01'||date>'2099-12-31')fail(400,'Tanggal tidak valid.');const isMember=db.prepare('SELECT 1 FROM memberships WHERE group_id=? AND user_id=?').get(gid,req.user.id);if(!isMember)fail(403,'Anda bukan anggota kelompok ini.');const isCoord=db.prepare('SELECT 1 FROM group_coordinators WHERE group_id=? AND user_id=?').get(gid,req.user.id);if(!isCoord)fail(403,'Hanya koordinator yang dapat membuat agenda.');const id=randomUUID();db.prepare('INSERT INTO agendas VALUES(?,?,?,?,?,?,?,?)').run(id,gid,t,b,date,loc,req.user.id,iso());res.status(201).json({id,group:gid,title:t,body:b,date,location:loc,createdBy:req.user.id,creatorName:req.user.name,created:iso()});});
  app.delete('/agendas/:id',auth,(req,res)=>{const a=db.prepare('SELECT * FROM agendas WHERE id=?').get(req.params.id);if(!a)fail(404,'Agenda tidak ditemukan.');const isMember=db.prepare('SELECT 1 FROM memberships WHERE group_id=? AND user_id=?').get(a.group_id,req.user.id);const isCoord=db.prepare('SELECT 1 FROM group_coordinators WHERE group_id=? AND user_id=?').get(a.group_id,req.user.id);if(!isMember||!isCoord||a.created_by!==req.user.id)fail(403,'Hanya koordinator pembuat agenda yang masih menjadi anggota dapat menghapusnya.');db.prepare('DELETE FROM agendas WHERE id=?').run(req.params.id);res.json({ok:true});});
-app.use((req,res)=>res.status(404).json({error:'Layanan tidak ditemukan.'}));app.use((err,req,res,next)=>{if(res.headersSent)return next(err);const code=err.status||500;if(code===500)console.error('PFI API error:',err.message);res.status(code).json({error:code===500?'Layanan belum dapat menyelesaikan permintaan.':code===413?'Ukuran unggahan terlalu besar.':err.type==='entity.parse.failed'?'Data tidak valid.':err.message});});return app;
+app.use((req,res)=>res.status(404).json({error:'Layanan tidak ditemukan.'}));app.use((err,req,res,next)=>{if(res.headersSent)return next(err);const code=err.status||500;if(code===500)console.error('PFI API error:',err.message);const deletion=err instanceof DeletionError;res.status(code).json({error:code===500?'Layanan belum dapat menyelesaikan permintaan.':code===413?'Ukuran unggahan terlalu besar.':err.type==='entity.parse.failed'?'Data tidak valid.':err.message,...(deletion?{code:err.code,...err.details}:{})});});return app;
 }

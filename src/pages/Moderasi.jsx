@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePFI } from '../state.jsx';
 import { api } from '../lib/api.js';
+import DeletionManager from '../components/DeletionManager.jsx';
 import {
   CalendarDays, ClipboardList, FileText, MapPin, RefreshCw, ShieldCheck, UserRound,
 } from 'lucide-react';
@@ -115,6 +116,7 @@ export default function Moderasi() {
       <p>{t('Tinjau verifikasi akun pengamat dan laporan rukyat yang menunggu sebelum ditetapkan statusnya.', 'Review observer account verification and pending rukyat reports before setting their status.')}</p>
     </header>
     <div className="policy-boundary"><ClipboardList size={18} /><p>{t('Jangan meninjau pengajuan sendiri atau kasus dengan konflik kepentingan. Catatan pemeriksaan wajib disertakan.', 'Do not review your own submission or a case with a conflict of interest. A review note is required.')}</p></div>
+    <DeletionManager />
     <div className="validation-toolbar">
       <b>{t('Antrean moderasi', 'Moderation queue')} · {total}</b>
       <button type="button" className="btn secondary" onClick={load} disabled={loading || Boolean(busy)}><RefreshCw size={15} />{t('Muat ulang', 'Refresh')}</button>
