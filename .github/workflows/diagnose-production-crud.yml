@@ -1,0 +1,43 @@
+name: Diagnose Production CRUD (read only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  investigate:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    steps:
+      - name: Query recent Worker error categories without printing private logs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error, re
+          endpoint = f"https://api.cloudflare.com/client/v4/accounts/{os.environ['CLOUDFLARE_ACCOUNT_ID']}/workers/observability/telemetry/query"
+          now = int(time.time()*1000)
+          payload = {'queryId':'pfi-crud-diagnostic','timeframe':{'from':now-3*3600000,'to':now},'view':'events','limit':100,'parameters':{'filters':[{'key':'$metadata.message','operation':'includes','type':'string','value':'PFI Worker error'}],'filterCombination':'and'}}
+          request = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'],'Content-Type':'application/json'},method='POST')
+          try:
+            with urllib.request.urlopen(request,timeout=40) as response: result=json.load(response)
+          except urllib.error.HTTPError as error:
+            print('Observability API status:',error.code)
+            raise SystemExit(1)
+          if not result.get('success'):
+            print('Observability query not permitted:',[e.get('code') for e in result.get('errors',[])])
+            raise SystemExit(1)
+          data=result.get('result') or {}
+          print('Result fields:',list(data))
+          events=data.get('events') or []
+          print('Matching events:',len(events))
+          for item in events[:15]:
+            text=json.dumps(item,ensure_ascii=False)
+            # No raw requests, paths, account identifiers, email addresses or stack traces in public CI logs.
+            codes=re.findall(r'D1_ERROR|SQLITE_[A-Z_]+|database write limit|quota exceeded|database is locked|readonly|UNIQUE constraint|foreign key constraint|constraint failed|no such table|no such column|too many SQL variables|not authorized',text,re.I)
+            print('Error categories:',sorted(set(codes)) or ['unclassified'])
+          PY
