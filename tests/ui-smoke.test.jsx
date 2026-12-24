@@ -754,9 +754,11 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(await screen.findByText('Mind Hunter')).toBeTruthy();
     expect(document.querySelector('.owner-public-profile')).toBeTruthy();
     expect(document.querySelector('.owner-profile-hero')).toBeTruthy();
-    expect(document.querySelector('.owner-verification-badge')?.textContent).toMatch(/Owner \/ Superuser/);
+    expect(document.querySelector('.owner-verification-badge')?.textContent).toMatch(/Developers PFI/);
+    expect(document.querySelector('.developer-verified')).toBeTruthy();
+    expect(document.querySelector('.owner-profile-hero')?.textContent).not.toMatch(/Owner \/ Superuser/);
     expect(document.querySelector('.profile-cover')).toBeFalsy();
-    expect(document.querySelector('.profile-stat-strip')?.textContent).toMatch(/Owner/);
+    expect(document.querySelector('.profile-stat-strip')?.textContent).toMatch(/Developers PFI/);
     expect(screen.queryByText('Belum')).toBeFalsy();
     context.route = undefined;
   });

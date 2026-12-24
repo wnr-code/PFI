@@ -263,7 +263,8 @@ async function postIdentityColumns(env) {
   const result = await probe.all();
   const existing = new Set((result.results || []).map((column) => column.name));
   if (!existing.size) return { username: true, avatarUrl: true, coverTheme: true };
-  return { username: existing.has('username'), avatarUrl: existing.has('avatar_url'), coverTheme: existing.has('cover_theme') };
+  const ownerTable = await env.falaq.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='user_owner_flags'").first();
+  return { username: existing.has('username'), avatarUrl: existing.has('avatar_url'), coverTheme: existing.has('cover_theme'), ownerFlag: Boolean(ownerTable) };
 }
 
 function postIdentitySelect(alias, columns) {
@@ -317,6 +318,8 @@ async function postView(env, post, profile, { includeComments = true, includeAll
     'u.name AS name',
     columns.username ? 'u.username AS username' : '',
     columns.avatarUrl ? 'u.avatar_url AS avatar_url' : '',
+    'u.role AS role',
+    columns.ownerFlag ? "(SELECT is_owner FROM user_owner_flags WHERE user_id=u.id) AS is_owner" : '',
   ].filter(Boolean).join(',');
   const authorQuery = summary
     ? Promise.resolve(summary.author || null)
@@ -362,6 +365,7 @@ async function postView(env, post, profile, { includeComments = true, includeAll
     authorId: post.user_id,
     ...(authorUsername ? { authorUsername } : {}),
     ...(authorAvatarUrl ? { authorAvatarUrl } : {}),
+    ...(author && effectiveRole(author) === 'owner' ? { authorRole: 'owner' } : {}),
     type: post.type,
     title: post.title,
     body: post.body,
@@ -394,6 +398,8 @@ async function postViews(env, posts, profile, { identityColumns = null } = {}) {
     'u.id', 'u.name',
     columns.username ? 'u.username' : '',
     columns.avatarUrl ? 'u.avatar_url' : '',
+    'u.role',
+    columns.ownerFlag ? "(SELECT is_owner FROM user_owner_flags WHERE user_id=u.id) AS is_owner" : '',
   ].filter(Boolean).join(',');
   const [photos, likes, commentCounts, authors, liked] = await Promise.all([
     env.falaq.prepare(`SELECT id,post_id,sha256 FROM photos WHERE post_id IN (${idPlaceholders})`).bind(...ids).all(),
@@ -752,7 +758,7 @@ export default {
           account: {
             id: profile.id, name: profile.name, username: profile.username, email: profile.email,
             org: profile.org, bio: profile.bio, avatarUrl: profile.avatar_url, coverTheme: profile.cover_theme, role: effectiveRole(profile),
-            verification: profile.verification, reviewNote: profile.review_note,
+            verification: effectiveRole(profile) === 'owner' ? 'verified' : profile.verification, reviewNote: profile.review_note,
             whatsapp: profile.whatsapp || '', onboardingRequired: Boolean(profile.onboarding_required),
             created: profile.created,
           },
@@ -855,7 +861,10 @@ export default {
         const city = String(body.city || '').trim().slice(0, 100);
         if (!title || !content || !city) return fail(400, 'Judul, isi laporan, dan lokasi wajib diisi.');
         let details = {};
-        if (body.details && typeof body.details === 'object' && !Array.isArray(body.details)) details = body.details;
+        if (body.details && typeof body.details === 'object' && !Array.isArray(body.details)) details = { ...body.details };
+        // Never trust identity/type/category from caller-controlled metadata.
+        delete details.publicationKind;
+        delete details.category;
         if (type === 'rukyat') {
           const normalized = normalizeRukyatDetails(details);
           if (!normalized) {
@@ -877,7 +886,8 @@ export default {
           if (!observation) return fail(400, 'Data observasi astronomi tidak valid.');
           details = observation;
         }
-        if (body.publicationKind !== undefined && !(type === 'diskusi' && ['penelitian','artikel','observasi','agenda'].includes(body.publicationKind))) return fail(400, 'Jenis publikasi tidak valid.');
+        if (body.publicationKind === 'redaksi' && (effectiveRole(profile) !== 'owner' || body.groupId)) return fail(403, 'Hanya Developers PFI dapat menerbitkan redaksi publik.');
+        if (body.publicationKind !== undefined && !(type === 'diskusi' && ['penelitian','artikel','observasi','agenda','redaksi'].includes(body.publicationKind))) return fail(400, 'Jenis publikasi tidak valid.');
         if (body.publicationKind) details.publicationKind = body.publicationKind;
         if (body.category !== undefined && !validCommunityCategory(body.category)) return fail(400, 'Kategori bidang ilmu tidak valid.');
         if (body.category) details.category = body.category;
@@ -1181,7 +1191,7 @@ export default {
         return json({
           name: profile.name, username: profile.username, org: profile.org, bio: profile.bio,
           avatarUrl: profile.avatar_url || '', coverTheme: profile.cover_theme || 'orbit', role: effectiveRole(profile),
-          verification: profile.verification, created: profile.created,
+          verification: effectiveRole(profile) === 'owner' ? 'verified' : profile.verification, created: profile.created,
           contributions: Number(contribution?.total || 0),
         });
       }
@@ -1246,7 +1256,7 @@ export default {
         }
         const updated = await findUserProfile(env.falaq, profile.id);
         if (!updated) return fail(404, 'Profil tidak ditemukan.');
-        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: effectiveRole(updated), verification: updated.verification, reviewNote: updated.review_note, whatsapp: updated.whatsapp || '', onboardingRequired: Boolean(updated.onboarding_required), created: updated.created });
+        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: effectiveRole(updated), verification: effectiveRole(updated) === 'owner' ? 'verified' : updated.verification, reviewNote: updated.review_note, whatsapp: updated.whatsapp || '', onboardingRequired: Boolean(updated.onboarding_required), created: updated.created });
       }
 
       if (url.pathname === '/api/preferences' && request.method === 'PUT') {
@@ -1282,7 +1292,7 @@ export default {
       if (url.pathname === '/api/verification' && request.method === 'POST') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk untuk mengajukan verifikasi.');
-        if (['verified','pending'].includes(profile.verification)) return fail(409, 'Permohonan sudah diajukan atau disetujui.');
+        if (effectiveRole(profile) === 'owner' || ['verified','pending'].includes(profile.verification)) return fail(409, 'Permohonan sudah diajukan atau disetujui.');
         const body = await request.json().catch(() => null);
         const evidence = typeof body?.evidence === 'string' ? body.evidence.trim() : '';
         if (evidence.length < 20 || evidence.length > 1000) return fail(400, 'Keterangan bukti harus 20–1.000 karakter.');

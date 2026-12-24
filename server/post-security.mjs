@@ -41,7 +41,7 @@ function legacyIdentityColumns(db) {
   try {
     const rows = db.prepare('PRAGMA table_info(accounts)').all();
     const names = new Set((Array.isArray(rows) ? rows : []).map((column) => column.name));
-    return { username: names.has('username'), avatarUrl: names.has('avatar_url') };
+    return { username: names.has('username'), avatarUrl: names.has('avatar_url'), role: names.has('role'), ownerFlag: names.has('is_owner') };
   } catch {
     // Lightweight SQLite-compatible adapters may not expose PRAGMA. The
     // original name-only shape is still safe and works on older schemas.
@@ -54,6 +54,8 @@ function legacyIdentityFields(columns, alias = '') {
     `${alias}id`, `${alias}name`,
     columns.username ? `${alias}username` : '',
     columns.avatarUrl ? `${alias}avatar_url` : '',
+    columns.role ? `${alias}role` : '',
+    columns.ownerFlag ? `${alias}is_owner` : '',
   ].filter(Boolean).join(',');
 }
 
@@ -100,6 +102,7 @@ export function legacyPostView(db, post, user, { includeComments = true, include
     authorId: post.user_id,
     ...(authorUsername ? { authorUsername } : {}),
     ...(authorAvatarUrl ? { authorAvatarUrl } : {}),
+    ...(author && effectiveRole(author) === 'owner' ? { authorRole: 'owner' } : {}),
     type: post.type,
     title: post.title,
     body: post.body,
