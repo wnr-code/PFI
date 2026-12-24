@@ -33,6 +33,7 @@ export const navMore = [
   ['kalkulator', 'Kalkulator Falaq', 'Falaq Calculator', Calculator],
   ['lembaga-owner', 'Owner Lembaga', 'Institution Owner', ShieldCheck],
   ['validasi-lembaga', 'Validasi Lembaga', 'Institution Validation', ShieldCheck],
+  ['moderasi', 'Moderasi', 'Moderation', ShieldCheck],
 ];
 
 function Observatory() {
@@ -85,6 +86,14 @@ export function Sidebar() {
       </a>
     ));
 
+  const internalLinks = navMore
+    .filter(([id]) => ['lembaga-owner', 'validasi-lembaga', 'moderasi'].includes(id))
+    .filter(([id]) => {
+      const role = data.account?.role;
+      if (id === 'lembaga-owner') return role === 'owner';
+      return ['reviewer', 'admin', 'owner'].includes(role);
+    });
+
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       <a
@@ -115,6 +124,8 @@ export function Sidebar() {
       <nav aria-label={t('Navigasi utama', 'Main navigation')}>
         <div className="nav-label">{t('MENU UTAMA', 'MAIN MENU')}</div>
         {links(navMain)}
+        {internalLinks.length > 0 && <div className="nav-label">{t('ALAT INTERNAL', 'INTERNAL TOOLS')}</div>}
+        {links(internalLinks)}
       </nav>
       <div className="side-bottom">
         <Observatory />

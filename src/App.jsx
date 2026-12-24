@@ -24,6 +24,7 @@ import KalkulatorLapangan from './pages/KalkulatorLapangan.jsx';
 import Pengaturan from './pages/Pengaturan.jsx';
 import AjukanLembaga from './pages/AjukanLembaga.jsx';
 import ValidasiLembaga from './pages/ValidasiLembaga.jsx';
+import Moderasi from './pages/Moderasi.jsx';
 import LembagaFalaq from './pages/LembagaFalaq.jsx';
 import { PedomanKeanggotaan, PedomanLembaga, PedomanVerifikasi, PedomanKeahlian, PedomanRukyat, PedomanEtika } from './pages/PedomanDetail.jsx';
 
@@ -43,6 +44,7 @@ const routes = {
   pengaturan: Pengaturan,
   'ajukan-lembaga': AjukanLembaga,
   'validasi-lembaga': ValidasiLembaga,
+  moderasi: Moderasi,
   lembaga: LembagaFalaq,
   'lembaga-owner': LembagaFalaq,
   'pedoman-keanggotaan': PedomanKeanggotaan,

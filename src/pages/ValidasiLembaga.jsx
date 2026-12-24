@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useState} from 'react';
-import {usePFI} from '../state.jsx';
+import {usePFI,go} from '../state.jsx';
 import {api} from '../lib/api.js';
 import {ShieldCheck,RefreshCw,Building2,MapPin,UserRound,Mail,Globe,ClipboardList} from 'lucide-react';
 
@@ -40,7 +40,7 @@ export default function ValidasiLembaga(){
  };
  if(!allowed)return <div className="page-wrap"><section className="card"><div className="card-body"><h2>{t('Akses terbatas','Restricted access')}</h2><p>{t('Halaman ini hanya untuk anggota Tim Validasi PFI, administrator platform, atau owner/superuser.','This page is only for PFI Validation Team members, platform administrators, or the owner/superuser.')}</p></div></section></div>;
  return <div className="page-wrap pfi-policy-page">
-  <header className="policy-hero"><div className="policy-hero-icon"><ShieldCheck size={23}/></div><div className="eyebrow"><i/>{t('DASHBOARD INTERNAL','INTERNAL DASHBOARD')}</div><h1>{t('Validasi Lembaga Mitra','Partner Institution Validation')}</h1><p>{t('Periksa identitas lembaga, kecocokan perwakilan, dan informasi pengajuan sebelum menetapkan keputusan.','Review institution identity, representative authority, and application details before making a decision.')}</p></header>
+  <header className="policy-hero"><div className="policy-hero-icon"><ShieldCheck size={23}/></div><div className="eyebrow"><i/>{t('DASHBOARD INTERNAL','INTERNAL DASHBOARD')}</div><h1>{t('Validasi Lembaga Mitra','Partner Institution Validation')}</h1><p>{t('Periksa identitas lembaga, kecocokan perwakilan, dan informasi pengajuan sebelum menetapkan keputusan.','Review institution identity, representative authority, and application details before making a decision.')}</p><button type="button" className="btn secondary" onClick={()=>go('moderasi')}>{t('Buka moderasi platform','Open platform moderation')}</button></header>
   <div className="policy-boundary"><ClipboardList size={18}/><p>{t('Pemeriksaan ini terpisah dari moderasi laporan rukyat dan verifikasi akun pengamat. Jangan menyetujui pengajuan sendiri atau kasus yang memiliki konflik kepentingan.','This review is separate from rukyat report moderation and observer account verification. Do not approve your own application or a case involving a conflict of interest.')}</p></div>
   <div className="validation-toolbar"><b>{t('Antrean pengajuan','Application queue')} · {items.length}</b><button className="btn secondary" onClick={load} disabled={loading}><RefreshCw size={15}/>{t('Muat ulang','Refresh')}</button></div>
   {loading&&<div className="card"><div className="card-body">{t('Memuat pengajuan…','Loading applications…')}</div></div>}
