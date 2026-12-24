@@ -290,6 +290,17 @@ export function createApi(db=database(),options={}){
  app.put('/institution-pages/:slug',async(req,res)=>{
   const page=await updateInstitutionPage(falaq,req.user,req.params.slug,req.body);res.json({page:institutionPageView(page)});
  });
+ app.get('/community-events',(req,res)=>{
+  const limit=Math.min(50,Math.max(1,Number(req.query.limit)||20));
+  const before=String(req.query.before||'');
+  if(before&&!/^[a-zA-Z0-9_-]{1,80}$/.test(before))fail(400,'Cursor kegiatan tidak valid.');
+  const condition="COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='agenda'";
+  const cursor=before?db.prepare(`SELECT id,created FROM posts WHERE id=? AND ${condition}`).get(before):null;
+  if(before&&!cursor)fail(400,'Cursor kegiatan tidak valid.');
+  const rows=cursor?db.prepare(`SELECT * FROM posts WHERE ${condition} AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT ?`).all(cursor.created,cursor.created,cursor.id,limit+1):db.prepare(`SELECT * FROM posts WHERE ${condition} ORDER BY created DESC,id DESC LIMIT ?`).all(limit+1);
+  const selected=rows.slice(0,limit);
+  res.json({events:postViews(selected,null),nextCursor:rows.length>limit?selected.at(-1).id:null});
+ });
  app.get('/community-events/organizers',auth,(req,res)=>{
   const allowed=canManagePlatform(req.user)?Object.keys(groups):db.prepare('SELECT group_id FROM group_coordinators WHERE user_id=?').all(req.user.id).map(row=>row.group_id);
   res.json(allowed.filter(id=>groups[id]).map(id=>({id,name:groups[id].name})));
@@ -344,8 +355,29 @@ export function createApi(db=database(),options={}){
  app.post('/posts/:id/comments',auth,throttle('comment',60),findPost,(req,res)=>{const value=text(req.body.text,1400,1);db.prepare('INSERT INTO comments VALUES(?,?,?,?,?)').run(randomUUID(),req.post.id,req.user.id,value,iso());res.status(201).json(postView(req.post,req.user));});
  app.post('/groups/:id',auth,(req,res)=>{const id=choice(req.params.id,Object.keys(groups));if(req.body.join===true)db.prepare('INSERT OR IGNORE INTO memberships VALUES(?,?)').run(id,req.user.id);else{db.exec('BEGIN');try{db.prepare('DELETE FROM memberships WHERE group_id=? AND user_id=?').run(id,req.user.id);db.prepare('DELETE FROM group_coordinators WHERE group_id=? AND user_id=?').run(id,req.user.id);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}}res.json({groups:db.prepare('SELECT group_id FROM memberships WHERE user_id=?').all(req.user.id).map(r=>r.group_id)});});
  app.post('/verification',auth,throttle('verify',4,3600000),(req,res)=>{if(['verified','pending'].includes(req.user.verification))fail(409,'Permohonan sudah diajukan atau disetujui.');db.prepare("UPDATE accounts SET verification='pending',evidence=?,review_note='' WHERE id=?").run(text(req.body.evidence,1000,20),req.user.id);res.json({status:'pending'});});
- app.get('/moderation',auth,reviewer,(req,res)=>res.json({accounts:db.prepare("SELECT id,name,org,evidence FROM accounts WHERE verification='pending'").all(),posts:db.prepare("SELECT * FROM posts WHERE type='rukyat' AND status='pending'").all().map(p=>postView(p,req.user))}));
- app.post('/moderation/:entity/:id',auth,reviewer,(req,res)=>{const entity=choice(req.params.entity,['accounts','posts']),id=req.params.id,decision=choice(req.body.decision,['verified','revision']),note=text(req.body.note,1000,8),table=entity==='accounts'?'accounts':'posts',col=entity==='accounts'?'verification':'status',item=db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(id);if(!item||item[col]!=='pending')fail(409,'Pengajuan tidak lagi menunggu tinjauan.');if((entity==='accounts'?id:item.user_id)===req.user.id)fail(403,'Peninjau tidak dapat menyetujui pengajuannya sendiri.');db.exec('BEGIN');try{db.prepare(`UPDATE ${table} SET ${col}=?,review_note=? WHERE id=?`).run(decision,note,id);db.prepare('INSERT INTO reviews VALUES(?,?,?,?,?,?,?)').run(randomUUID(),req.user.id,entity,id,decision,note,iso());db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}res.json({ok:true});});
+ app.put('/posts/:id/research',auth,(req,res)=>{
+  const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
+  let details={};try{details=JSON.parse(post?.details||'{}');}catch{}
+  if(!post||post.user_id!==req.user.id||post.type!=='diskusi'||details.publicationKind!=='penelitian')fail(403,'Hanya penulis yang dapat memperbaiki penelitian.');
+  if(!['','revision'].includes(post.status))fail(409,'Penelitian sedang ditelaah atau sudah ditelaah.');
+  const title=text(req.body?.title,120,3),body=text(req.body?.body,4000,3);
+  if(!validCommunityCategory(req.body?.category))fail(400,'Kategori penelitian tidak valid.');
+  details.category=req.body.category;
+  const result=db.prepare('UPDATE posts SET title=?,body=?,details=? WHERE id=? AND status=?').run(title,body,JSON.stringify(details),post.id,post.status);
+  if(!result.changes)fail(409,'Status penelitian berubah. Muat ulang halaman.');
+  res.json(postView({...post,title,body,details:JSON.stringify(details)},req.user));
+ });
+ app.post('/posts/:id/research-review',auth,(req,res)=>{
+  const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
+  let details={};try{details=JSON.parse(post?.details||'{}');}catch{}
+  if(!post||post.user_id!==req.user.id||post.group_id||post.type!=='diskusi'||details.publicationKind!=='penelitian')fail(403,'Hanya penulis penelitian publik dapat mengajukan penelaahan.');
+  if(!['','revision'].includes(post.status))fail(409,'Penelitian ini sudah diajukan atau ditelaah.');
+  const result=db.prepare("UPDATE posts SET status='pending',review_note='' WHERE id=? AND status=?").run(post.id,post.status);
+  if(!result.changes)fail(409,'Status penelitian berubah. Muat ulang halaman.');
+  res.json(postView({...post,status:'pending',review_note:''},req.user));
+ });
+ app.get('/moderation',auth,reviewer,(req,res)=>res.json({accounts:db.prepare("SELECT id,name,org,evidence FROM accounts WHERE verification='pending'").all(),posts:db.prepare("SELECT * FROM posts WHERE status='pending' AND (type='rukyat' OR (type='diskusi' AND COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='penelitian'))").all().map(p=>postView(p,req.user))}));
+ app.post('/moderation/:entity/:id',auth,reviewer,(req,res)=>{const entity=choice(req.params.entity,['accounts','posts']),id=req.params.id,decision=choice(req.body.decision,['verified','revision']),note=text(req.body.note,1000,8),table=entity==='accounts'?'accounts':'posts',col=entity==='accounts'?'verification':'status',item=db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(id);if(!item||item[col]!=='pending')fail(409,'Pengajuan tidak lagi menunggu tinjauan.');if(entity==='posts'){let details={};try{details=JSON.parse(item.details||'{}');}catch{}if(item.type!=='rukyat'&&!(item.type==='diskusi'&&!item.group_id&&details.publicationKind==='penelitian'))fail(400,'Jenis kiriman tidak dapat ditelaah.');}if((entity==='accounts'?id:item.user_id)===req.user.id)fail(403,'Peninjau tidak dapat menyetujui pengajuannya sendiri.');db.exec('BEGIN');try{db.prepare(`UPDATE ${table} SET ${col}=?,review_note=? WHERE id=?`).run(decision,note,id);db.prepare('INSERT INTO reviews VALUES(?,?,?,?,?,?,?)').run(randomUUID(),req.user.id,entity,id,decision,note,iso());db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}res.json({ok:true});});
  app.get('/groups',(req,res)=>res.json(Object.entries(groups).map(([id,g])=>({id,...g,members:db.prepare('SELECT COUNT(*) AS n FROM memberships WHERE group_id=?').get(id).n}))));
 app.get('/groups/:id/members',auth,(req,res)=>{
  const id=choice(req.params.id,Object.keys(groups));

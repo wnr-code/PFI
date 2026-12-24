@@ -146,7 +146,7 @@ export function PostCard({ post, onLike, onComments, onShare, busy }) {
       <button type="button" onClick={() => onComments(post)}><MessageCircle size={14}/>{communityCommentCount(post)} {t('komentar', 'comments')}</button>
     </div>
     <footer className="community-post-footer">
-      <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{t('Terverifikasi', 'Verified')}</span> : post.type === 'rukyat' && post.status === 'pending' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
+      <div>{post.status === 'verified' ? <span className="post-status verified"><CheckCircle2 size={13}/>{post.publicationKind === 'penelitian' ? t('Ditelaah', 'Reviewed') : t('Terverifikasi', 'Verified')}</span> : post.publicationKind === 'penelitian' && post.status === 'pending' ? <span className="post-status pending">{t('Menunggu telaah', 'Awaiting review')}</span> : post.type === 'rukyat' && post.status === 'pending' ? <span className="post-status pending">{t('Dalam tinjauan', 'Under review')}</span> : null}</div>
       <div className="community-post-actions">
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} aria-label={t('Sukai kiriman', 'Like post')} onClick={like} disabled={busy}><Heart size={17} fill={post.liked ? 'currentColor' : 'none'}/><span>{post.likes || 0}</span></button>
         <button type="button" aria-label={t('Buka komentar', 'Open comments')} onClick={() => onComments(post)}><MessageCircle size={17}/><span>{communityCommentCount(post)}</span></button>
@@ -164,6 +164,8 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [loadingAllComments, setLoadingAllComments] = useState(false);
+  const [editingResearch, setEditingResearch] = useState(false);
+  const [researchDraft, setResearchDraft] = useState({ title:'', body:'', category:'' });
 
   useEffect(() => {
     let cancelled = false;
@@ -224,6 +226,25 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
     finally { setBusy(false); }
   };
 
+  const saveResearch = async (event) => {
+    event.preventDefault();setBusy(true);
+    try {
+      applyPost(await api(`/api/posts/${encodeURIComponent(post.id)}/research`, 'PUT', researchDraft));
+      setEditingResearch(false);tell(t('Penelitian diperbarui.','Research updated.'));
+    } catch (error) { tell(error.message || t('Perubahan gagal disimpan.','Could not save changes.')); }
+    finally { setBusy(false); }
+  };
+
+  const requestResearchReview = async () => {
+    if (busy || !post) return;
+    setBusy(true);
+    try {
+      applyPost(await api(`/api/posts/${encodeURIComponent(post.id)}/research-review`, 'POST', {}));
+      tell(t('Penelitian diajukan untuk penelaahan.','Research submitted for review.'));
+    } catch (error) { tell(error.message || t('Pengajuan telaah gagal.','Could not request review.')); }
+    finally { setBusy(false); }
+  };
+
   const submitComment = async (event) => {
     event.preventDefault();
     if (!data.account) { open('auth'); return; }
@@ -246,8 +267,20 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} onClick={like} disabled={busy}><Heart size={19} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</button>
         <span><MessageCircle size={19}/>{communityCommentCount(post)} {t('komentar', 'comments')}</span>
         <button type="button" className="community-share-post" aria-label={t('Bagikan postingan', 'Share post')} onClick={share}><Share2 size={18}/>{t('Bagikan', 'Share')}</button>
-        {post.status === 'verified' && <span className="post-status verified"><CheckCircle2 size={14}/>{t('Terverifikasi', 'Verified')}</span>}
+        {post.status === 'verified' && <span className="post-status verified"><CheckCircle2 size={14}/>{post.publicationKind === 'penelitian' ? t('Ditelaah', 'Reviewed') : t('Terverifikasi', 'Verified')}</span>}
       </section>
+      {post.publicationKind === 'penelitian' && <div className="community-review-note">
+        {post.authorId === data.account?.id && ['', 'revision'].includes(post.status) && !editingResearch && <button type="button" className="btn secondary" onClick={()=>{setResearchDraft({title:post.title,body:post.body,category:post.category||''});setEditingResearch(true)}}>{t('Perbaiki naskah','Edit research')}</button>}
+        {editingResearch && <form className="knowledge-event-form" onSubmit={saveResearch}>
+          <label>{t('Judul','Title')}<input required minLength={3} maxLength={120} value={researchDraft.title} onChange={e=>setResearchDraft({...researchDraft,title:e.target.value})}/></label>
+          <label>{t('Kategori','Category')}<select required value={researchDraft.category} onChange={e=>setResearchDraft({...researchDraft,category:e.target.value})}><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en])=><option value={id} key={id}>{t(label,en)}</option>)}</select></label>
+          <label>{t('Isi penelitian','Research text')}<textarea required minLength={3} maxLength={4000} value={researchDraft.body} onChange={e=>setResearchDraft({...researchDraft,body:e.target.value})}/></label>
+          <button type="submit" className="btn primary" disabled={busy}>{t('Simpan perbaikan','Save changes')}</button><button type="button" className="btn secondary" onClick={()=>setEditingResearch(false)}>{t('Batal','Cancel')}</button>
+        </form>}
+        {post.authorId === data.account?.id && ['', 'revision'].includes(post.status) && !post.group && !editingResearch && <button type="button" className="btn secondary" disabled={busy} onClick={requestResearchReview}>{t('Ajukan telaah penelitian','Request research review')}</button>}
+        {post.status === 'pending' && <p>{t('Menunggu telaah keilmuan; publikasi ini belum ditelaah.','Awaiting academic review; this publication has not been reviewed.')}</p>}
+        {post.status === 'revision' && <p>{t('Peninjau meminta perbaikan. Penulis dapat mengajukan ulang setelah memperbaiki naskah.','Revisions requested. The author may resubmit after updating the work.')}</p>}
+      </div>}
       <section className="community-comments" aria-label={inSheet ? t('Komentar', 'Comments') : undefined} aria-labelledby={inSheet ? undefined : 'community-comments-title'}>
         {!inSheet && <header><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comments-title">{t('Komentar', 'Comments')}</h2></div><MessageCircle size={21}/></header>}
         <div className="community-comment-list">
@@ -312,6 +345,10 @@ function CommunityFeed() {
   const [rukyat, setRukyat] = useState(() => blankRukyat(loc));
   const [observation, setObservation] = useState(() => blankObservation(loc));
   const [organizers, setOrganizers] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [eventCursor, setEventCursor] = useState(null);
+  const [eventLoading, setEventLoading] = useState(false);
+  const [eventLoadError, setEventLoadError] = useState('');
   const [eventOpen, setEventOpen] = useState(false);
   const [eventBusy, setEventBusy] = useState(false);
   const [eventError, setEventError] = useState('');
@@ -348,6 +385,17 @@ function CommunityFeed() {
     return () => { active = false; };
   }, [data.account?.id]);
 
+  const loadEvents = async (before = '') => {
+    setEventLoading(true); setEventLoadError('');
+    try {
+      const result = await api(`/api/community-events${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+      setEvents(current => before ? [...current, ...(result.events || []).filter(item => !current.some(existing => existing.id === item.id))] : (result.events || []));
+      setEventCursor(result.nextCursor || null);
+    } catch (error) { setEventLoadError(error.message || t('Gagal memuat kegiatan.','Could not load events.')); }
+    finally { setEventLoading(false); }
+  };
+  useEffect(() => { if (section === 'agenda') loadEvents(); }, [section]);
+
   const createEvent = async (event) => {
     event.preventDefault();
     setEventBusy(true); setEventError('');
@@ -356,7 +404,7 @@ function CommunityFeed() {
       const body = { type:'diskusi', publicationKind:'agenda', category:eventForm.category, title:eventForm.title.trim(), body:eventForm.body.trim(), city:loc.city,
         details:{ eventAt:time.observedAt, eventLocation:eventForm.location.trim(), organizerGroup:eventForm.group } };
       const created = await api('/api/posts','POST',body);
-      setPosts(current => [created,...current]); setEventForm({group:'',title:'',body:'',category:'',at:'',location:''}); setEventOpen(false);
+      setPosts(current => [created,...current]); setEvents(current => [created,...current.filter(item=>item.id!==created.id)]); setEventForm({group:'',title:'',body:'',category:'',at:'',location:''}); setEventOpen(false);
       tell(t('Kegiatan publik diterbitkan.','Public event published.'));
     } catch (error) { setEventError(error.message || t('Kegiatan gagal disimpan.','Could not save the event.')); }
     finally { setEventBusy(false); }
@@ -530,8 +578,11 @@ function CommunityFeed() {
           {eventError && <p role="alert">{eventError}</p>}
           <button type="submit" className="btn primary" disabled={eventBusy}>{t('Terbitkan kegiatan','Publish event')}</button>
         </form>}
-        <div className="knowledge-agendas">{posts.filter(post=>post.publicationKind==='agenda').sort((a,b)=>String(a.eventAt).localeCompare(String(b.eventAt))).map(post=><article key={post.id}><b>{post.title}</b><span>{post.eventAt ? new Date(post.eventAt).toLocaleString(lang==='en'?'en-GB':'id-ID') : ''} · {post.eventLocation}</span><p>{post.body}</p><button type="button" onClick={()=>go(`komunitas/${post.id}`)}>{t('Lihat kegiatan','View event')}<ChevronRight size={16}/></button></article>)}</div>
-        {!posts.some(post=>post.publicationKind==='agenda') && <p className="knowledge-empty">{t('Belum ada kegiatan publik.','No public events yet.')}</p>}
+        <div className="knowledge-agendas">{[...events].sort((a,b)=>String(a.eventAt).localeCompare(String(b.eventAt))).map(post=><article key={post.id}><b>{post.title}</b><span>{post.eventAt ? new Date(post.eventAt).toLocaleString(lang==='en'?'en-GB':'id-ID') : ''} · {post.eventLocation}</span><p>{post.body}</p><button type="button" onClick={()=>go(`komunitas/${post.id}`)}>{t('Lihat kegiatan','View event')}<ChevronRight size={16}/></button></article>)}</div>
+        {eventLoadError && <p role="alert">{eventLoadError} <button type="button" onClick={()=>loadEvents()}>{t('Coba lagi','Retry')}</button></p>}
+        {!eventLoading && !eventLoadError && events.length===0 && <p className="knowledge-empty">{t('Belum ada kegiatan publik.','No public events yet.')}</p>}
+        {eventLoading && <p role="status">{t('Memuat kegiatan…','Loading events…')}</p>}
+        {eventCursor && <button type="button" className="btn secondary" disabled={eventLoading} onClick={()=>loadEvents(eventCursor)}>{t('Muat kegiatan lainnya','Load more events')}</button>}
         {data.account && (data.agendas || []).length > 0 && <details><summary>{t('Agenda privat kelompok saya','My private group agendas')}</summary><div className="knowledge-agendas">{data.agendas.map(agenda=><article key={agenda.id}><b>{agenda.title}</b><span>{agenda.date} · {agenda.location}</span><p>{agenda.body}</p></article>)}</div></details>}
       </>}
 

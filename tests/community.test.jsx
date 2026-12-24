@@ -44,6 +44,8 @@ beforeEach(() => {
   api.mockImplementation(async (path, method = 'GET', body = null) => {
     if (path === '/api/posts' && method === 'GET') return feedPosts;
     if (path === '/api/groups') return [];
+    if (path === '/api/community-events') return { events: [], nextCursor: null };
+    if (path === '/api/community-events/organizers') return [];
     if (path === '/api/posts' && method === 'POST') return { ...body, id: 'new-post', author: 'Penguji', date: new Date().toISOString(), likes: 0, liked: false, comments: [] };
     if (path === '/api/posts/post-1') return feedPosts[0];
     if (path === '/api/posts/post-1/like') return { ...feedPosts[0], liked: body.liked, likes: body.liked ? 5 : 4 };
@@ -164,7 +166,7 @@ describe('Community API-backed interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kelompok & Lembaga/ }));
     expect(screen.getByRole('button', { name: /Direktori lembaga/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Agenda & Kegiatan/ }));
-    expect(screen.getByText('Belum ada kegiatan publik.')).toBeTruthy();
+    expect(await screen.findByText('Belum ada kegiatan publik.')).toBeTruthy();
     expect(document.querySelector('.community-stories')).toBeNull();
     expect(document.querySelector('.community-quick-composer')).toBeNull();
   });
@@ -190,4 +192,42 @@ describe('Community API-backed interactions', () => {
     expect(context.open).not.toHaveBeenCalled();
   });
 
+});
+
+describe('Research review and public event archive', () => {
+  it('lets the author revise and request a review without implying approval', async () => {
+    context.route = 'komunitas/research-1';
+    const research = { ...feedPosts[0], id:'research-1', authorId:'user-1', title:'Penelitian awal', body:'Metode awal', category:'arah-kiblat', publicationKind:'penelitian', status:'revision', reviewNote:'Perlu sumber data lebih lengkap.' };
+    api.mockImplementation(async (path, method, body) => {
+      if (path === '/api/posts/research-1') return research;
+      if (path === '/api/posts/research-1/research' && method === 'PUT') return { ...research,...body };
+      if (path === '/api/posts/research-1/research-review' && method === 'POST') return { ...research,status:'pending',reviewNote:'' };
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText('Perlu sumber data lebih lengkap.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Perbaiki naskah'}));
+    fireEvent.change(screen.getByLabelText('Isi penelitian'),{target:{value:'Metode baru dengan data lengkap'}});
+    fireEvent.click(screen.getByRole('button',{name:'Simpan perbaikan'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/research-1/research','PUT',expect.objectContaining({body:'Metode baru dengan data lengkap'})));
+    fireEvent.click(await screen.findByRole('button',{name:'Ajukan telaah penelitian'}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/research-1/research-review','POST',{}));
+    expect(await screen.findByText(/publikasi ini belum ditelaah/)).toBeTruthy();
+  });
+
+  it('loads more public events separately from the ordinary feed', async () => {
+    api.mockImplementation(async path => {
+      if (path === '/api/posts') return feedPosts;
+      if (path === '/api/groups' || path === '/api/community-events/organizers') return [];
+      if (path === '/api/community-events') return { events:[{id:'event-a',title:'Seminar Falak A',body:'Terbuka',eventAt:'2027-01-01T10:00:00Z',eventLocation:'Kampus'}],nextCursor:'event-a' };
+      if (path === '/api/community-events?before=event-a') return { events:[{id:'event-b',title:'Seminar Falak B',body:'Terbuka',eventAt:'2027-01-02T10:00:00Z',eventLocation:'Kampus'}],nextCursor:null };
+      throw new Error(`Unexpected ${path}`);
+    });
+    context.route='komunitas';render(<Komunitas/>);
+    fireEvent.click(screen.getByRole('button',{name:/Agenda & Kegiatan/}));
+    expect(await screen.findByText('Seminar Falak A')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Muat kegiatan lainnya'}));
+    expect(await screen.findByText('Seminar Falak B')).toBeTruthy();
+    expect(api).toHaveBeenCalledWith('/api/community-events?before=event-a');
+  });
 });
