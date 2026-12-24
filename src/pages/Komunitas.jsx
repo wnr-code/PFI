@@ -14,6 +14,7 @@ import {
 } from '../lib/community.js';
 import { shareCommunityPost } from '../lib/community-share.js';
 import { takeCalculationDraft } from '../lib/calculation-share.js';
+import CalculationPostBody, { parseCalculationBody } from '../components/CalculationPostBody.jsx';
 import { deviceLocation } from '../lib/device-location.js';
 import { onGrantedLocation } from '../lib/auto-location.js';
 import { COMMUNITY_CATEGORY_INTENT, consumeCommunityCategory, openCommunityCategory } from '../lib/community-navigation.js';
@@ -188,7 +189,7 @@ function PostContent({ post, detail = false, source = null }) {
     {post.photo && <img className="community-post-photo" src={post.photo} alt={t('Foto laporan rukyat', 'Observation report photo')} loading={detail ? 'eager' : 'lazy'}/>}
     <div className="community-post-body">
       {post.title && post.title !== post.body && <h3>{post.title}</h3>}
-      <p>{post.body}</p>
+      <CalculationPostBody body={post.body} title={post.title} t={t}/>
       <button type="button" className="knowledge-category community-label-trigger" onClick={()=>setLabelOpen(true)} aria-label={`${t('Rincian kategori','Category details')}: ${category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}`}>{category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}</button>
       <ObservationDetails post={post} detail={detail}/>
       {detail && post.reviewNote && <div className="community-review-note"><b>{t('Catatan peninjau', 'Reviewer note')}</b><p>{post.reviewNote}</p></div>}
@@ -203,7 +204,7 @@ export function PostCard({ post, onLike, onComments, onShare, busy, source }) {
     if (!data.account) { open('auth'); return; }
     onLike(post);
   };
-  return <article className={`community-post ${post.type}`}>
+  return <article className={`community-post ${post.type} ${parseCalculationBody(post.body, post.title) ? 'community-calculation-post' : ''}`}>
     <PostContent post={post} source={source}/>
     <div className="community-post-social-stats">
       <span><Heart size={14} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</span>
@@ -746,7 +747,7 @@ function CommunityFeed() {
       <section className="community-compose-card" role="dialog" aria-modal="true" aria-labelledby="community-composer-title">
         <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'redaksi' ? t('Redaksi PFI', 'PFI Editorial') : postType === 'rukyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
         <form onSubmit={createPost} className="community-composer">
-          {newPost.startsWith('Hasil perhitungan (simulasi,') && <p className="field-warning" role="status">{t('Hasil perhitungan adalah simulasi, bukan laporan pengamatan terverifikasi. Tinjau angka dan sumber sebelum menerbitkan.','Calculation results are simulations, not verified observations. Review figures and sources before publishing.')}</p>}
+          {parseCalculationBody(newPost, newPostTitle) && <p className="field-warning" role="status">{t('Hasil perhitungan adalah simulasi, bukan laporan pengamatan terverifikasi. Tinjau angka dan sumber sebelum menerbitkan.','Calculation results are simulations, not verified observations. Review figures and sources before publishing.')}</p>}
           <div className="community-type-picker">{(section === 'observatorium' ? [
             ['observasi', 'Observasi umum', 'General observation', Telescope], ['rukyat', 'Laporan Rukyat', 'Crescent report', Telescope],
           ] : [
@@ -757,6 +758,7 @@ function CommunityFeed() {
           <div className="field"><label htmlFor="post-category">{t('Bidang ilmu (wajib)','Field of study (required)')}</label><select id="post-category" value={postCategory} onChange={(event) => setPostCategory(event.target.value)} required><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en]) => <option key={id} value={id}>{t(label,en)}</option>)}</select></div>
           <div className="field community-title"><label htmlFor="post-title">{t('Judul (opsional)', 'Title (optional)')}</label><input id="post-title" value={newPostTitle} onChange={(event) => setNewPostTitle(event.target.value)} maxLength={120} placeholder={t('Ringkas topik kiriman', 'Summarize the topic')}/></div>
           <div className="field community-notes"><label htmlFor="post-body">{t('Apa yang ingin Anda bagikan?', 'What would you like to share?')}</label><textarea id="post-body" autoFocus value={newPost} onChange={(event) => setNewPost(event.target.value)} placeholder={t('Tuliskan catatan secara jelas dan bermanfaat…', 'Write a clear and useful note…')} minLength={3} maxLength={4000} required rows={4}/><small className="field-hint">{newPost.length}/4000</small></div>
+          {parseCalculationBody(newPost, newPostTitle) && <div className="calculation-compose-preview"><b>{t('Pratinjau tampilan kiriman', 'Post preview')}</b><CalculationPostBody body={newPost} title={newPostTitle} t={t}/></div>}
           {canChooseGroup.length > 0 && publisher === 'personal' && postType !== 'redaksi' && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
           {['rukyat','observasi'].includes(postType) && <div className="report-gps-action"><button type="button" className="btn secondary" onClick={locateReport} disabled={reportGpsBusy}><MapPin size={16}/>{reportGpsBusy ? t('Mencari GPS…','Locating…') : t('Isi koordinat dari GPS','Fill coordinates from GPS')}</button><small>{t('Periksa kembali: lokasi perangkat harus sama dengan lokasi pengamatan.','Check that the device location matches the actual observation site.')}</small></div>}
           {postType === 'observasi' && <div className="rukyat-form-grid">
