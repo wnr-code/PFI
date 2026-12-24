@@ -322,3 +322,23 @@ test('Worker detail keeps the default comment cap and can explicitly load all co
     assert.equal(all.comments.at(-1).text, 'Komentar 150');
   } finally { db.close(); }
 });
+
+test('community posts retain validated categories and preserve uncategorized legacy content', async () => {
+  const { db, call } = await setup();
+  try {
+    const base = { title: 'Kajian Falaq', body: 'Perbandingan metode pengamatan', city: 'Tasikmalaya', type: 'diskusi', publicationKind: 'penelitian' };
+    const bad = await call('/api/posts', 'POST', 'researcher', { ...base, category: 'status-pribadi' });
+    assert.equal(bad.status, 400);
+    assert.equal((await call('/api/posts', 'POST', 'researcher', { ...base, publicationKind: 'admin', category: 'ilmu-falak' })).status, 400);
+    const created = await call('/api/posts', 'POST', 'researcher', { ...base, category: 'ilmu-falak' });
+    assert.equal(created.status, 201, await created.clone().text());
+    const saved = await created.json();
+    assert.equal(saved.type, 'diskusi');
+    assert.equal(saved.publicationKind, 'penelitian');
+    assert.equal(saved.category, 'ilmu-falak');
+    assert.equal((await (await call(`/api/posts/${saved.id}`)).json()).category, 'ilmu-falak');
+    const old = await call('/api/posts', 'POST', 'researcher', { ...base, type: 'diskusi' });
+    assert.equal(old.status, 201);
+    assert.equal((await old.json()).category, undefined);
+  } finally { db.close(); }
+});

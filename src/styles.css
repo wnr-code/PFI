@@ -2595,3 +2595,76 @@ body .app .community-page .community-fab{min-width:52px;min-height:52px}
   .community-page.community-social-page .community-post-footer>div:first-child:empty{display:none}
   .community-page.community-social-page .post-status{display:inline-flex;width:auto}
 }
+
+/* One canonical five-destination navigation, shared with the desktop sidebar. */
+@media(max-width:900px){
+  .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .topbar .account-menu-wrap{display:none}
+  .topbar .help-button,.topbar .theme-settings-link{display:none!important}
+}
+.explore-page,.account-hub{max-width:760px;width:100%}
+.explore-intro{padding:22px;border:1px solid var(--field-border,#334155);border-radius:20px;background:var(--field-hero,#172033);color:var(--field-ink,#f8fafc)}
+.explore-intro>span{color:var(--field-accent,#90caf9);font-size:11px;font-weight:800;letter-spacing:.1em}
+.explore-intro h1{margin:6px 0 8px;font-size:clamp(25px,4vw,34px)}
+.explore-intro p{color:var(--field-muted,#a5b1c2);font-size:14px;line-height:1.5}
+.explore-list{display:grid;gap:10px}
+.explore-item{display:grid;grid-template-columns:48px minmax(0,1fr) 18px;align-items:center;gap:12px;min-height:76px;width:100%;padding:12px 15px;border:1px solid var(--field-border,#334155);border-radius:15px;background:var(--field-panel,#111827);color:var(--field-ink,#f8fafc);text-align:left}
+.explore-item:hover,.explore-item:focus-visible{border-color:var(--field-accent,#90caf9)}
+.explore-icon{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:var(--field-raised,#1f2937);color:var(--field-accent,#90caf9)}
+.explore-item b,.explore-item small{display:block}.explore-item b{font-size:15px}.explore-item small{margin-top:3px;color:var(--field-muted,#a5b1c2);font-size:12px;line-height:1.4}
+.explore-item>svg:last-child{color:var(--field-muted,#a5b1c2)}
+/* Knowledge-first community: one section selector, no duplicated feed/rail shortcuts. */
+.community-page.community-social-page.community-knowledge{display:grid;gap:14px;max-width:1040px;margin:0 auto;padding:0;background:transparent;border:0;box-shadow:none}
+.community-knowledge .knowledge-intro{padding:20px;border:1px solid var(--social-border);border-radius:16px;background:var(--social-card);color:var(--social-ink)}
+.community-knowledge .knowledge-intro>span,.knowledge-content-head>div>span{color:var(--social-accent);font-size:10px;font-weight:800;letter-spacing:.1em}
+.community-knowledge .knowledge-intro h1{margin:6px 0;font-size:clamp(22px,4vw,31px);line-height:1.2}
+.community-knowledge .knowledge-intro p{color:var(--social-muted);font-size:13px;line-height:1.5}
+.community-knowledge .knowledge-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.community-knowledge .knowledge-sections button{display:grid;grid-template-columns:24px minmax(0,1fr) 16px;align-items:center;gap:10px;min-height:84px;padding:12px;border:1px solid var(--social-border);border-radius:12px;background:var(--social-card);color:var(--social-ink);text-align:left}
+.community-knowledge .knowledge-sections button.active{border-color:var(--social-accent);box-shadow:inset 3px 0 var(--social-accent)}
+.community-knowledge .knowledge-sections button>svg:first-child{color:var(--social-accent)}
+.community-knowledge .knowledge-sections b,.community-knowledge .knowledge-sections small{display:block}
+.community-knowledge .knowledge-sections b{font-size:13px;line-height:1.3}
+.community-knowledge .knowledge-sections small{margin-top:3px;color:var(--social-muted);font-size:11px;line-height:1.35}
+.community-knowledge .knowledge-content{display:grid;gap:14px;min-width:0}
+.community-knowledge .knowledge-content-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 0}
+.community-knowledge .knowledge-content-head h2{margin-top:4px;color:var(--social-ink);font-size:20px}
+.community-knowledge .knowledge-filters{display:flex;gap:7px;overflow-x:auto}
+.community-knowledge .knowledge-filters button{min-height:44px;padding:8px 13px;border:1px solid var(--social-border);border-radius:10px;background:var(--social-card);color:var(--social-ink);font-size:12px;white-space:nowrap}
+.community-knowledge .knowledge-filters button[aria-pressed="true"]{border-color:var(--social-accent);color:var(--social-accent)}
+.community-knowledge .knowledge-empty,.community-knowledge .knowledge-agendas article{padding:17px;border:1px solid var(--social-border);border-radius:12px;background:var(--social-card);color:var(--social-ink);font-size:13px}
+.community-knowledge .knowledge-agendas{display:grid;gap:10px}
+.community-knowledge .knowledge-agendas article{display:grid;gap:6px}
+.community-knowledge .knowledge-agendas span{color:var(--social-muted)}
+@media(max-width:600px){
+  .community-page.community-social-page.community-knowledge{padding:0;gap:12px}
+  .community-knowledge .knowledge-intro{padding:16px}
+  .community-knowledge .knowledge-sections{gap:7px}
+  .community-knowledge .knowledge-sections button{grid-template-columns:20px minmax(0,1fr);gap:6px;min-height:78px;padding:9px}
+  .community-knowledge .knowledge-sections button>svg:last-child{display:none}
+  .community-knowledge .knowledge-sections b{font-size:12px}
+  .community-knowledge .knowledge-sections small{font-size:10px}
+}
+/* The knowledge-page ink is paired with its own canvas in every theme. */
+body .app .page-wrap.community-page.community-social-page.community-knowledge{padding:14px;background:var(--social-canvas);color:var(--social-ink)}
+@media(max-width:600px){body .app .page-wrap.community-page.community-social-page.community-knowledge{padding:10px}}
+.community-knowledge .knowledge-category-filter{display:flex;align-items:center;gap:10px;color:var(--social-muted);font-size:12px;font-weight:700}
+.community-knowledge .knowledge-category-filter select{min-width:0;min-height:44px;max-width:270px;padding:8px 12px;border:1px solid var(--social-border);border-radius:10px;background:var(--social-card);color:var(--social-ink);font-size:13px}
+.community-knowledge .knowledge-category{display:inline-flex;margin-top:8px;padding:5px 8px;border-radius:7px;background:var(--social-raised);color:var(--social-muted);font-size:11px}
+@media(max-width:600px){.community-knowledge .knowledge-category-filter{justify-content:space-between}.community-knowledge .knowledge-category-filter select{max-width:65%}}
+body .app .dashboard-page .dashboard-primary-grid{display:block}
+/* A restrained observatory palette inspired by the supplied mobile reference. */
+:root[data-theme="monochrome"] .explore-intro,
+:root[data-theme="monochrome"] .account-hub .explore-intro{background:linear-gradient(135deg,#102c50,#081b37 78%);border-color:#355477;color:#f6f8fc}
+:root[data-theme="monochrome"] .explore-intro>span{color:#e9c878}
+:root[data-theme="monochrome"] .explore-intro p{color:#d2dfed}
+:root[data-theme="monochrome"] .explore-icon{background:#183456;color:#b8d6ff}
+.community-page.community-social-page.community-knowledge .knowledge-intro{position:relative;overflow:hidden;background:linear-gradient(120deg,#0e3157,#0a1a38 80%);border-color:#315777;color:#fff}
+.community-page.community-social-page.community-knowledge .knowledge-intro:after{content:'✦';position:absolute;right:18px;top:9px;color:#f0d993;opacity:.7;font-size:22px;pointer-events:none}
+.community-page.community-social-page.community-knowledge .knowledge-intro>span{color:#f0d993}
+.community-page.community-social-page.community-knowledge .knowledge-intro h1{max-width:32ch;color:#fff}
+.community-page.community-social-page.community-knowledge .knowledge-intro p{max-width:56ch;color:#d9e6f3}
+.community-knowledge .knowledge-filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.community-knowledge .knowledge-filter-row label{display:grid;min-width:0;gap:5px;color:var(--social-muted);font-size:11px;font-weight:750}
+.community-knowledge .knowledge-filter-row select{width:100%;min-width:0;min-height:44px;padding:9px 10px;border:1px solid var(--social-border);border-radius:10px;background:var(--social-card);color:var(--social-ink);font-size:12px;text-overflow:ellipsis}
+.community-knowledge .knowledge-filter-row label:only-child{grid-column:1/-1}

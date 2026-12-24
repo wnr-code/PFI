@@ -4,7 +4,7 @@ const DETAIL_FIELDS = [
   'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
   'instrument', 'visibility', 'elevation', 'accuracyMeters',
   // Legacy rows used these names; retain them as known public observation data.
-  'lat', 'lon', 'offset', 'result',
+  'lat', 'lon', 'offset', 'result', 'category', 'publicationKind',
 ];
 const REVIEWER_ROLES = new Set(['reviewer', 'admin', 'owner']);
 const canReview = (user) => REVIEWER_ROLES.has(effectiveRole(user));

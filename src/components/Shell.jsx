@@ -18,23 +18,35 @@ import { routePath } from '../lib/router.js';
 
 export const navMain = [
   ['beranda', 'Beranda', 'Home', House],
-  ['hisab', 'Hisab', 'Hisab', Calculator],
-  ['kalender', 'Kalender', 'Calendar', CalendarDays],
-  ['astronomi', 'Astronomi', 'Astronomy', Orbit],
+  ['jelajah', 'Jelajah', 'Explore', BookOpen],
   ['peta', 'Peta', 'Map', MapPinned],
   ['komunitas', 'Komunitas', 'Community', UsersRound],
-  ['lembaga', 'Lembaga Falaq', 'Institution Fanpages', Building2],
+  ['akun', 'Profil', 'Profile', UserRound],
 ];
 
 export const navMore = [
-  ['peta', 'Peta Rukyat', 'Observation Map', MapPinned],
-  ['laporan', 'Pusat Laporan', 'Report Centre', Files],
-  ['kamus', 'Kamus Falaq', 'Falaq Glossary', BookOpen],
+  ['hisab', 'Hisab', 'Hisab', Calculator],
+  ['kalender', 'Kalender', 'Calendar', CalendarDays],
+  ['astronomi', 'Astronomi', 'Astronomy', Orbit],
   ['kalkulator', 'Kalkulator Falaq', 'Falaq Calculator', Calculator],
+  ['kamus', 'Kamus Falaq', 'Falaq Glossary', BookOpen],
+  ['laporan', 'Pusat Laporan', 'Report Centre', Files],
+  ['lembaga', 'Lembaga Falaq', 'Institution Fanpages', Building2],
+  ['pengaturan', 'Pengaturan', 'Settings', Palette],
   ['lembaga-owner', 'Owner Lembaga', 'Institution Owner', ShieldCheck],
   ['validasi-lembaga', 'Validasi Lembaga', 'Institution Validation', ShieldCheck],
   ['moderasi', 'Moderasi', 'Moderation', ShieldCheck],
 ];
+
+const explorePages = new Set(['hisab','kalender','astronomi','kalkulator','kamus']);
+const communityPages = new Set(['laporan','lembaga','ajukan-lembaga']);
+const accountPages = new Set(['profil','pengaturan','onboarding','lembaga-owner','validasi-lembaga','moderasi']);
+export function primarySection(page) {
+  if (explorePages.has(page)) return 'jelajah';
+  if (communityPages.has(page)) return 'komunitas';
+  if (accountPages.has(page) || page === 'u') return 'akun';
+  return page;
+}
 
 function Observatory() {
   return (
@@ -75,8 +87,8 @@ export function Sidebar() {
     items.map(([id, idname, en, I]) => (
       <a
         href={routePath(id)}
-        className={`nav-item ${page === id ? 'active' : ''}`}
-        aria-current={page === id ? 'page' : undefined}
+        className={`nav-item ${primarySection(page) === id ? 'active' : ''}`}
+        aria-current={primarySection(page) === id ? 'page' : undefined}
         key={id}
         onClick={(event) => { event.preventDefault(); setCollapsed(false); go(id); }}
       >
@@ -85,14 +97,6 @@ export function Sidebar() {
         {page === id && <i className="active-dot" />}
       </a>
     ));
-
-  const internalLinks = navMore
-    .filter(([id]) => ['lembaga-owner', 'validasi-lembaga', 'moderasi'].includes(id))
-    .filter(([id]) => {
-      const role = data.account?.role;
-      if (id === 'lembaga-owner') return role === 'owner';
-      return ['reviewer', 'admin', 'owner'].includes(role);
-    });
 
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
@@ -124,8 +128,6 @@ export function Sidebar() {
       <nav aria-label={t('Navigasi utama', 'Main navigation')}>
         <div className="nav-label">{t('MENU UTAMA', 'MAIN MENU')}</div>
         {links(navMain)}
-        {internalLinks.length > 0 && <div className="nav-label">{t('ALAT INTERNAL', 'INTERNAL TOOLS')}</div>}
-        {links(internalLinks)}
       </nav>
       <div className="side-bottom">
         <Observatory />
@@ -242,90 +244,15 @@ export function Topbar() {
 }
 
 export function BottomNav() {
-  const { page, t, data = {} } = usePFI();
-  const [moreOpen, setMoreOpen] = useState(false);
-  useEffect(() => {
-    if (!moreOpen) return undefined;
-    const closeOnEscape = (event) => { if (event.key === 'Escape') setMoreOpen(false); };
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [moreOpen]);
-  const primaryItems = navMain.filter(([id]) => ['beranda', 'hisab', 'komunitas'].includes(id));
-  const role = data.account?.role;
-  const moreItems = [
-    ...navMain.filter(([id]) => !['beranda', 'hisab', 'komunitas'].includes(id)),
-    ...navMore.filter(([id]) => id !== 'peta').filter(([id]) => {
-      if (!['lembaga-owner', 'validasi-lembaga', 'moderasi'].includes(id)) return true;
-      if (id === 'lembaga-owner') return role === 'owner';
-      return ['reviewer', 'admin', 'owner'].includes(role);
-    }),
-    ['pengaturan', 'Pengaturan', 'Settings', Palette],
-  ];
-  const openMore = (id) => { setMoreOpen(false); go(id); };
-  const moreActive = moreItems.some(([id]) => id === page);
-  const categories = [
-    [t('Observasi', 'Observation'), ['kalender', 'astronomi', 'peta', 'laporan']],
-    [t('Referensi & alat', 'Reference & tools'), ['kamus', 'kalkulator']],
-    [t('Komunitas & akun', 'Community & account'), ['lembaga', 'lembaga-owner', 'validasi-lembaga', 'moderasi', 'pengaturan']],
-  ];
-
-  return <>
-    {moreOpen && <div
-      className="bottom-sheet-backdrop"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) setMoreOpen(false); }}
-    >
-      <section
-        id="bottom-more-sheet"
-        className="bottom-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bottom-sheet-title"
-      >
-        <header>
-          <div><small>PFI</small><h2 id="bottom-sheet-title">{t('Menu lainnya', 'More menu')}</h2></div>
-          <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Tutup menu lainnya', 'Close more menu')}><X size={20} /></button>
-        </header>
-        {categories.map(([title, ids]) => {
-          const items = moreItems.filter(([id]) => ids.includes(id));
-          return items.length > 0 && <div className="bottom-sheet-group" key={title}>
-            <h3>{title}</h3>
-            <div className="bottom-sheet-grid">
-              {items.map(([id, idname, en, I]) => <button
-                type="button"
-                key={id}
-                className={`bottom-sheet-item ${page === id ? 'active' : ''}`}
-                onClick={() => openMore(id)}
-              >
-                <I size={20} /><span>{t(idname, en)}</span><ChevronRight size={17} />
-              </button>)}
-            </div>
-          </div>;
-        })}
-      </section>
-    </div>}
-    <nav className="bottom-nav" aria-label={t('Navigasi bawah', 'Bottom navigation')}>
-      {primaryItems.map(([id, a, b, I]) => (
-        <a
-          key={id}
-          href={routePath(id)}
-          className={`bottom-item ${page === id ? 'active' : ''}`}
-          aria-current={page === id ? 'page' : undefined}
-          onClick={(event) => { event.preventDefault(); go(id); }}
-        >
-          <I size={22} />
-          <span>{t(a, b)}</span>
-        </a>
-      ))}
-      <button
-        type="button"
-        className={`bottom-item bottom-more ${moreOpen || moreActive ? 'active' : ''}`}
-        aria-expanded={moreOpen}
-        aria-controls="bottom-more-sheet"
-        onClick={() => setMoreOpen(value => !value)}
-      >
-        <LayoutDashboard size={22} />
-        <span>{t('Lainnya', 'More')}</span>
-      </button>
-    </nav>
-  </>;
+  const { page, t } = usePFI();
+  const selected = primarySection(page);
+  return <nav className="bottom-nav" aria-label={t('Navigasi bawah', 'Bottom navigation')}>
+    {navMain.map(([id, label, en, Icon]) => <a
+      key={id}
+      href={routePath(id)}
+      className={`bottom-item ${selected === id ? 'active' : ''}`}
+      aria-current={selected === id ? 'page' : undefined}
+      onClick={(event) => { event.preventDefault(); go(id); }}
+    ><Icon size={22}/><span>{t(label,en)}</span></a>)}
+  </nav>;
 }
