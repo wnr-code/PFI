@@ -56,24 +56,27 @@ describe('Community API-backed interactions', () => {
   it('renders API photos and observation metadata and creates a Question through the FAB', async () => {
     render(<Komunitas/>);
     expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Foto laporan rukyat' }).getAttribute('src')).toBe('/api/photos/photo-1');
+    expect((await screen.findByRole('img', { name: 'Foto laporan rukyat' })).getAttribute('src')).toBe('/api/photos/photo-1');
+    expect(screen.getByRole('img', { name: 'Pengamat API — Foto profil' }).getAttribute('src')).toBe('https://example.test/pengamat-api.jpg');
+    fireEvent.click(screen.getByRole('button', { name: /Observatorium/ }));
     const disclosure = screen.getByText('Rincian pengamatan').closest('details');
     expect(disclosure.open).toBe(false);
     fireEvent.click(within(disclosure).getByText('Rincian pengamatan'));
     expect(disclosure.open).toBe(true);
     expect(screen.getByText('Teleskop API')).toBeTruthy();
     expect(screen.getByText('Terlihat')).toBeTruthy();
-    expect(screen.getByText('@pengamat-api')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Pengamat API — Foto profil' }).getAttribute('src')).toBe('https://example.test/pengamat-api.jpg');
+
     expect(screen.getAllByRole('button', { name: 'Bagikan postingan' }).length).toBeGreaterThan(0);
 
+    fireEvent.click(screen.getByRole('button', { name: /Forum Diskusi/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Buat kiriman baru' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tanya' }));
+    fireEvent.change(within(dialog).getByLabelText('Bidang ilmu (wajib)'), { target: { value: 'ilmu-falak' } });
     fireEvent.change(within(dialog).getByLabelText('Judul (opsional)'), { target: { value: 'Pertanyaan API' } });
     fireEvent.change(within(dialog).getByLabelText('Apa yang ingin Anda bagikan?'), { target: { value: 'Bagaimana cara verifikasi data ini?' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kirim pertanyaan' }));
-    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/posts', 'POST', expect.objectContaining({ type: 'tanya', title: 'Pertanyaan API' })));
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/api/posts', 'POST', expect.objectContaining({ type: 'tanya', title: 'Pertanyaan API', category: 'ilmu-falak' })));
     expect(go).not.toHaveBeenCalled();
   });
 
@@ -150,16 +153,20 @@ describe('Community API-backed interactions', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komentar' })).toBeNull());
   });
 
-  it('renders a social feed with stories, quick composer, and side rails', async () => {
+  it('separates forum, observatory, groups and events without duplicate shortcuts', async () => {
     render(<Komunitas/>);
     expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
-    expect(document.querySelector('.community-social-layout')).toBeTruthy();
-    expect(document.querySelector('.community-left-rail')).toBeTruthy();
-    expect(document.querySelector('.community-right-rail')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Cerita pengamat' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Bagikan sesuatu dengan pengamat lain/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Buka sorotan 1' }));
-    expect(go).toHaveBeenCalledWith('komunitas/post-1');
+    expect(document.querySelectorAll('.knowledge-sections button')).toHaveLength(4);
+    expect(screen.queryByText('Rukyat dari API')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Observatorium/ }));
+    expect(screen.getByText('Rukyat dari API')).toBeTruthy();
+    expect(screen.queryByText('Diskusi dari API')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Kelompok & Lembaga/ }));
+    expect(screen.getByRole('button', { name: /Direktori lembaga/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Agenda & Kegiatan/ }));
+    expect(screen.getByText('Belum ada agenda kelompok untuk akun Anda.')).toBeTruthy();
+    expect(document.querySelector('.community-stories')).toBeNull();
+    expect(document.querySelector('.community-quick-composer')).toBeNull();
   });
 
   it('keeps public reading available and hides writing controls from guests', async () => {

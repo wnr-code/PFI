@@ -23,6 +23,7 @@ vi.mock('../src/lib/api.js', () => ({ api: vi.fn(), offlineStore: vi.fn(), offli
 
 import Moderasi from '../src/pages/Moderasi.jsx';
 import ValidasiLembaga from '../src/pages/ValidasiLembaga.jsx';
+import AkunHub from '../src/pages/AkunHub.jsx';
 import { Sidebar } from '../src/components/Shell.jsx';
 
 beforeEach(() => {
@@ -78,15 +79,15 @@ describe('platform moderation UI', () => {
     expect(go).toHaveBeenCalledWith('moderasi');
   });
 
-  it('shows internal navigation only to authorized roles', () => {
-    const { unmount } = render(<Sidebar />);
-    expect(screen.getByRole('link', { name: 'Moderasi' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Owner Lembaga' })).toBeTruthy();
+  it('shows privileged tools only inside an authorized account', () => {
+    const { unmount } = render(<AkunHub/>);
+    expect(screen.getByRole('button', { name: /Moderasi/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Owner lembaga/ })).toBeTruthy();
     unmount();
     context.data.account = { id: 'member-id', name: 'Member', role: 'observer' };
-    render(<Sidebar />);
-    expect(screen.queryByRole('link', { name: 'Moderasi' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Owner Lembaga' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Validasi Lembaga' })).toBeNull();
+    render(<AkunHub/>);
+    expect(screen.queryByRole('button', { name: /Moderasi/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Owner lembaga/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Validasi lembaga/ })).toBeNull();
   });
 });

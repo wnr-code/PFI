@@ -11,6 +11,8 @@ import { go, usePFI } from './state.jsx';
 import { Sidebar, Topbar, BottomNav } from './components/Shell.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Jelajah from './pages/Jelajah.jsx';
+import AkunHub from './pages/AkunHub.jsx';
 import Hisab from './pages/Hisab.jsx';
 import Kalender from './pages/Kalender.jsx';
 import Astronomi from './pages/Astronomi.jsx';
@@ -30,6 +32,8 @@ import { PedomanKeanggotaan, PedomanLembaga, PedomanVerifikasi, PedomanKeahlian,
 
 const routes = {
   beranda: Dashboard,
+  jelajah: Jelajah,
+  akun: AkunHub,
   hisab: Hisab,
   kalender: Kalender,
   astronomi: Astronomi,

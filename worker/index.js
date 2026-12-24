@@ -1,3 +1,4 @@
+import { validCommunityCategory } from '../src/lib/community-categories.js';
 // PFI — Platform Falak Indonesia | Maintainer: @wnr-code
 // Repository: https://github.com/wnr-code/PFI
 // Project support: https://trakteer.id/lanteraku/tip
@@ -288,7 +289,7 @@ async function profileFor(request, env) {
 
 const POST_DETAIL_FIELDS = [
   'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
-  'instrument', 'visibility', 'elevation', 'accuracyMeters',
+  'instrument', 'visibility', 'elevation', 'accuracyMeters', 'category', 'publicationKind',
 ];
 
 function publicPostDetails(value) {
@@ -799,6 +800,10 @@ export default {
           }
           details = normalized;
         }
+        if (body.publicationKind !== undefined && !(type === 'diskusi' && ['penelitian','artikel','observasi'].includes(body.publicationKind))) return fail(400, 'Jenis publikasi tidak valid.');
+        if (body.publicationKind) details.publicationKind = body.publicationKind;
+        if (body.category !== undefined && !validCommunityCategory(body.category)) return fail(400, 'Kategori bidang ilmu tidak valid.');
+        if (body.category) details.category = body.category;
         // Validate optional group membership target before writing so invalid IDs
         // return a client error instead of surfacing as an opaque D1 failure.
         let groupId = null;

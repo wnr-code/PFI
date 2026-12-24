@@ -9,7 +9,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { MoonDisc } from '../components/MoonDisc.jsx';
 import { MoonPhaseExplorer } from '../components/MoonPhaseExplorer.jsx';
-import ObservatoryThreadFeed from '../components/ObservatoryThreadFeed.jsx';
 import { lunar, dateFmt, hijriText, phaseNames, clock, zlabel } from '../lib/astro.js';
 import {
   Moon, CalendarDays, MapPin, Calculator, Telescope, UsersRound,
@@ -25,13 +24,6 @@ export default function Dashboard() {
   const conjunction = events.find((event) => event.type === 'new');
   const observation = events.find((event) => event.type === 'rukyat');
 
-  const quickActions = [
-    { id: 'hisab', label: t('Hisab awal bulan', 'New month calculation'), description: t('Kriteria MABIMS dan data ephemeris', 'MABIMS criteria and ephemeris data'), icon: Calculator },
-    { id: 'astronomi', label: t('Simulasi hilal', 'Crescent simulation'), description: t('Posisi bulan dari lokasi terpilih', 'Moon position from the selected site'), icon: Telescope },
-    { id: 'peta', label: t('Peta rukyat', 'Observation map'), description: t('Pantau laporan terverifikasi', 'Monitor verified reports'), icon: MapPin },
-    ...(data.account ? [{ id: 'komunitas', label: t('Komunitas', 'Community'), description: t('Diskusi dan laporan lapangan', 'Discussion and field reports'), icon: UsersRound }] : []),
-  ];
-
   const schedule = [
     { label: t('Ijtimak berikutnya', 'Next conjunction'), event: conjunction, icon: Orbit },
     { label: t('Usulan waktu rukyat', 'Suggested observation time'), event: observation, icon: Telescope },
@@ -46,10 +38,6 @@ export default function Dashboard() {
           <p>{t('Thread pengamatan, hisab, simulasi hilal, dan koordinasi rukyat Indonesia dalam satu ruang observasi.', 'Observation threads, calculations, crescent simulation, and observation coordination across Indonesia in one observatory space.')}</p>
           <div className="hero-location"><MapPin size={14} aria-hidden="true"/><span>{t('Titik pengamatan', 'Observation site')} · <b>{loc.city}</b></span></div>
           <div className="hero-date"><CalendarDays size={15} /><span>{dateFmt(now, loc, lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span><i /> <b>{hijri}</b></div>
-          <div className="hero-actions">
-            <button className="btn primary" onClick={() => go('hisab')}><Calculator size={17} />{t('Mulai hisab', 'Start calculation')}</button>
-            <button className="btn secondary" onClick={() => go('peta')}><MapPin size={17} />{t('Buka peta rukyat', 'Open observation map')}</button>
-          </div>
         </div>
         <div className="lunar-instrument">
           <div className="lunar-orbit orbit-one" /><div className="lunar-orbit orbit-two" />
@@ -71,23 +59,12 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
-          <div className="card-footer"><button className="btn secondary" onClick={() => go('hisab')}>{t('Lihat perhitungan', 'View calculation')}<ArrowRight size={16} /></button></div>
         </section>
 
-        <section className="card quick-actions-card">
-          <div className="card-header"><div><span className="section-kicker">{t('AKSES CEPAT', 'QUICK ACCESS')}</span><h2>{t('Perangkat observatorium', 'Observatory tools')}</h2></div></div>
-          <div className="quick-action-list">
-            {quickActions.map(({ id, label, description, icon: Icon }) => (
-              <button key={id} className="quick-action" onClick={() => go(id)}>
-                <span><Icon size={19} /></span><div><b>{label}</b><small>{description}</small></div><ArrowRight size={16} />
-              </button>
-            ))}
-          </div>
-        </section>
       </div>
 
       <section className="card sky-agenda-card">
-        <div className="card-header"><div><span className="section-kicker">{t('KALENDER ASTRONOMI', 'ASTRONOMY CALENDAR')}</span><h2>{t('Agenda langit mendatang', 'Upcoming sky events')}</h2></div><button className="text-action" onClick={() => go('astronomi')}>{t('Lihat semua', 'View all')}<ArrowRight size={15} /></button></div>
+        <div className="card-header"><div><span className="section-kicker">{t('KALENDER ASTRONOMI', 'ASTRONOMY CALENDAR')}</span><h2>{t('Agenda langit mendatang', 'Upcoming sky events')}</h2></div></div>
         <div className="agenda-track">
           {events.length === 0 ? <p className="empty-state">{t('Belum ada agenda astronomi mendatang.', 'No upcoming astronomical events.')}</p> : events.slice(0, 5).map((event) => (
             <article className="agenda-item" key={event.id}><time><b>{dateFmt(new Date(event.date), loc, lang, { day: '2-digit' })}</b><span>{dateFmt(new Date(event.date), loc, lang, { month: 'short' })}</span></time><div><b>{event.title}</b><span><MapPin size={12} />{event.loc?.city ?? t('Indonesia', 'Indonesia')}</span></div></article>
@@ -104,7 +81,6 @@ export default function Dashboard() {
 
       <MoonPhaseExplorer now={now} liveMoon={moon} loc={loc} lang={lang} t={t} />
 
-      <ObservatoryThreadFeed/>
     </div>
   );
 }
