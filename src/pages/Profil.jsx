@@ -57,14 +57,41 @@ export default function Profil() {
   if (publicUsername) {
     if (publicLoading) return <div className="profile-public-state">{t('Memuat profil…','Loading profile…')}</div>;
     if (publicError || !publicProfile) return <div className="profile-public-state"><b>{t('Profil tidak ditemukan','Profile not found')}</b><p>{publicError}</p>{!account&&<button className="btn primary" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}</div>;
+    const profileIsOwner = publicProfile.role === 'owner';
     const profileRole = roleInfo[publicProfile.role] || roleInfo.observer;
     const profileVerified = publicProfile.verification === 'verified';
     const profileInitials = publicProfile.name.split(' ').map(word=>word[0]).join('').slice(0,2);
-    return <div className="page-wrap profile-page public-profile-page">
-      <section className={`profile-cover cover-${publicProfile.coverTheme || 'orbit'}`} style={{ '--profile-cover-image': "url('/images/observatory-night.webp')" }}><div className="profile-cover-copy"><span>PFI PUBLIC PROFILE</span><h1>{t('Profil Anggota','Member Profile')}</h1><p>{t('Identitas publik anggota Platform Falak Indonesia.','Public member identity on Platform Falak Indonesia.')}</p></div>{!account&&<button className="btn primary public-profile-login" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}<svg className="profile-cover-wave" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0,62 C72,108 154,136 274,114 C438,84 520,34 692,72 C952,132 1186,18 1440,68 L1440,150 L0,150 Z"/></svg></section>
-      <section className="profile-identity"><div className="profile-avatar-frame">{publicProfile.avatarUrl?<img src={publicProfile.avatarUrl} alt={publicProfile.name} referrerPolicy="no-referrer"/>:<span>{profileInitials}</span>}</div><div className="profile-person"><div className="profile-name"><h2>{publicProfile.name}</h2>{profileVerified&&<span className="verified-mark" title={t('Akun terverifikasi','Verified account')}><Check size={13}/></span>}</div><span className="profile-username">@{publicProfile.username}</span><p>{publicProfile.org||t('Anggota Platform Falak Indonesia','Platform Falak Indonesia member')}</p><div className="profile-badges"><span className={`role-badge ${publicProfile.role}`}><UserRound size={12}/>{t(...profileRole)}</span></div></div></section>
-      <section className="profile-stat-strip"><div><b>{publicProfile.contributions}</b><small>{t('Kontribusi publik','Public contributions')}</small></div><div><b>{profileVerified?t('Ya','Yes'):t('Belum','Not yet')}</b><small>{t('Terverifikasi','Verified')}</small></div><div><b>{publicProfile.created?new Date(publicProfile.created).getFullYear():'—'}</b><small>{t('Bergabung','Joined')}</small></div></section>
-      <section className="profile-panel profile-about public-profile-about"><header><div><span>{t('TENTANG','ABOUT')}</span><h2>{t('Profil publik','Public profile')}</h2></div><UserRound size={20}/></header><p>{publicProfile.bio||t('Anggota ini belum menambahkan bio publik.','This member has not added a public bio.')}</p></section>
+    const publicAvatar = publicProfile.avatarUrl ? <img src={publicProfile.avatarUrl} alt={publicProfile.name} referrerPolicy="no-referrer"/> : <span>{profileInitials}</span>;
+    return <div className={`page-wrap profile-page public-profile-page${profileIsOwner ? ' owner-public-profile' : ''}`}>
+      {profileIsOwner ? (
+        <section className="owner-profile-hero" aria-label={t('Profil owner PFI','PFI owner profile')}>
+          <div className="owner-profile-hero-main">
+            <div className="profile-avatar-frame">{publicAvatar}</div>
+            <div className="profile-person">
+              <span className="owner-profile-eyebrow"><ShieldCheck size={14}/>{t('PFI OWNER / SUPERUSER','PFI OWNER / SUPERUSER')}</span>
+              <div className="profile-name"><h2>{publicProfile.name}</h2></div>
+              <span className="profile-username">@{publicProfile.username}</span>
+              <p>{publicProfile.org||t('Anggota Platform Falak Indonesia','Platform Falak Indonesia member')}</p>
+            </div>
+          </div>
+          <div className="owner-verification-badge"><ShieldCheck size={17}/><span><b>{t('Owner / Superuser','Owner / Superuser')}</b><small>{t('Status verifikasi owner','Owner verification status')}</small></span></div>
+          {!account&&<button className="btn primary public-profile-login" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}
+        </section>
+      ) : (
+        <>
+          <section className={`profile-cover cover-${publicProfile.coverTheme || 'orbit'}`} style={{ '--profile-cover-image': "url('/images/observatory-night.webp')" }}><div className="profile-cover-copy"><span>PFI PUBLIC PROFILE</span><h1>{t('Profil Anggota','Member Profile')}</h1><p>{t('Identitas publik anggota Platform Falak Indonesia.','Public member identity on Platform Falak Indonesia.')}</p></div>{!account&&<button className="btn primary public-profile-login" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}<svg className="profile-cover-wave" viewBox="0 0 1440 150" preserveAspectRatio="none" aria-hidden="true"><path d="M0,62 C72,108 154,136 274,114 C438,84 520,34 692,72 C952,132 1186,18 1440,68 L1440,150 L0,150 Z"/></svg></section>
+          <section className="profile-identity"><div className="profile-avatar-frame">{publicAvatar}</div><div className="profile-person"><div className="profile-name"><h2>{publicProfile.name}</h2>{profileVerified&&<span className="verified-mark" title={t('Akun terverifikasi','Verified account')}><Check size={13}/></span>}</div><span className="profile-username">@{publicProfile.username}</span><p>{publicProfile.org||t('Anggota Platform Falak Indonesia','Platform Falak Indonesia member')}</p><div className="profile-badges"><span className={`role-badge ${publicProfile.role}`}><UserRound size={12}/>{t(...profileRole)}</span></div></div></section>
+        </>
+      )}
+      <section className="profile-stat-strip">
+        <div><b>{publicProfile.contributions}</b><small>{t('Kontribusi publik','Public contributions')}</small></div>
+        {profileIsOwner ? <div><b>{t('Owner','Owner')}</b><small>{t('Status owner','Owner status')}</small></div> : <div><b>{profileVerified?t('Ya','Yes'):t('Belum','Not yet')}</b><small>{t('Terverifikasi','Verified')}</small></div>}
+        <div><b>{publicProfile.created?new Date(publicProfile.created).getFullYear():'—'}</b><small>{t('Bergabung','Joined')}</small></div>
+      </section>
+      <section className={`profile-panel profile-about public-profile-about${profileIsOwner ? ' owner-profile-about' : ''}`}>
+        <header><div><span>{profileIsOwner?t('OWNER ACCESS','OWNER ACCESS'):t('TENTANG','ABOUT')}</span><h2>{profileIsOwner?t('Profil owner','Owner profile'):t('Profil publik','Public profile')}</h2></div><UserRound size={20}/></header>
+        <p>{publicProfile.bio||t('Anggota ini belum menambahkan bio publik.','This member has not added a public bio.')}</p>
+      </section>
     </div>;
   }
   if (!account) return null;
