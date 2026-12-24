@@ -1,5 +1,5 @@
 import { normalizeCommunityEvent } from '../src/lib/community-event.js';
-import { authorizePostChange, normalizePostEdit, requireOwnerReason, POST_AUDIT_SCHEMA } from '../worker/post-management.js';
+import { authorizePostChange, normalizePostEdit, OWNER_AUDIT_REASON, POST_AUDIT_SCHEMA } from '../worker/post-management.js';
 import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 /*
@@ -379,12 +379,11 @@ export function createApi(db=database(),options={}){
   const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
   const institution=post?db.prepare('SELECT 1 FROM institution_page_posts WHERE post_id=?').get(post.id):null;
   const access=authorizePostChange(post,req.user,{institution:Boolean(institution)});
-  const reason=access.otherUser?requireOwnerReason(req.body):'';
   const edit=normalizePostEdit(post,req.body,{owner:access.owner});
   if(edit.title===post.title&&edit.body===post.body&&edit.details===post.details)fail(400,'Tidak ada perubahan pada kiriman.');
   db.exec('BEGIN');try{
     db.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').run(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id);
-    if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),post.id,req.user.id,post.user_id||'','edit',reason,'completed',iso());}
+    if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(randomUUID(),post.id,req.user.id,post.user_id||'','edit',OWNER_AUDIT_REASON,'completed',iso());}
     db.exec('COMMIT');
   }catch(error){db.exec('ROLLBACK');throw error;}
   res.json(postView(db.prepare('SELECT * FROM posts WHERE id=?').get(post.id),req.user));
@@ -393,9 +392,8 @@ export function createApi(db=database(),options={}){
   const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);
   const institution=post?db.prepare('SELECT 1 FROM institution_page_posts WHERE post_id=?').get(post.id):null;
   const access=authorizePostChange(post,req.user,{institution:Boolean(institution)});
-  const reason=access.otherUser?requireOwnerReason(req.body):'';
   if(req.body?.confirmation!=='HAPUS KIRIMAN')fail(400,'Ketik HAPUS KIRIMAN untuk mengonfirmasi penghapusan.');
-  let auditId='';if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);auditId=randomUUID();db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(auditId,post.id,req.user.id,post.user_id||'','delete',reason,'attempted',iso());}
+  let auditId='';if(access.otherUser){db.exec(POST_AUDIT_SCHEMA);auditId=randomUUID();db.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').run(auditId,post.id,req.user.id,post.user_id||'','delete',OWNER_AUDIT_REASON,'attempted',iso());}
   try{const result=await deleteContent(db,{profileTable:'accounts',entity:'posts',id:post.id,storage:null});if(auditId)db.prepare("UPDATE post_management_audit SET outcome='completed' WHERE id=?").run(auditId);await sendDeletion(req,res,result);}
   catch(error){if(auditId)db.prepare("UPDATE post_management_audit SET outcome='failed' WHERE id=?").run(auditId);throw error;}
  }catch(error){next(error);}});

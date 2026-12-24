@@ -40,11 +40,7 @@ export function normalizePostEdit(post, input, { owner = false } = {}) {
   return { title, body, details: JSON.stringify({ ...details, category: input.category }), status, reviewNote };
 }
 
-export function requireOwnerReason(input) {
-  const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
-  if (reason.length < 8 || reason.length > 500) reject(400, 'Owner wajib mencatat alasan tindakan sepanjang 8–500 karakter.');
-  return reason;
-}
+export const OWNER_AUDIT_REASON = 'Tindakan pengelolaan oleh Developers PFI (tanpa alasan yang diisi)';
 
 // Minimal durable audit: identifiers, action and reason only. Do not retain deleted post content.
 export const POST_AUDIT_SCHEMA = `CREATE TABLE IF NOT EXISTS post_management_audit (

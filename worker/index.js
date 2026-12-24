@@ -1,5 +1,5 @@
 import { normalizeCommunityEvent } from '../src/lib/community-event.js';
-import { authorizePostChange, normalizePostEdit, requireOwnerReason, PostManagementError } from './post-management.js';
+import { authorizePostChange, normalizePostEdit, OWNER_AUDIT_REASON, PostManagementError } from './post-management.js';
 import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 // PFI — Platform Falak Indonesia | Maintainer: @wnr-code
@@ -997,11 +997,10 @@ export default {
         let institution = null;
         if (post) try { institution = await env.falaq.prepare('SELECT 1 AS yes FROM institution_page_posts WHERE post_id=?').bind(post.id).first(); }
         catch (error) { if (!/no such table: institution_page_posts/i.test(String(error?.message || error))) throw error; }
-        let access, body, reason = '';
+        let access, body;
         try {
           access = authorizePostChange(post,profile,{institution:Boolean(institution)});
           body = await request.json().catch(()=>null);
-          if (access.otherUser) reason = requireOwnerReason(body);
         } catch (error) {
           if (error instanceof PostManagementError) return fail(error.status,error.message);
           throw error;
@@ -1015,7 +1014,7 @@ export default {
           if (access.otherUser) {
             await env.falaq.batch([
               env.falaq.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').bind(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id),
-              env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(uuid(),post.id,profile.id,post.user_id||'','edit',reason,'completed',new Date().toISOString()),
+              env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(uuid(),post.id,profile.id,post.user_id||'','edit',OWNER_AUDIT_REASON,'completed',new Date().toISOString()),
             ]);
           } else {
             await env.falaq.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').bind(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id).run();
@@ -1027,7 +1026,7 @@ export default {
         let auditId = '';
         if (access.otherUser) {
           auditId = uuid();
-          await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,post.id,profile.id,post.user_id||'','delete',reason,'attempted',new Date().toISOString()).run();
+          await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,post.id,profile.id,post.user_id||'','delete',OWNER_AUDIT_REASON,'attempted',new Date().toISOString()).run();
         }
         try {
           const result = await deleteContent(env.falaq,{profileTable:'users',entity:'posts',id:post.id,storage:env.r2falaq});
