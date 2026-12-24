@@ -1,4 +1,4 @@
-# Dibuat/diperbarui: 2026-11-19
+# Dibuat/diperbarui: 2026-12-18
 # Dibuat oleh: AEP
 # GitHub: https://github.com/wnr-code/PFI
 # Maintainer: @wnr-code — https://github.com/wnr-code
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_database:
-        description: "Ketik tepat: APPLY-PRODUCTION-pfi-falaq"
+        description: "APPLY-PRODUCTION-pfi-falaq untuk apply; INSPECT-PRODUCTION-pfi-falaq untuk read-only"
         required: true
         type: string
 
@@ -22,9 +22,9 @@ concurrency:
 
 jobs:
   migrate-production:
-    if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
+    if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' || inputs.confirm_database == 'INSPECT-PRODUCTION-pfi-falaq' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     environment: production
     steps:
       - name: Checkout Production migration files
@@ -43,66 +43,197 @@ jobs:
           set -euo pipefail
           grep -q 'database_name = "pfi-falaq"' wrangler.production-migrations.toml
           grep -q 'database_id = "0ae91ae2-8bec-474f-b72d-1b793f951d4a"' wrangler.production-migrations.toml
+          grep -q 'bucket_name = "pfi-falaq-r2"' wrangler.production-migrations.toml
           if grep -q 'b43a00c7-7ba9-4b9a-95be-a2770ab8e3ae' wrangler.production-migrations.toml; then
             echo "Preview database ID found in Production migration config; stopping."
             exit 1
           fi
+          if grep -q 'forumcgs' wrangler.production-migrations.toml; then
+            echo "Preview R2 bucket found in Production migration config; stopping."
+            exit 1
+          fi
 
-      - name: Repair legacy Production schema columns if needed
+      # This step deliberately uses d1 execute, not d1 migrations list. The
+      # latter calls CREATE TABLE IF NOT EXISTS for d1_migrations in Wrangler.
+      - name: Inspect Production D1 without writes
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          WRANGLER="npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml"
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
 
-          TABLES="$($WRANGLER --command='PRAGMA table_list' --json)"
+          TABLES="$("${WRANGLER[@]}" --command='PRAGMA table_list' --json)"
+          printf 'Production tables:\n%s\n' "$TABLES"
 
-          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"agendas"'; then
-            COLUMNS="$($WRANGLER --command='PRAGMA table_info("agendas")' --json)"
-            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"date"'; then
-              echo "Adding missing agendas.date column."
-              $WRANGLER --command="ALTER TABLE agendas ADD COLUMN date TEXT NOT NULL DEFAULT ''" --yes
+          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"users"'; then
+            USER_COLUMNS="$("${WRANGLER[@]}" --command='PRAGMA table_info("users")' --json)"
+            printf 'Production users columns:\n%s\n' "$USER_COLUMNS"
+            if echo "$USER_COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"role_fanpage_legacy"'; then
+              echo "WARNING: users.role_fanpage_legacy exists; an earlier role migration may be incomplete." | tee production-d1-schema-warning.txt
+            fi
+          else
+            echo "WARNING: users table is absent; inspect migration history before applying."
+            if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"d1_migrations"'; then
+              echo "users table is absent while migration metadata exists." | tee production-d1-schema-warning.txt
             fi
           fi
 
-          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"groups"'; then
-            COLUMNS="$($WRANGLER --command='PRAGMA table_info("groups")' --json)"
-            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"name"'; then
-              echo "Adding missing groups.name column."
-              $WRANGLER --command="ALTER TABLE groups ADD COLUMN name TEXT NOT NULL DEFAULT ''" --yes
-            fi
-            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"description"'; then
-              echo "Adding missing groups.description column."
-              $WRANGLER --command="ALTER TABLE groups ADD COLUMN description TEXT NOT NULL DEFAULT ''" --yes
-            fi
-            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"created"'; then
-              echo "Adding missing groups.created column."
-              $WRANGLER --command="ALTER TABLE groups ADD COLUMN created TEXT NOT NULL DEFAULT ''" --yes
-            fi
+          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"d1_migrations"'; then
+            echo "Applied migration metadata (read-only query):"
+            "${WRANGLER[@]}" --command='SELECT id,name,applied_at FROM d1_migrations ORDER BY id' --json
+          else
+            echo "d1_migrations is absent; no migration metadata has been recorded."
           fi
 
-          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"groups"'; then
-            $WRANGLER --command="UPDATE groups SET name = CASE id WHEN 'nusantara' THEN 'Jaringan Nusantara' WHEN 'kelas-falak' THEN 'Kelas Falaq' WHEN 'lab-hisab' THEN 'Lab Hisab' ELSE name END WHERE id IN ('nusantara','kelas-falak','lab-hisab') AND (name IS NULL OR name = '')" --yes
+          echo "Schema objects referencing role (read-only query):"
+          "${WRANGLER[@]}" --command="SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('index','trigger','view') AND sql LIKE '%role%'" --json
+          echo "Foreign-key violations before migration (read-only query):"
+          FK_CHECK="$("${WRANGLER[@]}" --command='PRAGMA foreign_key_check' --json)"
+          printf '%s\n' "$FK_CHECK"
+          if echo "$FK_CHECK" | grep -Eq '"table"[[:space:]]*:'; then
+            echo "WARNING: existing foreign-key violations must be resolved before apply." | tee -a production-d1-schema-warning.txt
           fi
+          echo "Read-only inspection complete."
 
-          echo "Legacy schema compatibility checks completed."
-          
+      # Export before any D1 write, including Wrangler's metadata initialization.
+      # The downloaded copy is compared byte-for-byte before apply is allowed.
+      - name: Capture and verify Production backup
+        id: backup
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          BACKUP_FILE="production-d1-${GITHUB_RUN_ID}-$(date -u +%Y%m%dT%H%M%SZ).sql"
+          BACKUP_KEY="backups/${BACKUP_FILE}"
+          DOWNLOAD_FILE="${BACKUP_FILE}.downloaded"
+
+          npx --yes wrangler@4.176.1 d1 export PRODUCTION_DB --remote \
+            --config wrangler.production-migrations.toml \
+            --output "$BACKUP_FILE" --skip-confirmation
+          test -s "$BACKUP_FILE"
+          CHECKSUM="$(sha256sum "$BACKUP_FILE" | awk '{print $1}')"
+
+          npx --yes wrangler@4.176.1 r2 object put "pfi-falaq-r2/${BACKUP_KEY}" \
+            --remote --config wrangler.production-migrations.toml \
+            --file "$BACKUP_FILE" --content-type 'application/sql' --force
+          npx --yes wrangler@4.176.1 r2 object get "pfi-falaq-r2/${BACKUP_KEY}" \
+            --remote --config wrangler.production-migrations.toml --file "$DOWNLOAD_FILE"
+          test -s "$DOWNLOAD_FILE"
+          cmp "$BACKUP_FILE" "$DOWNLOAD_FILE"
+
+          printf '{"database":"pfi-falaq","key":"%s","sha256":"%s"}\n' \
+            "$BACKUP_KEY" "$CHECKSUM" | tee backup-manifest.json
+          echo "backup_key=$BACKUP_KEY" >> "$GITHUB_OUTPUT"
+          echo "sha256=$CHECKSUM" >> "$GITHUB_OUTPUT"
+          echo "Verified Production backup uploaded and downloaded byte-for-byte."
+
+      - name: Stop on unresolved schema drift
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -s production-d1-schema-warning.txt ]]; then
+            echo "Refusing to apply while the read-only inspection reported unresolved drift:"
+            cat production-d1-schema-warning.txt
+            exit 1
+          fi
+          echo "No unresolved schema drift detected; backup is verified."
+
       - name: Show pending Production migrations
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.176.1 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml
 
+      - name: Repair legacy Production schema columns if needed
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+
+          TABLES="$("${WRANGLER[@]}" --command='PRAGMA table_list' --json)"
+
+          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"agendas"'; then
+            COLUMNS="$("${WRANGLER[@]}" --command='PRAGMA table_info("agendas")' --json)"
+            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"date"'; then
+              echo "Adding missing agendas.date column."
+              "${WRANGLER[@]}" --command="ALTER TABLE agendas ADD COLUMN date TEXT NOT NULL DEFAULT ''" --yes
+            fi
+          fi
+
+          if echo "$TABLES" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"groups"'; then
+            COLUMNS="$("${WRANGLER[@]}" --command='PRAGMA table_info("groups")' --json)"
+            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"name"'; then
+              echo "Adding missing groups.name column."
+              "${WRANGLER[@]}" --command="ALTER TABLE groups ADD COLUMN name TEXT NOT NULL DEFAULT ''" --yes
+            fi
+            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"description"'; then
+              echo "Adding missing groups.description column."
+              "${WRANGLER[@]}" --command="ALTER TABLE groups ADD COLUMN description TEXT NOT NULL DEFAULT ''" --yes
+            fi
+            if ! echo "$COLUMNS" | grep -Eq '"name"[[:space:]]*:[[:space:]]*"created"'; then
+              echo "Adding missing groups.created column."
+              "${WRANGLER[@]}" --command="ALTER TABLE groups ADD COLUMN created TEXT NOT NULL DEFAULT ''" --yes
+            fi
+            "${WRANGLER[@]}" --command="UPDATE groups SET name = CASE id WHEN 'nusantara' THEN 'Jaringan Nusantara' WHEN 'kelas-falak' THEN 'Kelas Falaq' WHEN 'lab-hisab' THEN 'Lab Hisab' ELSE name END WHERE id IN ('nusantara','kelas-falak','lab-hisab') AND (name IS NULL OR name = '')" --yes
+          fi
+
+          echo "Legacy schema compatibility checks completed."
+
       - name: Apply migrations to Production
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.176.1 d1 migrations apply PRODUCTION_DB --remote --config wrangler.production-migrations.toml
 
-      - name: Verify Production migrations
+      - name: Verify Production migrations and schema
+        if: ${{ inputs.confirm_database == 'APPLY-PRODUCTION-pfi-falaq' }}
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4.176.1 d1 migrations list PRODUCTION_DB --remote --config wrangler.production-migrations.toml
+        run: |
+          set -euo pipefail
+          WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
+          "${WRANGLER[@]}" --command='SELECT id,name FROM d1_migrations ORDER BY id' --json > production-migrations.json
+          "${WRANGLER[@]}" --command="SELECT name FROM sqlite_master WHERE type='table' AND name IN ('institution_pages','institution_page_managers','institution_page_posts','user_owner_flags')" --json > production-fanpage-tables.json
+          "${WRANGLER[@]}" --command='PRAGMA foreign_key_check' --json > production-foreign-keys.json
+
+          python3 - <<'PY'
+          import json
+
+          def rows(path):
+              with open(path, encoding='utf-8') as handle:
+                  payload = json.load(handle)
+              if isinstance(payload, list):
+                  return [row for entry in payload for row in entry.get('results', [])]
+              return payload.get('results', [])
+
+          migrations = {row.get('name') for row in rows('production-migrations.json')}
+          required_migrations = {'0012_institution_fanpages.sql', '0013_owner_permissions.sql'}
+          missing_migrations = required_migrations - migrations
+          if missing_migrations:
+              raise SystemExit(f'Missing migration records: {sorted(missing_migrations)}')
+
+          tables = {row.get('name') for row in rows('production-fanpage-tables.json')}
+          required_tables = {'institution_pages', 'institution_page_managers', 'institution_page_posts', 'user_owner_flags'}
+          missing_tables = required_tables - tables
+          if missing_tables:
+              raise SystemExit(f'Missing fanpage tables: {sorted(missing_tables)}')
+
+          violations = rows('production-foreign-keys.json')
+          if violations:
+              raise SystemExit(f'Foreign-key violations remain: {violations}')
+          print('Verified migration records, fanpage tables, owner flags, and foreign keys.')
+          PY

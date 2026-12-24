@@ -18,7 +18,7 @@ import {
   beginGoogleLogin,googleCallback,googleSession,googleLogout,guardGoogleCsrf,findGoogleSessionUser,googleConfig,
 } from '../worker/google-auth.js';
 import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
-import {normalizeUsername,normalizeWhatsApp} from '../worker/user-schema.js';
+import {normalizeUsername,normalizeWhatsApp,effectiveRole} from '../worker/user-schema.js';
 import {
  FanpageError,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages,
  institutionPageView,listInstitutionPagePosts,updateInstitutionPage,createInstitutionPost,
@@ -54,7 +54,7 @@ async function legacyAvatarUpload(req){
 const text=(v,max,min=0)=>{if(typeof v!=='string'||v.trim().length<min||v.trim().length>max)fail(400,'Isi formulir belum sesuai. Periksa kembali panjang isian.');return v.trim();};
 const choice=(v,opts)=>{if(!opts.includes(v))fail(400,'Pilihan tidak valid.');return v;};
 const finite=(v,min,max)=>{if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)fail(400,'Koordinat di luar rentang.');return v;};
-const account=r=>r?{id:r.id,name:r.name,email:r.email,org:r.org,bio:r.bio,role:r.role,verification:r.verification,reviewNote:r.review_note,created:r.created}:null;
+const account=r=>r?{id:r.id,name:r.name,email:r.email,org:r.org,bio:r.bio,role:effectiveRole(r),verification:r.verification,reviewNote:r.review_note,created:r.created}:null;
 const privateAccount=r=>r?{...account(r),username:r.username||'',avatarUrl:r.avatar_url||'',coverTheme:r.cover_theme||'orbit',whatsapp:r.whatsapp||'',onboardingRequired:Boolean(r.onboarding_required)}:null;
 const groups={nusantara:{name:'Jaringan Nusantara',desc:'Kelompok pengamat hilal seluruh Indonesia, dari Sabang hingga Merauke.'},'kelas-falak':{name:'Kelas Falaq',desc:'Komunitas pelajar dan praktikan ilmu falaq untuk hisab dan rukyat.'},'lab-hisab':{name:'Lab Hisab',desc:'Kelompok fokus perhitungan awal bulan dan verifikasi hisab.'}};
 function prefs(input){const p={};for(const [key,opts] of Object.entries({site:SITES.map(s=>s.id),theme:['light','dark'],mode:['pemula','profesional'],lang:['id','en']}))if(key in input)p[key]=choice(input[key],opts);if('notify' in input)p.notify=!!input.notify;for(const key of ['saved','favorites','read'])if(Array.isArray(input[key]))p[key]=input[key].slice(-150).map(v=>text(v,180));if(Array.isArray(input.reminders))p.reminders=input.reminders.slice(-80).map(e=>({id:text(e.id,160,1),type:choice(e.type,['full','new','rukyat','quarter']),date:new Date(e.date).toISOString(),title:text(e.title,120,1),en:text(e.en,120,1),desc:text(e.desc,700),descEn:text(e.descEn,700),loc:SITES.find(s=>s.id===e.loc?.id)||SITES[0]}));return p;}
@@ -298,7 +298,7 @@ app.get('/groups/:id/members',auth,(req,res)=>{
  const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(id,req.user.id);
  if(!member&&!canReviewPlatform(req.user))return res.status(403).json({error:'Anda bukan anggota kelompok ini.'});
  const coord=db.prepare('SELECT user_id FROM group_coordinators WHERE group_id=?').get(id);
- const rows=db.prepare('SELECT a.id,a.name,a.org,a.role,a.verification FROM memberships m JOIN accounts a ON a.id=m.user_id WHERE m.group_id=? ORDER BY a.name').all(id);
+ const rows=db.prepare("SELECT a.id,a.name,a.org,CASE WHEN a.is_owner=1 THEN 'owner' ELSE a.role END AS role,a.verification FROM memberships m JOIN accounts a ON a.id=m.user_id WHERE m.group_id=? ORDER BY a.name").all(id);
  res.json({group:id,...groups[id],coordinator:coord?coord.user_id:null,members:rows.map(r=>({...account(r),isCoordinator:coord?coord.user_id===r.id:false}))});
 });
 app.get('/groups/:id/posts',auth,(req,res)=>{

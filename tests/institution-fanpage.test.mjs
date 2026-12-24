@@ -8,6 +8,12 @@ import { sqliteD1Adapter } from '../server/d1-adapter.mjs';
 import {
   FanpageError, institutionPageSlug, normalizeInstitutionPage, parsePagePermissions,
 } from '../worker/institution-fanpage.js';
+import { effectiveRole } from '../worker/user-schema.js';
+
+function grantOwner(db, userId) {
+  db.prepare(`INSERT INTO user_owner_flags(user_id,is_owner) VALUES (?,1)
+    ON CONFLICT(user_id) DO UPDATE SET is_owner=1`).run(userId);
+}
 
 async function setup() {
   const db = new DatabaseSync(':memory:');
@@ -53,13 +59,20 @@ async function makeApplication(call, db, applicant = 'applicant') {
   return application;
 }
 
-test('fanpage migration preserves accounts and permits a distinct owner role', async () => {
-  const { db } = await setup();
+test('fanpage migration preserves accounts and grants owner through an additive flag', async () => {
+  const { db, call } = await setup();
   try {
     db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('existing','existing@example.test','Existing','admin','2026-01-01')").run();
-    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('owner','owner@example.test','Owner','owner','2026-01-01')").run();
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('owner','owner@example.test','Owner','admin','2026-01-01')").run();
+    grantOwner(db, 'owner');
     assert.equal(db.prepare("SELECT role FROM users WHERE id='existing'").get().role, 'admin');
-    assert.equal(db.prepare("SELECT role FROM users WHERE id='owner'").get().role, 'owner');
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='owner'").get().role, 'admin');
+    assert.equal(effectiveRole({ role: 'admin', is_owner: 1 }), 'owner');
+    await call('/api/session', 'GET', 'owner');
+    const publicProfile = await call('/api/users/owner');
+    assert.equal(publicProfile.status, 200, await publicProfile.clone().text());
+    assert.equal((await publicProfile.json()).role, 'owner');
+    assert.throws(() => db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('invalid','invalid@example.test','Invalid','owner','2026-01-01')").run(), /CHECK constraint/);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });
@@ -77,13 +90,42 @@ test('migration preserves existing profiles, posts, institution relations, and f
     db.prepare("INSERT INTO institution_applications(id,applicant_user_id,institution_name,institution_type,region,representative_name,representative_position,official_contact,status,created,updated) VALUES ('app-old','old','Lembaga Lama','lainnya','Tasik','A','P','old@example.test','approved','2026-01-01','2026-01-01')").run();
     db.prepare("INSERT INTO partner_institutions(id,application_id,name,institution_type,region,official_contact,created,updated) VALUES ('partner-old','app-old','Lembaga Lama','lainnya','Tasik','old@example.test','2026-01-01','2026-01-01')").run();
     db.exec(await readFile(new URL('../migrations/0012_institution_fanpages.sql', import.meta.url), 'utf8'));
+    db.exec(await readFile(new URL('../migrations/0013_owner_permissions.sql', import.meta.url), 'utf8'));
     assert.equal(db.prepare("SELECT role FROM users WHERE id='old'").get().role, 'admin');
     assert.equal(db.prepare("SELECT user_id FROM posts WHERE id='old-post'").get().user_id, 'old');
     assert.equal(db.prepare("SELECT user_id FROM likes WHERE post_id='old-post'").get().user_id, 'old');
     assert.equal(db.prepare("SELECT institution_id FROM institution_pages WHERE institution_id='partner-old'").get().institution_id, 'partner-old');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
-    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('new-owner','owner@example.test','Owner','owner','2026-01-01')").run();
-    assert.equal(db.prepare("SELECT role FROM users WHERE id='new-owner'").get().role, 'owner');
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('new-owner','owner@example.test','Owner','admin','2026-01-01')").run();
+    grantOwner(db, 'new-owner');
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='new-owner'").get().role, 'admin');
+    assert.equal(effectiveRole({ role: 'admin', is_owner: 1 }), 'owner');
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { db.close(); }
+});
+
+test('additive migrations tolerate role indexes and pre-existing fanpage objects', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    const files = (await readdir(new URL('../migrations/', import.meta.url)))
+      .filter((name) => name.endsWith('.sql') && name < '0012_').sort();
+    for (const file of files) db.exec(await readFile(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    db.prepare("INSERT INTO users(id,email,name,role,created) VALUES ('drift','drift@example.test','Drift Admin','admin','2026-01-01')").run();
+    // The old 0012 RENAME/DROP sequence fails when an index still references
+    // role. The additive migration must leave this operator-created index alone.
+    db.exec('CREATE INDEX users_role_drift_idx ON users(role)');
+    const fanpages = await readFile(new URL('../migrations/0012_institution_fanpages.sql', import.meta.url), 'utf8');
+    const ownerFlags = await readFile(new URL('../migrations/0013_owner_permissions.sql', import.meta.url), 'utf8');
+    db.exec(fanpages);
+    db.exec(ownerFlags);
+    // Rehearse a partially applied/retrying migration without overwriting rows.
+    db.exec(fanpages);
+    db.exec(ownerFlags);
+    assert.equal(db.prepare("SELECT role FROM users WHERE id='drift'").get().role, 'admin');
+    assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name='users_role_drift_idx'").get());
+    grantOwner(db, 'drift');
+    assert.equal(effectiveRole({ role: 'admin', is_owner: 1 }), 'owner');
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   } finally { db.close(); }
 });
@@ -92,7 +134,7 @@ test('owner approval creates a public fanpage and ordinary members can interact 
   const { db, call } = await setup();
   try {
     for (const user of ['owner', 'member', 'applicant']) await call('/api/session', 'GET', user);
-    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    grantOwner(db, 'owner');
     const application = await makeApplication(call, db);
     assert.equal(application.status, 'pending');
     const review = await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Identitas dan perwakilan telah diperiksa.' });
@@ -132,7 +174,7 @@ test('page admin has only assigned content permission and cannot access owner fu
   const { db, call } = await setup();
   try {
     for (const user of ['owner', 'member', 'admin', 'applicant']) await call('/api/session', 'GET', user);
-    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    grantOwner(db, 'owner');
     db.prepare("UPDATE users SET role='admin' WHERE id='admin'").run();
     const application = await makeApplication(call, db);
     await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Dokumen lembaga telah lengkap.' });
@@ -168,7 +210,7 @@ test('fanpage post pagination uses a stable cursor', async () => {
   const { db, call } = await setup();
   try {
     for (const user of ['owner', 'applicant']) await call('/api/session', 'GET', user);
-    db.prepare("UPDATE users SET role='owner' WHERE id='owner'").run();
+    grantOwner(db, 'owner');
     const application = await makeApplication(call, db);
     await call(`/api/institution-applications/${application.id}/review`, 'POST', 'owner', { decision: 'approved', note: 'Pengajuan disetujui setelah pemeriksaan.' });
     const partner = db.prepare('SELECT * FROM partner_institutions WHERE application_id=?').get(application.id);

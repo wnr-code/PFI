@@ -13,9 +13,9 @@ try {
   if (accounts.length !== 1) {
     throw new Error(accounts.length ? 'Email tidak unik; gunakan SQL operator berdasarkan ID akun.' : 'Akun belum terdaftar.');
   }
-  db.prepare("UPDATE accounts SET role='owner',updated=? WHERE id=?")
+  db.prepare('UPDATE accounts SET is_owner=1,updated=? WHERE id=?')
     .run(new Date().toISOString(), accounts[0].id);
-  console.log('Role owner diberikan. Muat ulang aplikasi.');
+  console.log('Flag owner diberikan tanpa mengubah role lama. Muat ulang aplikasi.');
 } finally {
   db.close();
 }
