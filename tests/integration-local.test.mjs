@@ -543,3 +543,33 @@ test('deleting an authored observation removes its stored photo and dependent ac
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments WHERE post_id=?').get(post.id).n,0);
   } finally {db.close();}
 });
+
+test('only a real owner can publish an official editorial post; actor remains owner', async () => {
+  const {db,call}=await setup();
+  try {
+    await call('/api/session','GET','member');
+    await call('/api/session','GET','site-owner');
+    db.prepare("INSERT INTO user_owner_flags(user_id,is_owner) VALUES('site-owner',1)").run();
+    const payload={type:'diskusi',publicationKind:'redaksi',category:'ilmu-falak',title:'Panduan redaksi',body:'Panduan untuk pengamat',city:'Tasikmalaya'};
+    assert.equal((await call('/api/posts','POST','member',payload)).status,403);
+    const forged=await call('/api/posts','POST','member',{...payload,publicationKind:undefined,details:{publicationKind:'redaksi',category:'ilmu-falak'}});
+    assert.equal(forged.status,201);
+    assert.notEqual((await forged.json()).publicationKind,'redaksi');
+    assert.equal((await call('/api/posts','POST','site-owner',{...payload,groupId:'some-group'})).status,403);
+    const result=await call('/api/posts','POST','site-owner',payload);
+    assert.equal(result.status,201,await result.clone().text());
+    const post=await result.json();
+    assert.equal(post.authorId,'site-owner');
+    assert.equal(post.authorRole,'owner');
+    assert.equal(post.publicationKind,'redaksi');
+    assert.equal(db.prepare('SELECT user_id FROM posts WHERE id=?').get(post.id).user_id,'site-owner');
+    const feedItem=(await (await call('/api/posts','GET')).json()).find(row=>row.id===post.id);
+    assert.equal(feedItem.publicationKind,'redaksi');
+    assert.equal(feedItem.authorRole,'owner');
+    const ownerSession=await (await call('/api/session','GET','site-owner')).json();
+    assert.equal(ownerSession.account.role,'owner');
+    assert.equal(ownerSession.account.verification,'verified');
+    assert.equal((await call('/api/verification','POST','site-owner',{evidence:'Tanda verifikasi untuk pengembang utama'})).status,409);
+    assert.equal((await (await call('/api/session','GET','member')).json()).account.verification,'none');
+  }finally{db.close();}
+});

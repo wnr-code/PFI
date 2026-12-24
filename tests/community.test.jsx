@@ -291,3 +291,32 @@ describe('Post management controls', () => {
     await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts/other-post','PUT',expect.objectContaining({reason:'Perbaikan keilmuan yang diperlukan'})));
   });
 });
+
+describe('PFI editorial identity', () => {
+  it('shows an official editorial composer only to owner and uses the PFI photo', async () => {
+    context.data.account={id:'site-owner',role:'owner',name:'Pengembang PFI'};
+    api.mockImplementation(async(path,method,body)=>{
+      if(path==='/api/posts'&&method==='POST') return {...body,id:'editorial-new',authorId:'site-owner',date:new Date().toISOString(),likes:0,comments:[]};
+      if(path==='/api/posts') return [{...feedPosts[0],id:'editorial-1',authorId:'site-owner',author:'Pengembang PFI',authorUsername:'developer',publicationKind:'redaksi',photo:null}];
+      if(path==='/api/groups') return [];
+      if(path==='/api/community-events') return {events:[],nextCursor:null};
+      if(path==='/api/community-events/organizers') return [];
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    fireEvent.click(screen.getByRole('button',{name:/Forum Diskusi/}));
+    await waitFor(()=>expect(document.querySelector('img[src="/images/pfi-brand.png"]')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button',{name:'Buat kiriman baru'}));
+    const dialog=screen.getByRole('dialog',{name:'Mulai diskusi'});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Redaksi PFI'}));
+    fireEvent.change(within(dialog).getByLabelText('Bidang ilmu (wajib)'),{target:{value:'ilmu-falak'}});
+    fireEvent.change(within(dialog).getByLabelText('Apa yang ingin Anda bagikan?'),{target:{value:'Panduan redaksi resmi'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:/Terbitkan|Kirim|Publikasi/}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/posts','POST',expect.objectContaining({publicationKind:'redaksi',type:'diskusi'})));
+  });
+  it('does not offer editorial publishing to ordinary members', async () => {
+    render(<Komunitas/>);
+    fireEvent.click(screen.getByRole('button',{name:'Buat kiriman baru'}));
+    expect(screen.queryByRole('button',{name:'Redaksi PFI'})).toBeFalsy();
+  });
+});

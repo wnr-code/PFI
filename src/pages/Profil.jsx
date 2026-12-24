@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { Bell, Building2, CalendarDays, Check, ChevronRight, FileText, Globe2, Languages, Mail, Medal, Phone, Save, Settings2, ShieldCheck, Sparkles, Trash2, Upload, UserRound, X } from 'lucide-react';
 
 const roleInfo = {
-  observer: ['Pengamat', 'Observer'], reviewer: ['Reviewer', 'Reviewer'], admin: ['Administrator', 'Administrator'], owner: ['Owner / Superuser', 'Owner / Superuser'],
+  observer: ['Pengamat', 'Observer'], reviewer: ['Reviewer', 'Reviewer'], admin: ['Administrator', 'Administrator'], owner: ['Developers PFI', 'PFI Developers'],
 };
 const coverThemes = [
   ['orbit','Orbit satelit','Satellite orbit'],
@@ -62,22 +62,22 @@ export default function Profil() {
     if (publicError || !publicProfile) return <div className="profile-public-state"><b>{t('Profil tidak ditemukan','Profile not found')}</b><p>{publicError}</p>{!account&&<button className="btn primary" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}</div>;
     const profileIsOwner = publicProfile.role === 'owner';
     const profileRole = roleInfo[publicProfile.role] || roleInfo.observer;
-    const profileVerified = publicProfile.verification === 'verified';
+    const profileVerified = profileIsOwner || publicProfile.verification === 'verified';
     const profileInitials = publicProfile.name.split(' ').map(word=>word[0]).join('').slice(0,2);
     const publicAvatar = publicProfile.avatarUrl ? <img src={publicProfile.avatarUrl} alt={publicProfile.name} referrerPolicy="no-referrer"/> : <span>{profileInitials}</span>;
     return <div className={`page-wrap profile-page public-profile-page${profileIsOwner ? ' owner-public-profile' : ''}`}>
       {profileIsOwner ? (
-        <section className="owner-profile-hero" aria-label={t('Profil owner PFI','PFI owner profile')}>
+        <section className="owner-profile-hero" aria-label={t('Profil Developers PFI','PFI Developers profile')}>
           <div className="owner-profile-hero-main">
             <div className="profile-avatar-frame">{publicAvatar}</div>
             <div className="profile-person">
-              <span className="owner-profile-eyebrow"><ShieldCheck size={14}/>{t('PFI OWNER / SUPERUSER','PFI OWNER / SUPERUSER')}</span>
-              <div className="profile-name"><h2>{publicProfile.name}</h2></div>
+              <span className="owner-profile-eyebrow"><ShieldCheck size={14}/>{t('DEVELOPERS PFI','PFI DEVELOPERS')}</span>
+              <div className="profile-name"><h2>{publicProfile.name}</h2><span className="verified-mark developer-verified" title={t('Developers PFI terverifikasi','Verified PFI Developers')} aria-label={t('Developers PFI terverifikasi','Verified PFI Developers')}><Check size={16}/></span></div>
               <span className="profile-username">@{publicProfile.username}</span>
               <p>{publicProfile.org||t('Anggota Platform Falak Indonesia','Platform Falak Indonesia member')}</p>
             </div>
           </div>
-          <div className="owner-verification-badge"><ShieldCheck size={17}/><span><b>{t('Owner / Superuser','Owner / Superuser')}</b><small>{t('Status verifikasi owner','Owner verification status')}</small></span></div>
+          <div className="owner-verification-badge"><ShieldCheck size={17}/><span><b>{t('Developers PFI','PFI Developers')}</b><small>{t('Terverifikasi khusus PFI','PFI special verification')}</small></span></div>
           {!account&&<button className="btn primary public-profile-login" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button>}
         </section>
       ) : (
@@ -88,17 +88,17 @@ export default function Profil() {
       )}
       <section className="profile-stat-strip">
         <div><b>{publicProfile.contributions}</b><small>{t('Kontribusi publik','Public contributions')}</small></div>
-        {profileIsOwner ? <div><b>{t('Owner','Owner')}</b><small>{t('Status owner','Owner status')}</small></div> : <div><b>{profileVerified?t('Ya','Yes'):t('Belum','Not yet')}</b><small>{t('Terverifikasi','Verified')}</small></div>}
+        {profileIsOwner ? <div><b>{t('Terverifikasi','Verified')}</b><small>{t('Developers PFI','PFI Developers')}</small></div> : <div><b>{profileVerified?t('Ya','Yes'):t('Belum','Not yet')}</b><small>{t('Terverifikasi','Verified')}</small></div>}
         <div><b>{publicProfile.created?new Date(publicProfile.created).getFullYear():'—'}</b><small>{t('Bergabung','Joined')}</small></div>
       </section>
       <section className={`profile-panel profile-about public-profile-about${profileIsOwner ? ' owner-profile-about' : ''}`}>
-        <header><div><span>{profileIsOwner?t('OWNER ACCESS','OWNER ACCESS'):t('TENTANG','ABOUT')}</span><h2>{profileIsOwner?t('Profil owner','Owner profile'):t('Profil publik','Public profile')}</h2></div><UserRound size={20}/></header>
+        <header><div><span>{profileIsOwner?t('DEVELOPERS PFI','PFI DEVELOPERS'):t('TENTANG','ABOUT')}</span><h2>{profileIsOwner?t('Profil Developers PFI','PFI Developers profile'):t('Profil publik','Public profile')}</h2></div><UserRound size={20}/></header>
         <p>{publicProfile.bio||t('Anggota ini belum menambahkan bio publik.','This member has not added a public bio.')}</p>
       </section>
     </div>;
   }
   if (!account) return null;
-  const verified = account.verification === 'verified';
+  const verified = account.role === 'owner' || account.verification === 'verified';
   const role = roleInfo[account.role] || roleInfo.observer;
   const initials = account.name.split(' ').map((word) => word[0]).join('').slice(0, 2);
 
@@ -171,12 +171,12 @@ export default function Profil() {
         <i><Sparkles size={12}/></i>
       </div>
       <div className="profile-person">
-        <div className="profile-name"><h2>{account.name}</h2>{verified && <span className="verified-mark" title={t('Akun terverifikasi', 'Verified account')}><Check size={13}/></span>}</div>
+        <div className="profile-name"><h2>{account.name}</h2>{verified && <span className={`verified-mark${account.role === 'owner' ? ' developer-verified' : ''}`} title={account.role === 'owner' ? t('Developers PFI terverifikasi','Verified PFI Developers') : t('Akun terverifikasi', 'Verified account')}><Check size={13}/></span>}</div>
         {account.username && <a className="profile-username" href={`/u/${account.username}`}>@{account.username}</a>}
         <p>{account.org || t('Anggota Platform Falak Indonesia', 'Platform Falak Indonesia member')}</p>
         <div className="profile-badges"><span className={`role-badge ${account.role}`}><UserRound size={12}/>{t(...role)}</span><span className="frame-badge"><Medal size={12}/>{t('Bingkai Kontributor', 'Contributor frame')}</span></div>
       </div>
-      <div className="profile-trust"><small>{t('STATUS AKUN', 'ACCOUNT STATUS')}</small><b>{verified ? t('Terverifikasi', 'Verified') : account.verification === 'pending' ? t('Sedang ditinjau', 'Under review') : t('Belum terverifikasi', 'Not verified')}</b><span>{verified ? t('Identitas telah diperiksa PFI', 'Identity reviewed by PFI') : t('Lengkapi profil dan ajukan verifikasi', 'Complete your profile and request verification')}</span><div className="profile-completeness"><i style={{width:`${completeness}%`}}/><small>{t('Kelengkapan profil','Profile completeness')} {completeness}%</small></div></div>
+      <div className="profile-trust"><small>{t('STATUS AKUN', 'ACCOUNT STATUS')}</small><b>{verified ? t('Terverifikasi', 'Verified') : account.verification === 'pending' ? t('Sedang ditinjau', 'Under review') : t('Belum terverifikasi', 'Not verified')}</b><span>{account.role === 'owner' ? t('Akses Developers PFI terverifikasi','PFI Developers verified') : verified ? t('Identitas telah diperiksa PFI', 'Identity reviewed by PFI') : t('Lengkapi profil dan ajukan verifikasi', 'Complete your profile and request verification')}</span><div className="profile-completeness"><i style={{width:`${completeness}%`}}/><small>{t('Kelengkapan profil','Profile completeness')} {completeness}%</small></div></div>
     </section>
 
     <section className="profile-stat-strip" aria-label={t('Ringkasan profil','Profile summary')}><div><b>{contributions}</b><small>{t('Kontribusi','Contributions')}</small></div><div><b>{(data.groups || []).length}</b><small>{t('Lembaga/grup','Institutions/groups')}</small></div><div><b>{completeness}%</b><small>{t('Kelengkapan','Completeness')}</small></div></section>

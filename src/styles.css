@@ -2693,3 +2693,18 @@ body .app .dashboard-page .dashboard-primary-grid{display:block}
 .community-manage-actions{display:flex;flex-wrap:wrap;gap:9px;padding:12px;border:1px solid var(--social-border);border-radius:12px;background:var(--social-card)}
 .community-manage-actions .btn{display:inline-flex;align-items:center;gap:7px}
 .community-manage-sheet form{display:grid;gap:12px;margin-top:15px}.community-manage-sheet form label{display:grid;gap:6px;font-size:12px;font-weight:750}.community-manage-sheet form :is(input,select,textarea){width:100%;min-height:44px;padding:9px;border:1px solid var(--social-border,#405163);border-radius:9px;background:var(--social-raised,#233450);color:var(--social-ink,#fff)}.community-manage-sheet form textarea{min-height:110px}.community-manage-sheet>p{margin:12px 0;color:var(--social-muted,#b4c2d3);font-size:12px;line-height:1.5}.community-manage-sheet form .btn.danger{background:#922f3c;color:#fff}
+/* Privileged identity, visually distinct from ordinary verified members. */
+.owner-profile-hero:before{content:'PFI'}
+.owner-profile-hero{border-color:rgba(246,205,123,.65);background:radial-gradient(circle at 82% 12%,rgba(255,217,137,.2),transparent 39%),linear-gradient(135deg,#162e48,#241c32 65%,#0b2633)}
+.owner-profile-hero:after{content:'';position:absolute;inset:-90%;z-index:-1;background:conic-gradient(from 0deg,transparent 0deg,rgba(255,223,159,.08) 12deg,transparent 28deg);animation:developerHalo 14s linear infinite;pointer-events:none}
+.developer-verified{width:29px;height:29px;color:#192738;background:linear-gradient(135deg,#fff4cf,#f1b950 55%,#aa75ea);box-shadow:0 0 0 3px rgba(255,214,123,.22),0 0 19px rgba(244,195,98,.55);animation:developerGlow 3.8s ease-in-out infinite}
+.developer-verified:before{border-color:rgba(255,218,132,.65)}
+.owner-verification-badge{background:linear-gradient(120deg,rgba(242,200,111,.18),rgba(179,117,234,.15),rgba(242,200,111,.18));background-size:250% 100%;animation:developerShimmer 7s ease-in-out infinite}
+.role-badge.owner{background:linear-gradient(110deg,rgba(246,200,100,.22),rgba(159,110,235,.2),rgba(246,200,100,.22));background-size:240% 100%;animation:developerShimmer 7s ease-in-out infinite}
+.editorial-identity{display:block;color:var(--gold);font-size:10px;font-weight:750;letter-spacing:.02em}
+@keyframes developerHalo{to{transform:rotate(360deg)}}@keyframes developerGlow{50%{box-shadow:0 0 0 6px rgba(255,214,123,.12),0 0 28px rgba(244,195,98,.8);transform:scale(1.08)}}@keyframes developerShimmer{50%{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.owner-profile-hero:after,.developer-verified,.owner-verification-badge,.role-badge.owner{animation:none}}
+.community-developer-mark{display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;padding:3px 7px;border:1px solid rgba(251,211,130,.38);border-radius:99px;color:#f9d593;background:linear-gradient(110deg,rgba(216,152,50,.19),rgba(148,104,216,.22),rgba(216,152,50,.19));background-size:230% 100%;font-size:10px;font-weight:800;animation:developerShimmer 7s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.community-developer-mark{animation:none}}
+@media(max-width:390px){.owner-public-profile .profile-stat-strip{min-width:0;width:100%;grid-template-columns:minmax(0,.9fr) minmax(0,1.45fr) minmax(0,.9fr)}.owner-public-profile .profile-stat-strip>div{min-width:0;padding-inline:3px}.owner-public-profile .profile-stat-strip b{font-size:clamp(11px,3.3vw,16px);overflow-wrap:anywhere}}
+@media(max-width:390px){.owner-public-profile .profile-stat-strip{width:calc(100% - 28px)}}
