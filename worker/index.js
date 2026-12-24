@@ -782,6 +782,23 @@ export default {
         return json(result, 200);
       }
 
+      if (url.pathname === '/api/community-events' && request.method === 'GET') {
+        const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+        const cursorId = url.searchParams.get('before') || '';
+        if (cursorId && !/^[a-zA-Z0-9_-]{1,80}$/.test(cursorId)) return fail(400, 'Cursor kegiatan tidak valid.');
+        const condition = "COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='agenda'";
+        let cursor = null;
+        if (cursorId) {
+          cursor = await env.falaq.prepare(`SELECT id,created FROM posts WHERE id=? AND ${condition}`).bind(cursorId).first();
+          if (!cursor) return fail(400, 'Cursor kegiatan tidak valid.');
+        }
+        const rows = cursor
+          ? await env.falaq.prepare(`SELECT * FROM posts WHERE ${condition} AND (created < ? OR (created = ? AND id < ?)) ORDER BY created DESC,id DESC LIMIT ?`).bind(cursor.created,cursor.created,cursor.id,limit+1).all()
+          : await env.falaq.prepare(`SELECT * FROM posts WHERE ${condition} ORDER BY created DESC,id DESC LIMIT ?`).bind(limit+1).all();
+        const selected = (rows.results || []).slice(0,limit);
+        return json({ events: await postViews(env,selected,null), nextCursor: (rows.results || []).length > limit ? selected.at(-1).id : null });
+      }
+
       if (url.pathname === '/api/community-events/organizers' && request.method === 'GET') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk.');
@@ -887,6 +904,35 @@ export default {
       if (url.pathname === '/api/posts' && request.method === 'GET') {
         const profile = await profileFor(request, env);
         return await getPosts(request, env, profile);
+      }
+
+      const researchReviewMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/research-review$/);
+      const researchEditMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)\/research$/);
+      if (researchEditMatch && request.method === 'PUT') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        const post = await env.falaq.prepare('SELECT * FROM posts WHERE id=?').bind(researchEditMatch[1]).first();
+        if (!post || post.user_id !== profile.id || post.type !== 'diskusi' || publicPostDetails(post.details).publicationKind !== 'penelitian') return fail(403, 'Hanya penulis yang dapat memperbaiki penelitian.');
+        if (!['','revision'].includes(post.status)) return fail(409, 'Penelitian sedang ditelaah atau sudah ditelaah.');
+        const body = await request.json().catch(() => null);
+        const title = typeof body?.title === 'string' ? body.title.trim() : '';
+        const content = typeof body?.body === 'string' ? body.body.trim() : '';
+        if (title.length < 3 || title.length > 120 || content.length < 3 || content.length > 5000 || !validCommunityCategory(body?.category)) return fail(400, 'Judul, isi, atau kategori penelitian tidak valid.');
+        let details = {}; try { details = JSON.parse(post.details || '{}'); } catch { /* old row */ }
+        const result = await env.falaq.prepare("UPDATE posts SET title=?,body=?,details=? WHERE id=? AND status=?").bind(title,content,JSON.stringify({...details,category:body.category}),post.id,post.status).run();
+        if (!result.meta?.changes) return fail(409, 'Status penelitian berubah. Muat ulang halaman.');
+        return json(await postView(env,{...post,title,body:content,details:JSON.stringify({...details,category:body.category})},profile));
+      }
+
+      if (researchReviewMatch && request.method === 'POST') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        const post = await env.falaq.prepare('SELECT * FROM posts WHERE id=?').bind(researchReviewMatch[1]).first();
+        if (!post || post.user_id !== profile.id || post.group_id || post.type !== 'diskusi' || publicPostDetails(post.details).publicationKind !== 'penelitian') return fail(403, 'Hanya penulis penelitian publik dapat mengajukan penelaahan.');
+        if (!['','revision'].includes(post.status)) return fail(409, 'Penelitian ini sudah diajukan atau ditelaah.');
+        const result = await env.falaq.prepare("UPDATE posts SET status='pending',review_note='' WHERE id=? AND status=?").bind(post.id,post.status).run();
+        if (!result.meta?.changes) return fail(409, 'Status penelitian berubah. Muat ulang halaman.');
+        return json(await postView(env,{...post,status:'pending',review_note:''},profile));
       }
 
       const postDetailMatch = url.pathname.match(/^\/api\/posts\/([a-zA-Z0-9_-]+)$/);
@@ -1375,7 +1421,7 @@ export default {
         if (!canReviewPlatform(profile)) return fail(403, 'Khusus petugas verifikasi atau owner.');
         const [users, posts] = await Promise.all([
           env.falaq.prepare("SELECT id,name,org,evidence,created FROM users WHERE verification='pending' ORDER BY created").all(),
-          env.falaq.prepare("SELECT * FROM posts WHERE type='rukyat' AND status='pending' ORDER BY created").all(),
+          env.falaq.prepare("SELECT * FROM posts WHERE status='pending' AND (type='rukyat' OR (type='diskusi' AND COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='penelitian')) ORDER BY created").all(),
         ]);
         const postRows = [];
         for (const post of posts.results || []) postRows.push(await postView(env, post, profile));
@@ -1397,6 +1443,7 @@ export default {
         const item = await env.falaq.prepare(`SELECT * FROM ${table} WHERE id=?`).bind(id).first();
         const column = entity === 'users' ? 'verification' : 'status';
         if (!item || item[column] !== 'pending') return fail(409, 'Pengajuan tidak lagi menunggu tinjauan.');
+        if (entity === 'posts' && item.type !== 'rukyat' && !(item.type === 'diskusi' && !item.group_id && publicPostDetails(item.details).publicationKind === 'penelitian')) return fail(400, 'Jenis kiriman tidak dapat ditelaah.');
         if (!canReviewEntity(entity, item, profile)) return fail(403, 'Petugas tidak dapat menyetujui pengajuannya sendiri.');
         await env.falaq.batch([
           env.falaq.prepare(`UPDATE ${table} SET ${column}=?,review_note=? WHERE id=?`).bind(decision, note, id),

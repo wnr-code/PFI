@@ -1,6 +1,6 @@
 # Rancangan Komunitas PFI — mobile, untuk ditinjau
 
-**Status (implementasi bertahap):** arsitektur lima tujuan utama, layar Jelajah dan Akun, empat ruang Komunitas, kategori UI, dan pengelompokan publikasi telah diterapkan di branch kerja. Dokumen ini tetap mencatat rancangan lengkap; tidak semua bagian sudah didukung backend. **Tahap awal sudah di-deploy; fitur lanjutan di branch belum di-deploy.**
+**Status (implementasi bertahap):** arsitektur lima tujuan utama, layar Jelajah dan Akun, empat ruang Komunitas, kategori UI, dan pengelompokan publikasi telah diterapkan di branch kerja. Dokumen ini tetap mencatat rancangan lengkap; tidak semua bagian sudah didukung backend. **Tahap awal dan lanjutan pertama sudah di-deploy; pekerjaan berikutnya masih di branch dan belum di-deploy.**
 
 ### Yang sudah berfungsi di branch kerja
 - Navigasi aplikasi: Beranda · Jelajah · Peta · Komunitas · Profil/Akun. Alat ilmiah hanya ditautkan dari Jelajah; direktori dan arsip laporan berada di Komunitas.
@@ -14,9 +14,15 @@
 - Pembuatan kelompok baru tetap dibatasi pengelola platform; aturan pembentukan dan kewenangan koordinator dicatat di bawah.
 
 ### Batas yang masih berlaku
-- Penelitian belum mempunyai alur penelaahan ilmiah; jangan menyebutnya telah ditelaah.
+- Penelitian lama tetap tanpa label telaah. Penelitian baru dapat diajukan penulis untuk ditinjau reviewer; hanya keputusan reviewer yang menampilkan status `Ditelaah`. Ini bukan otomatis menyatakan penelitian sebagai kebenaran ilmiah.
 - API tetap menerima permintaan dari klien lama tanpa kategori demi kompatibilitas; hanya formulir baru yang mewajibkannya. Pengetatan API memerlukan rencana migrasi klien.
-- Daftar kegiatan publik saat ini mengikuti batas daftar posting API (100 entri terbaru); belum ada pagination/arsip kegiatan khusus.
+- Agenda publik menggunakan endpoint arsip terpisah dengan pagination berbasis cursor; kegiatan privat tidak ikut terbaca. Tidak ada migrasi otomatis kategori konten lama.
+
+## Alur penelaahan penelitian (lanjutan)
+
+- Penulis dapat menyunting naskah penelitian miliknya sebelum telaah atau setelah keputusan revisi, lalu mengajukan telaah secara eksplisit. Kiriman penelitian tetap dapat dibaca selama menunggu; label `Menunggu telaah` bukan pengesahan.
+- Reviewer platform tidak dapat meninjau karyanya sendiri. Setiap keputusan memerlukan catatan 8–1.000 karakter dan dicatat pada tabel riwayat `reviews`; keputusan berupa `Ditelaah` atau permintaan revisi. Penulis dapat melihat catatan revisi dan mengajukan ulang setelah memperbaiki naskah.
+- Naskah yang sedang ditelaah atau sudah disetujui terkunci dari perubahan penulis agar keputusan tidak merujuk pada teks yang berubah. Telaah ini bersifat administratif-keilmuan oleh petugas yang ditunjuk, bukan peer review jurnal atau sertifikasi kebenaran hasil.
 
 ## Kebijakan operasional kelompok kajian (implementasi lanjutan)
 
@@ -164,13 +170,13 @@ Buat publikasi
 - Label UI `Suka` dapat berubah menjadi `Apresiasi` tanpa mengubah makna/angka data lama terlebih dahulu; jangan jadikan jumlah apresiasi indikator mutu ilmiah.
 - Fitur sosial yang sudah ada (jika ada) tidak dihapus dari data hanya karena tidak ditampilkan di rancangan. Perubahan skema dan migrasi butuh rencana tersendiri.
 
-## Hal yang perlu disetujui sebelum implementasi
+## Keputusan implementasi
 
-1. Apakah identitas panjang 'Platform Forum Interaksi Ilmu Falak dan Astronomi Islam' digunakan sebagai nama resmi, atau sebagai deskripsi di bawah nama PFI yang sudah dikenal?
-2. Apakah kategori wajib berlaku hanya untuk publikasi baru, sementara publikasi lama ditandai `Belum dikategorikan`?
-3. Siapa yang dapat menerbitkan Pengumuman resmi dan siapa yang memverifikasi masing-masing jenis observasi?
-4. Apakah Agenda & Kegiatan memakai agenda PFI yang sudah ada, atau memerlukan alur pengajuan kegiatan baru?
+1. Identitas PFI tetap sebagai forum keilmuan Ilmu Falak dan Astronomi Islam.
+2. Kategori diwajibkan di formulir baru; konten lama tanpa kategori tetap `Belum dikategorikan`. API klien lama belum ditutup.
+3. Pengumuman resmi hanya lewat fanpage berizin; observasi umum bukan rukyat terverifikasi.
+4. Kegiatan publik memakai publikasi tersendiri; agenda privat anggota tidak dipublikasikan otomatis.
 
 ## Kriteria tinjau mobile
 
-Pada lebar 320–430 px, keempat pintu masuk terbaca tanpa potongan label atau scroll horizontal; pencarian dan tindakan utama mudah ditemukan; publikasi punya satu judul, jenis, kategori, sumber, ringkasan; data panjang dibuka sesuai kebutuhan; semua aksi bisa dioperasikan dengan sentuhan dan pembaca layar. Desktop tidak boleh rusak. Konsep ini perlu ditinjau bersama sebelum perubahan kode, migrasi, maupun deployment.
+Pada lebar 320–430 px, keempat pintu masuk terbaca tanpa potongan label atau scroll horizontal; pencarian dan tindakan utama mudah ditemukan; publikasi punya satu judul, jenis, kategori, sumber, ringkasan; data panjang dibuka sesuai kebutuhan; semua aksi bisa dioperasikan dengan sentuhan dan pembaca layar. Desktop tidak boleh rusak. Gunakan pemeriksaan ini setiap kali menambah ruang Komunitas; jangan menyimpulkan kualitas visual hanya dari tes overflow.

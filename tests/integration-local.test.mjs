@@ -389,3 +389,58 @@ test('public events require an appointed coordinator and never expose private ag
     assert.deepEqual(await (await call('/api/agendas','GET','bob')).json(),[]);
   } finally { db.close(); }
 });
+
+test('public event archive paginates beyond the feed limit without leaking group posts or accepting private cursors', async () => {
+  const { db, call } = await setup();
+  try {
+    await call('/api/session','GET','alice');
+    db.prepare("INSERT INTO groups(id,name) VALUES('g1','Kelompok')").run();
+    const insert=db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+    const date=new Date(Date.now()+86400000).toISOString();
+    for(let i=0;i<125;i++) insert.run(`ev${String(i).padStart(3,'0')}`,'alice','Alice','diskusi',`Kegiatan ${i}`,'Terbuka','Tasik',JSON.stringify({publicationKind:'agenda',eventAt:date,eventLocation:'Kampus',organizerGroup:'g1'}),null,'',`2026-01-01T00:${String(Math.floor(i/60)).padStart(2,'0')}:${String(i%60).padStart(2,'0')}Z`);
+    insert.run('private','alice','Alice','diskusi','Privat','Privat','Tasik',JSON.stringify({publicationKind:'agenda',eventAt:date,eventLocation:'Kampus',organizerGroup:'g1'}),'g1','','2026-01-03T00:00:00Z');
+    insert.run('bad-json','alice','Alice','diskusi','Rusak','Rusak','Tasik','{',null,'','2026-01-03T00:00:00Z');
+    assert.equal((await call('/api/community-events?before=private')).status,400);
+    assert.equal((await call('/api/community-events?before=%3Cscript%3E')).status,400);
+    let cursor='', ids=[];
+    do {
+      const res=await call(`/api/community-events?limit=17${cursor?`&before=${cursor}`:''}`);
+      assert.equal(res.status,200,await res.clone().text());
+      const page=await res.json();ids.push(...page.events.map(event=>event.id));cursor=page.nextCursor;
+    } while(cursor);
+    assert.equal(ids.length,125);assert.equal(new Set(ids).size,125);assert.equal(ids.includes('private'),false);
+    assert.equal((await call('/api/community-events?limit=1000')).status,200);
+  } finally { db.close(); }
+});
+
+test('research review is opt-in, rejects self review and keeps a traceable decision without altering rukyat', async () => {
+  const { db, call } = await setup();
+  try {
+    for (const user of ['author','reviewer','outsider']) await call('/api/session','GET',user);
+    db.prepare("UPDATE users SET role='reviewer' WHERE id='reviewer'").run();
+    db.prepare("UPDATE users SET role='reviewer' WHERE id='author'").run();
+    const base={type:'diskusi',title:'Penelitian arah kiblat',body:'Metode, hasil, dan diskusi',city:'Tasikmalaya',category:'arah-kiblat',publicationKind:'penelitian'};
+    const published=await call('/api/posts','POST','author',base);assert.equal(published.status,201);
+    const {id}=await published.json();
+    assert.equal((await call(`/api/posts/${id}/research-review`,'POST','outsider',{})).status,403);
+    assert.equal((await call('/api/moderation','GET','reviewer')).status,200);
+    assert.equal((await (await call('/api/moderation','GET','reviewer')).json()).posts.length,0);
+    assert.equal((await call(`/api/posts/${id}/research-review`,'POST','author',{})).status,200);
+    assert.equal((await call(`/api/posts/${id}/research-review`,'POST','author',{})).status,409);
+    assert.equal((await (await call('/api/moderation','GET','reviewer')).json()).posts[0].id,id);
+    assert.equal((await call(`/api/moderation/posts/${id}`,'POST','author',{decision:'verified',note:'Saya menyetujui penelitian sendiri'})).status,403);
+    const note='Metode dan sumber data telah ditelaah.';
+    assert.equal((await call(`/api/moderation/posts/${id}`,'POST','reviewer',{decision:'revision',note})).status,200);
+    assert.equal((await (await call(`/api/posts/${id}`,'GET','author')).json()).reviewNote,note);
+    assert.equal((await call(`/api/posts/${id}/research`,'PUT','outsider',{title:'Perbaikan penelitian',body:'Sumber lengkap',category:'arah-kiblat'})).status,403);
+    const edited=await call(`/api/posts/${id}/research`,'PUT','author',{title:'Penelitian revisi',body:'Sumber dan metode lengkap',category:'arah-kiblat'});
+    assert.equal(edited.status,200,await edited.clone().text());
+    assert.equal((await edited.json()).title,'Penelitian revisi');
+    assert.equal((await call(`/api/posts/${id}/research-review`,'POST','author',{})).status,200);
+    assert.equal((await call(`/api/posts/${id}/research`,'PUT','author',{title:'Selip',body:'Selip',category:'arah-kiblat'})).status,409);
+    assert.equal((await call(`/api/moderation/posts/${id}`,'POST','reviewer',{decision:'verified',note:'Metode dan data lengkap setelah revisi.'})).status,200);
+    assert.equal((await (await call(`/api/posts/${id}`)).json()).status,'verified');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reviews WHERE entity_id=?').get(id).n,2);
+    assert.equal((await call(`/api/posts/${id}/research-review`,'POST','author',{})).status,409);
+  } finally { db.close(); }
+});

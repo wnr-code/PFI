@@ -113,7 +113,7 @@ export default function Moderasi() {
       <div className="policy-hero-icon"><ShieldCheck size={23} /></div>
       <div className="eyebrow"><i />{t('MODERASI INTERNAL', 'INTERNAL MODERATION')}</div>
       <h1>{t('Moderasi Platform', 'Platform Moderation')}</h1>
-      <p>{t('Tinjau verifikasi akun pengamat dan laporan rukyat yang menunggu sebelum ditetapkan statusnya.', 'Review observer account verification and pending rukyat reports before setting their status.')}</p>
+      <p>{t('Tinjau verifikasi akun, laporan rukyat, dan penelitian yang diajukan untuk telaah.', 'Review account verification, rukyat reports, and research submitted for review.')}</p>
     </header>
     <div className="policy-boundary"><ClipboardList size={18} /><p>{t('Jangan meninjau pengajuan sendiri atau kasus dengan konflik kepentingan. Catatan pemeriksaan wajib disertakan.', 'Do not review your own submission or a case with a conflict of interest. A review note is required.')}</p></div>
     <DeletionManager />
@@ -123,7 +123,7 @@ export default function Moderasi() {
     </div>
     {loading && <div className="card"><div className="card-body">{t('Memuat antrean moderasi…', 'Loading moderation queue…')}</div></div>}
     {error && <div className="policy-boundary" role="alert"><p>{error}</p></div>}
-    {!loading && !error && total === 0 && <div className="card"><div className="card-body"><b>{t('Belum ada yang menunggu moderasi.', 'Nothing is waiting for moderation.')}</b><p>{t('Verifikasi akun dan laporan rukyat yang baru akan muncul di sini.', 'New account verification and rukyat reports will appear here.')}</p></div></div>}
+    {!loading && !error && total === 0 && <div className="card"><div className="card-body"><b>{t('Belum ada yang menunggu moderasi.', 'Nothing is waiting for moderation.')}</b><p>{t('Pengajuan verifikasi akun, rukyat, dan penelitian akan muncul di sini.', 'Account, rukyat, and research submissions will appear here.')}</p></div></div>}
 
     <section aria-labelledby="account-review-heading">
       <div className="validation-toolbar"><b id="account-review-heading">{t('Verifikasi akun', 'Account verification')} · {accounts.length}</b></div>
@@ -141,9 +141,9 @@ export default function Moderasi() {
     </section>
 
     <section aria-labelledby="report-review-heading">
-      <div className="validation-toolbar"><b id="report-review-heading">{t('Laporan rukyat', 'Rukyat reports')} · {posts.length}</b></div>
+      <div className="validation-toolbar"><b id="report-review-heading">{t('Rukyat & penelitian', 'Rukyat & research')} · {posts.length}</b></div>
       <div className="validation-list">{posts.map(post => <article className="card validation-card" key={`posts:${post.id}`}>
-        <div className="validation-card-head"><div><div className="eyebrow">{t('LAPORAN RUKYAT', 'RUKYAT REPORT')}</div><h2>{post.title || post.id}</h2></div><span className="pill pending">{t('Menunggu', 'Pending')}</span></div>
+        <div className="validation-card-head"><div><div className="eyebrow">{post.publicationKind === 'penelitian' ? t('TELAAH PENELITIAN', 'RESEARCH REVIEW') : t('LAPORAN RUKYAT', 'RUKYAT REPORT')}</div><h2>{post.title || post.id}</h2></div><span className="pill pending">{t('Menunggu', 'Pending')}</span></div>
         <div className="validation-details">
           {post.author && <p><UserRound size={15} /><span>{post.author}{post.authorUsername ? ` (@${post.authorUsername})` : ''}</span></p>}
           {post.body && <p><FileText size={15} /><span>{post.body}</span></p>}
@@ -153,7 +153,7 @@ export default function Moderasi() {
         {noteField('posts', post)}
         {actions('posts', post)}
       </article>)}</div>
-      {!loading && !error && posts.length === 0 && <p>{t('Tidak ada laporan rukyat yang menunggu.', 'No rukyat report is waiting.')}</p>}
+      {!loading && !error && posts.length === 0 && <p>{t('Tidak ada rukyat atau penelitian yang menunggu.', 'No rukyat or research is waiting.')}</p>}
     </section>
   </div>;
 }
