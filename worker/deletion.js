@@ -32,6 +32,17 @@ export function requireDeletionConfirmation(body, expected) {
 
 const PROFILE_TABLES = new Set(['users', 'accounts']);
 const CONTENT_ENTITIES = new Set(['posts', 'comments', 'photos', 'institutions', 'agendas']);
+// D1 exposes internal tables such as _cf_KV through sqlite_master but forbids
+// inspecting them in a Worker (SQLITE_AUTH). Only application tables can be
+// involved in a deletion plan; never PRAGMA or DELETE platform internals.
+const DELETION_TABLES = new Set([
+  'users','accounts','posts','photos','comments','likes','reviews','agendas',
+  'calculations','memberships','group_coordinators','group_members',
+  'institution_application_reviews','institution_applications',
+  'institution_page_managers','institution_page_posts','institution_pages',
+  'partner_institutions','google_identity_links','google_oauth_transactions',
+  'google_sessions','sessions','profile_avatars','user_owner_flags',
+]);
 const CHUNK_SIZE = 100;
 const quote = (value) => `"${String(value).replaceAll('"', '""')}"`;
 const placeholders = (values) => values.map(() => '?').join(',');
@@ -104,7 +115,7 @@ async function batch(database, statements) {
 
 async function readSchema(database) {
   const rows = await all(database, "SELECT name FROM sqlite_master WHERE type='table'");
-  const tables = new Set(rows.map((row) => row.name).filter((name) => !String(name).startsWith('sqlite_')));
+  const tables = new Set(rows.map((row) => row.name).filter((name) => DELETION_TABLES.has(name)));
   const columns = {};
   for (const table of tables) {
     const info = await all(database, `PRAGMA table_info(${quote(table)})`);

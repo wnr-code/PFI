@@ -320,3 +320,25 @@ test('legacy HTTP self-delete enforces session CSRF and clears cookies after per
     db.close();
   }
 });
+
+test('D1 deletion never introspects protected Cloudflare internal tables', async () => {
+  const {db,falaq,call}=await d1Setup();
+  try {
+    addD1User(db,'post-author');
+    addD1User(db,'site-owner',{owner:true});
+    db.prepare("INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES('delete-me','post-author','Penulis','diskusi','Judul','Isi','Tasikmalaya','{}',NULL,'',?)").run(NOW);
+    const original=falaq.prepare.bind(falaq);
+    falaq.prepare=(sql)=>{
+      if (/^PRAGMA table_info\("_cf_KV"\)/i.test(sql)) throw new Error('D1_ERROR: not authorized: SQLITE_AUTH');
+      if (sql==="SELECT name FROM sqlite_master WHERE type='table'") {
+        const statement=original(sql);
+        return {all:async()=>({results:[...(await statement.all()).results,{name:'_cf_KV'},{name:'d1_migrations'}]})};
+      }
+      return original(sql);
+    };
+    const response=await call('/api/posts/delete-me','DELETE','site-owner',{confirmation:'HAPUS KIRIMAN'});
+    assert.equal(response.status,200,await response.clone().text());
+    assert.equal(db.prepare("SELECT id FROM posts WHERE id='delete-me'").get(),undefined);
+    assert.equal(db.prepare("SELECT actor_id,action,outcome FROM post_management_audit WHERE post_id='delete-me'").get().actor_id,'site-owner');
+  }finally{db.close();}
+});
