@@ -1,5 +1,5 @@
 import { COMMUNITY_CATEGORIES } from '../lib/community-categories.js';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import { api } from '../lib/api.js';
 import { PostCard, PostDetail } from './Komunitas.jsx';
@@ -73,6 +73,14 @@ function ManagerPanel({ page, initial, onClose, onPageUpdate, onPostChange, tell
   const [comments, setComments] = useState(initial.comments || []);
   const [managerUser, setManagerUser] = useState('');
   const [managerPermissions, setManagerPermissions] = useState(['posts']);
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const outside = event => { if (!panelRef.current?.contains(event.target)) onClose(); };
+    const escape = event => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('pointerdown',outside);
+    window.addEventListener('keydown',escape);
+    return () => { document.removeEventListener('pointerdown',outside);window.removeEventListener('keydown',escape); };
+  }, [onClose]);
   const can = (permission) => initial.owner || initial.permissions.includes(permission);
 
   useEffect(() => { setProfileForm({ displayName: page.name, slug: page.slug, tagline: page.tagline || '', description: page.description || '', website: page.website || '' }); }, [page.slug, page.name, page.tagline, page.description, page.website]);
@@ -124,7 +132,7 @@ function ManagerPanel({ page, initial, onClose, onPageUpdate, onPostChange, tell
     } catch (error) { tell(error.message); } finally { setBusy(false); }
   };
 
-  return <section className="institution-manager" role="dialog" aria-modal="true" aria-labelledby="institution-manager-title">
+  return <section ref={panelRef} className="institution-manager" role="dialog" aria-modal="true" aria-labelledby="institution-manager-title">
     <header><div><span>{t('PENGELOLAAN RESMI', 'OFFICIAL MANAGEMENT')}</span><h2 id="institution-manager-title">{page.name}</h2></div><button type="button" onClick={onClose} aria-label={t('Tutup pengelolaan', 'Close management')}><X size={21}/></button></header>
     <div className="institution-manager-notice"><ShieldCheck size={17}/><p>{initial.owner ? t('Anda owner. Anda dapat mengelola profil, konten, page admin, dan validasi lembaga.', 'You are the owner. You can manage the profile, content, page admins, and institution validation.') : t('Anda page admin. Hanya permission yang ditugaskan owner yang tersedia.', 'You are a page admin. Only the permissions assigned by the owner are available.')}</p></div>
     <nav className="institution-manager-tabs" aria-label={t('Bagian pengelolaan', 'Management sections')}>{can('posts') && <button className={tab === 'posts' ? 'active' : ''} onClick={() => setTab('posts')}>{t('Konten resmi', 'Official content')}</button>}{can('profile') && <button className={tab === 'profile' ? 'active' : ''} onClick={() => setTab('profile')}>{t('Profil', 'Profile')}</button>}{can('comments') && <button className={tab === 'comments' ? 'active' : ''} onClick={() => setTab('comments')}>{t('Moderasi komentar', 'Comment moderation')}</button>}{initial.owner && <button className={tab === 'managers' ? 'active' : ''} onClick={() => setTab('managers')}>{t('Page admin', 'Page admins')}</button>}</nav>
@@ -188,7 +196,7 @@ function InstitutionDetail({ slug, postId }) {
   if (postId) {
     if (loading && !page) return <Loading label={t('Memuat postingan…', 'Loading post…')}/>;
     if (error && !page) return <div className="community-state empty" role="alert"><b>{t('Fanpage tidak ditemukan', 'Fanpage not found')}</b><p>{error}</p><button className="btn secondary" onClick={() => go('lembaga')}>{t('Kembali ke directory', 'Back to directory')}</button></div>;
-    return <PostDetail postId={postId} backTo={`lembaga/${slug}`} backLabel={t('Kembali ke fanpage', 'Back to fanpage')} shareUrl={institutionPageUrl(page || { slug }, { id: postId })}/>;
+    return <PostDetail postId={postId} backTo={`lembaga/${slug}`} backLabel={t('Kembali ke fanpage', 'Back to fanpage')} shareUrl={institutionPageUrl(page || { slug }, { id: postId })} source={page || null}/>;
   }
 
   if (loading && !page) return <Loading label={t('Memuat fanpage…', 'Loading fanpage…')}/>;
@@ -201,10 +209,10 @@ function InstitutionDetail({ slug, postId }) {
     <section className="institution-detail-toolbar"><div><b>{t('Tentang lembaga', 'About the institution')}</b><p>{page.description || t('Belum ada deskripsi.', 'No description yet.')}</p>{page.website && <a href={page.website} target="_blank" rel="noreferrer"><Globe size={15}/>{t('Situs resmi', 'Official website')}</a>}</div><div><button type="button" className="btn secondary" onClick={() => share()}><Share2 size={16}/>{t('Bagikan halaman', 'Share page')}</button><button type="button" className="btn secondary" onClick={openManage} disabled={manageLoading}><ShieldCheck size={16}/>{manageLoading ? t('Memuat…', 'Loading…') : t('Kelola', 'Manage')}</button></div></section>
     {manageOpen && manageData && <ManagerPanel page={page} initial={manageData} onClose={() => setManageOpen(false)} onPageUpdate={setPage} onPostChange={postChanged} tell={tell}/>}
     <section className="institution-feed-head"><div><span>{t('KONTEN RESMI', 'OFFICIAL CONTENT')}</span><h2>{t('Beranda lembaga', 'Institution feed')}</h2></div><small>{posts.length} {t('postingan', 'posts')}</small></section>
-    {posts.length ? <div className="community-feed institution-feed">{posts.map((post) => <PostCard key={post.id} post={post} onLike={like} onComments={(item) => setCommentPostId(item.id)} onShare={(item) => share(item)} busy={busyId === post.id}/>)}</div> : <div className="community-state empty"><MessageCircle size={30}/><b>{t('Belum ada konten resmi', 'No official content yet')}</b><p>{t('Konten akan diterbitkan oleh owner atau page admin lembaga.', 'Content will be published by the owner or an institution page admin.')}</p></div>}
+    {posts.length ? <div className="community-feed institution-feed">{posts.map((post) => <PostCard key={post.id} post={post} source={page} onLike={like} onComments={(item) => setCommentPostId(item.id)} onShare={(item) => share(item)} busy={busyId === post.id}/>)}</div> : <div className="community-state empty"><MessageCircle size={30}/><b>{t('Belum ada konten resmi', 'No official content yet')}</b><p>{t('Konten akan diterbitkan oleh owner atau page admin lembaga.', 'Content will be published by the owner or an institution page admin.')}</p></div>}
     {nextCursor && <button type="button" className="btn secondary institution-load-more" onClick={() => loadPage(nextCursor, true)} disabled={loading}>{loading ? t('Memuat…', 'Loading…') : t('Muat postingan lebih banyak', 'Load more posts')}</button>}
     {!data.account && <p className="institution-guest-note"><Heart size={15}/>{t('Anda dapat membaca dan membagikan. Masuk untuk menyukai dan berkomentar.', 'You can read and share. Sign in to like and comment.')}</p>}
-    {commentPostId && <div className="community-comment-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setCommentPostId(null); }}><section className="community-comment-sheet" role="dialog" aria-modal="true" aria-labelledby="institution-comment-title"><header className="community-comment-sheet-header"><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="institution-comment-title">{t('Komentar', 'Comments')}</h2></div><button type="button" onClick={() => setCommentPostId(null)} aria-label={t('Tutup komentar', 'Close comments')}><X size={21}/></button></header><PostDetail postId={commentPostId} inSheet onClose={() => setCommentPostId(null)} shareUrl={institutionPageUrl(page, { id: commentPostId })}/></section></div>}
+    {commentPostId && <div className="community-comment-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setCommentPostId(null); }}><section className="community-comment-sheet" role="dialog" aria-modal="true" aria-labelledby="institution-comment-title"><header className="community-comment-sheet-header"><div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="institution-comment-title">{t('Komentar', 'Comments')}</h2></div><button type="button" onClick={() => setCommentPostId(null)} aria-label={t('Tutup komentar', 'Close comments')}><X size={21}/></button></header><PostDetail postId={commentPostId} inSheet onClose={() => setCommentPostId(null)} shareUrl={institutionPageUrl(page, { id: commentPostId })} source={page}/></section></div>}
   </div>;
 }
 

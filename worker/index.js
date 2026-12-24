@@ -782,6 +782,27 @@ export default {
         return json(result, 200);
       }
 
+      if (url.pathname === '/api/notifications' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk melihat notifikasi.');
+        const [comments, likes, reviews, activities, notices] = await Promise.all([
+          env.falaq.prepare(`SELECT c.id,c.created,p.id AS post_id,p.title,u.name AS actor FROM comments c JOIN posts p ON p.id=c.post_id JOIN users u ON u.id=c.user_id WHERE p.user_id=? AND c.user_id!=? ORDER BY c.created DESC LIMIT 25`).bind(profile.id,profile.id).all(),
+          env.falaq.prepare(`SELECT l.post_id,l.user_id,l.created,p.title,u.name AS actor FROM likes l JOIN posts p ON p.id=l.post_id JOIN users u ON u.id=l.user_id WHERE p.user_id=? AND l.user_id!=? ORDER BY l.created DESC LIMIT 25`).bind(profile.id,profile.id).all(),
+          env.falaq.prepare(`SELECT r.id,r.created,r.decision,r.entity_id AS post_id,p.title FROM reviews r JOIN posts p ON p.id=r.entity_id WHERE r.entity='posts' AND p.user_id=? ORDER BY r.created DESC LIMIT 25`).bind(profile.id).all(),
+          env.falaq.prepare(`SELECT id,title,details,created FROM posts WHERE COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='agenda' AND json_extract(details,'$.eventAt')>=? AND json_extract(details,'$.eventAt')<=? ORDER BY json_extract(details,'$.eventAt') LIMIT 12`).bind(new Date().toISOString(),new Date(Date.now()+7*86400000).toISOString()).all(),
+          env.falaq.prepare(`SELECT p.id,p.title,p.created,f.slug,f.display_name AS institution FROM posts p JOIN institution_page_posts ipp ON ipp.post_id=p.id JOIN institution_pages f ON f.institution_id=ipp.institution_id JOIN partner_institutions partner ON partner.id=f.institution_id WHERE partner.status='active' AND COALESCE(p.group_id,'')='' AND json_valid(p.details) AND json_extract(p.details,'$.publicationKind')='pengumuman' AND p.created>=? ORDER BY p.created DESC LIMIT 12`).bind(new Date(Date.now()-7*86400000).toISOString()).all(),
+        ]);
+        const items = [
+          ...(comments.results || []).map(row=>({id:`comment-${row.id}`,kind:'comment',title:row.title,actor:row.actor,date:row.created,path:`komunitas/${row.post_id}`})),
+          ...(likes.results || []).map(row=>({id:`like-${row.post_id}-${row.user_id}`,kind:'like',title:row.title,actor:row.actor,date:row.created,path:`komunitas/${row.post_id}`})),
+          ...(reviews.results || []).map(row=>({id:`review-${row.id}`,kind:'review',title:row.title,decision:row.decision,date:row.created,path:`komunitas/${row.post_id}`})),
+          ...(activities.results || []).map(row=>({id:`event-${row.id}`,kind:'event',title:row.title,date:JSON.parse(row.details).eventAt,path:`komunitas/${row.id}`})),
+          ...(notices.results || []).map(row=>({id:`notice-${row.id}`,kind:'institution',title:row.title,actor:row.institution,date:row.created,path:`lembaga/${row.slug}/${row.id}`})),
+        ];
+        items.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+        return json(items.slice(0,50));
+      }
+
       if (url.pathname === '/api/community-events' && request.method === 'GET') {
         const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
         const cursorId = url.searchParams.get('before') || '';

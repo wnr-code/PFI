@@ -6,12 +6,14 @@
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { usePFI, go } from '../state.jsx';
 import { api, offlineStore, offlineGet } from '../lib/api.js';
 import {
   communityCommentCount, communityIdentity, observationTimestamp, toLocalInputValue, zoneForOffset,
 } from '../lib/community.js';
 import { shareCommunityPost } from '../lib/community-share.js';
+import { COMMUNITY_CATEGORY_INTENT, consumeCommunityCategory, openCommunityCategory } from '../lib/community-navigation.js';
 import GroupManager from '../components/GroupManager.jsx';
 import { COMMUNITY_CATEGORIES, validCommunityCategory } from '../lib/community-categories.js';
 import {
@@ -57,10 +59,29 @@ function AuthorAvatar({ entity, small = false, decorative = false }) {
 
 function AuthorName({ entity, comment = false }) {
   const identity = communityIdentity(entity);
+  const username = entity.authorUsername || entity.username;
   return <div className={comment ? 'community-comment-identity' : 'community-author-name'}>
-    <b>{identity.name}</b>
-    {identity.username && <span className="community-username">@{identity.username}</span>}
+    {username ? <a className="community-author-link" href={`/u/${encodeURIComponent(username)}`} onClick={event => { event.preventDefault(); go(`u/${username}`); }} aria-label={`Profil ${identity.name}`}><b>{identity.name}</b><span className="community-username">@{username}</span></a> : <b>{identity.name}</b>}
   </div>;
+}
+
+function PostLabelSheet({ post, source, onClose }) {
+  const { t } = usePFI();
+  const info = typeInfo(post.publicationKind || post.type);
+  const category = COMMUNITY_CATEGORIES.find(([id]) => id === post.category);
+  useEffect(() => {
+    const escape = event => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [onClose]);
+  return createPortal(<div className="community-label-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="community-label-sheet" role="dialog" aria-modal="true" aria-label={t('Rincian publikasi','Publication details')}>
+      <header><div><small>{t('RINCIAN PUBLIKASI','PUBLICATION DETAILS')}</small><h2>{t(info.label,info.en)}</h2></div><button type="button" onClick={onClose} aria-label={t('Tutup rincian','Close details')}><X size={20}/></button></header>
+      <dl><div><dt>{t('Kategori','Category')}</dt><dd>{category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}</dd></div><div><dt>{t('Jenis','Type')}</dt><dd>{t(info.label,info.en)}</dd></div>{source && <div><dt>{t('Lembaga','Institution')}</dt><dd>{source.name}</dd></div>}</dl>
+      {category && <button type="button" className="btn primary" onClick={() => { onClose(); openCommunityCategory(category[0],go); }}>{t('Lihat publikasi kategori ini','Explore this category')}<ChevronRight size={16}/></button>}
+      {source && <button type="button" className="btn secondary" onClick={() => { onClose(); go(`lembaga/${source.slug}`); }}>{t('Buka halaman lembaga','Open institution page')}<ChevronRight size={16}/></button>}
+    </section>
+  </div>, document.body);
 }
 
 function formatDate(value, lang) {
@@ -109,38 +130,42 @@ function ObservationDetails({ post, detail = false }) {
   </details>;
 }
 
-function PostContent({ post, detail = false }) {
+function PostContent({ post, detail = false, source = null }) {
   const { t, lang } = usePFI();
   const info = typeInfo(post.publicationKind || post.type);
   const TypeIcon = info.icon;
+  const [labelOpen, setLabelOpen] = useState(false);
+  const category = COMMUNITY_CATEGORIES.find(([id]) => id === post.category);
   return <>
     <header className="community-post-header">
       <AuthorAvatar entity={post}/>
       <div className="community-author">
         <AuthorName entity={post}/>
+        {source && <a className="community-institution-link" href={`/lembaga/${encodeURIComponent(source.slug)}`} onClick={event => { event.preventDefault(); go(`lembaga/${source.slug}`); }}>{source.name}</a>}
         <span className="community-post-meta"><MapPin size={12}/>{post.city || '—'}<i/>{formatDate(post.date, lang)}</span>
       </div>
-      <span className="community-kind"><TypeIcon size={13}/>{t(info.label, info.en)}</span>
+      <button type="button" className="community-kind community-label-trigger" onClick={()=>setLabelOpen(true)} aria-label={`${t('Rincian publikasi','Publication details')}: ${t(info.label,info.en)}`}><TypeIcon size={13}/>{t(info.label, info.en)}</button>
     </header>
     {post.photo && <img className="community-post-photo" src={post.photo} alt={t('Foto laporan rukyat', 'Observation report photo')} loading={detail ? 'eager' : 'lazy'}/>}
     <div className="community-post-body">
       {post.title && post.title !== post.body && <h3>{post.title}</h3>}
       <p>{post.body}</p>
-      <span className="knowledge-category">{validCommunityCategory(post.category) ? t(...COMMUNITY_CATEGORIES.find(([id]) => id === post.category).slice(1)) : t('Belum dikategorikan','Uncategorized')}</span>
+      <button type="button" className="knowledge-category community-label-trigger" onClick={()=>setLabelOpen(true)} aria-label={`${t('Rincian kategori','Category details')}: ${category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}`}>{category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}</button>
       <ObservationDetails post={post} detail={detail}/>
       {detail && post.reviewNote && <div className="community-review-note"><b>{t('Catatan peninjau', 'Reviewer note')}</b><p>{post.reviewNote}</p></div>}
     </div>
+    {labelOpen && <PostLabelSheet post={post} source={source} onClose={()=>setLabelOpen(false)}/>}
   </>;
 }
 
-export function PostCard({ post, onLike, onComments, onShare, busy }) {
+export function PostCard({ post, onLike, onComments, onShare, busy, source }) {
   const { data, t, open } = usePFI();
   const like = () => {
     if (!data.account) { open('auth'); return; }
     onLike(post);
   };
   return <article className={`community-post ${post.type}`}>
-    <PostContent post={post}/>
+    <PostContent post={post} source={source}/>
     <div className="community-post-social-stats">
       <span><Heart size={14} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</span>
       <button type="button" onClick={() => onComments(post)}><MessageCircle size={14}/>{communityCommentCount(post)} {t('komentar', 'comments')}</button>
@@ -156,7 +181,7 @@ export function PostCard({ post, onLike, onComments, onShare, busy }) {
   </article>;
 }
 
-export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunitas', backLabel, shareUrl = '' }) {
+export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunitas', backLabel, shareUrl = '', source = null }) {
   const { data, t, lang, tell, update, open } = usePFI();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -262,7 +287,7 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   return <div className={`page-wrap community-page community-social-page post-detail-page page-enter${inSheet ? ' post-detail-sheet-content' : ''}`}>
     {!inSheet && <button type="button" className="community-back" onClick={closeDetail}><ArrowLeft size={18}/>{backLabel || t('Kembali ke Komunitas', 'Back to Community')}</button>}
     {loading ? <div className="community-state"><span className="loading-orbit"/><b>{t('Memuat kiriman…', 'Loading post…')}</b></div> : error ? <div className="community-state empty" role="alert"><MessageCircle size={30}/><b>{t('Kiriman tidak ditemukan', 'Post not found')}</b><p>{error}</p><button className="btn secondary" onClick={closeDetail}>{inSheet ? t('Tutup', 'Close') : t('Kembali ke linimasa', 'Back to timeline')}</button></div> : post && <>
-      <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail/></article>
+      <article className={`community-post community-post-detail ${post.type}`}><PostContent post={post} detail source={source}/></article>
       <section className="community-detail-actions" aria-label={t('Interaksi kiriman', 'Post interactions')}>
         <button type="button" className={post.liked ? 'liked' : ''} aria-pressed={Boolean(post.liked)} onClick={like} disabled={busy}><Heart size={19} fill={post.liked ? 'currentColor' : 'none'}/>{post.likes || 0} {t('suka', 'likes')}</button>
         <span><MessageCircle size={19}/>{communityCommentCount(post)} {t('komentar', 'comments')}</span>
@@ -327,7 +352,19 @@ function CommunityFeed() {
   const [section, setSection] = useState('forum');
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  useEffect(() => {
+    const receive = event => { if (event.detail === 'agenda') setSection('agenda'); };
+    window.addEventListener('pfi:community-section', receive);
+    return () => window.removeEventListener('pfi:community-section', receive);
+  }, []);
   const [postCategory, setPostCategory] = useState('');
+  useEffect(() => {
+    const apply = category => { if (!validCommunityCategory(category)) return; setSection('forum');setTab('semua');setCategoryFilter(category); };
+    apply(consumeCommunityCategory());
+    const receive = event => apply(event.detail);
+    window.addEventListener(COMMUNITY_CATEGORY_INTENT, receive);
+    return () => window.removeEventListener(COMMUNITY_CATEGORY_INTENT, receive);
+  }, []);
   const [posts, setPosts] = useState([]);
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);

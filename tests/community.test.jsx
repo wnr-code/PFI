@@ -231,3 +231,24 @@ describe('Research review and public event archive', () => {
     expect(api).toHaveBeenCalledWith('/api/community-events?before=event-a');
   });
 });
+
+describe('Interactive publication metadata', () => {
+  it('opens a dismissible label sheet and filters by selected category', async () => {
+    api.mockImplementation(async path => {
+      if (path === '/api/posts') return [{...feedPosts[0],category:'ilmu-falak'}];
+      if (path === '/api/groups' || path === '/api/community-events/organizers') return [];
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText('Diskusi dari API')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Rincian kategori: Ilmu Falak'}));
+    expect(screen.getByRole('dialog',{name:'Rincian publikasi'})).toBeTruthy();
+    fireEvent.keyDown(window,{key:'Escape'});
+    expect(screen.queryByRole('dialog',{name:'Rincian publikasi'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Rincian publikasi: Diskusi'}));
+    fireEvent.click(screen.getByRole('button',{name:'Lihat publikasi kategori ini'}));
+    expect(screen.queryByRole('dialog',{name:'Rincian publikasi'})).toBeNull();
+    expect(screen.getByLabelText('Bidang ilmu').value).toBe('ilmu-falak');
+    expect(screen.getByRole('link',{name:'Profil Pengamat API'}).getAttribute('href')).toBe('/u/pengamat-api');
+  });
+});

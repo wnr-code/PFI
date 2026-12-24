@@ -126,3 +126,18 @@ describe('institution fanpage UI', () => {
     expect(screen.getByText('Akses owner terbatas')).toBeTruthy();
   });
 });
+
+describe('Institution publication links', () => {
+  it('shows the institution source in a dismissible label sheet', async () => {
+    context.route='lembaga/pesantren-falak';render(<LembagaFalaq/>);
+    expect(await screen.findByText('Isi panduan dari lembaga.')).toBeTruthy();
+    const label=screen.getByRole('button',{name:'Rincian kategori: Belum dikategorikan'});
+    fireEvent.click(label);
+    const sheet=screen.getByRole('dialog',{name:'Rincian publikasi'});
+    expect(within(sheet).getByText('Pesantren Falak')).toBeTruthy();
+    fireEvent.mouseDown(sheet.parentElement);
+    expect(screen.queryByRole('dialog',{name:'Rincian publikasi'})).toBeNull();
+    fireEvent.click(screen.getByRole('link',{name:'Pesantren Falak'}));
+    expect(go).toHaveBeenCalledWith('lembaga/pesantren-falak');
+  });
+});

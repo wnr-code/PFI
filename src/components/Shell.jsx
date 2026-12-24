@@ -5,8 +5,9 @@
  * Maintainer: @wnr-code — https://github.com/wnr-code
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
+import { api } from '../lib/api.js';
 import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
   Bell, CalendarDays, ChevronRight, MapPin, ChevronDown, GraduationCap, FlaskConical,
@@ -163,10 +164,55 @@ export function Sidebar() {
 }
 
 export function Topbar() {
-  const { page, t, data, site, setSite, loc, reminders = [], open, logout } = usePFI();
+  const { page, t, data, site, setSite, setNotify, loc, reminders = [], open, logout } = usePFI();
   const [locationOpen, setLocationOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [activity, setActivity] = useState([]);
+  const [notificationError, setNotificationError] = useState('');
+  const [seen, setSeen] = useState([]);
+  const seenKey = data.account?.id ? `pfi:seen-notifications:${data.account.id}` : '';
+  useEffect(() => {
+    try { setSeen(JSON.parse(localStorage.getItem(seenKey) || '[]')); }
+    catch { setSeen([]); }
+  }, [seenKey]);
+  useEffect(() => {
+    if (!data.account?.id || !data.notify) { setActivity([]);setNotificationError('');return undefined; }
+    let active = true;
+    const load = async () => {
+      try {
+        const result = await api('/api/notifications');
+        if (active) { setActivity(Array.isArray(result) ? result : []);setNotificationError(''); }
+      } catch (error) { if (active) setNotificationError(error.message || 'Gagal memuat notifikasi.'); }
+    };
+    load();
+    const timer = window.setInterval(load,60000);
+    const focus = () => load();
+    window.addEventListener('focus',focus);
+    return () => { active = false;window.clearInterval(timer);window.removeEventListener('focus',focus); };
+  }, [data.account?.id,data.notify]);
+  const markSeen = () => {
+    const next = [...new Set([...seen,...activity.map(item=>item.id)])].slice(-200);
+    setSeen(next);
+    try { localStorage.setItem(seenKey,JSON.stringify(next)); } catch { /* browser storage unavailable */ }
+  };
+
+  const menuRef = useRef(null);
+  useEffect(() => {
+    const outside = event => { if (!menuRef.current?.contains(event.target)) { setLocationOpen(false); setAccountOpen(false); setRemindersOpen(false); } };
+    const escape = event => { if (event.key === 'Escape') { setLocationOpen(false); setAccountOpen(false); setRemindersOpen(false); } };
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('keydown', escape); };
+  }, []);
+  useEffect(() => { setLocationOpen(false);setAccountOpen(false);setRemindersOpen(false); }, [page, data.account?.id]);
+  const openReminder = item => {
+    setRemindersOpen(false);
+    if (item.kind === 'group' || item.kind === 'public') {
+      go('komunitas');
+      window.dispatchEvent(new CustomEvent('pfi:community-section', { detail: 'agenda' }));
+    } else go('kalender');
+  };
   const openProfileEditor = () => {
     sessionStorage.setItem('pfi:open-profile-editor', '1');
     setAccountOpen(false);
@@ -185,7 +231,7 @@ export function Topbar() {
         <ChevronRight size={12} />
         <div className="crumb-current"><span>PFI / {t('OBSERVATORIUM', 'OBSERVATORY')}</span><strong>{label}</strong></div>
       </div>
-      <div className="top-actions">
+      <div className="top-actions" ref={menuRef}>
         <button type="button" className="bell-button theme-settings-link" aria-label={t('Pilihan tema dan Mode Merah', 'Themes and red mode')} title={t('Pilihan tema dan Mode Merah', 'Themes and red mode')} onClick={() => go('pengaturan')}><Palette size={18} aria-hidden="true"/></button>
         <label className="loc-control" aria-label={t('Lokasi pengamatan', 'Observation site')}>
           <MapPin size={14} />
@@ -194,7 +240,7 @@ export function Topbar() {
           </select>
         </label>
         <div className="mobile-location-control">
-          <button type="button" className="bell-button mobile-location-button" aria-label={t('Informasi lokasi pengamatan', 'Observation location information')} aria-expanded={locationOpen} onClick={() => setLocationOpen(value => !value)}><MapPin size={18}/></button>
+          <button type="button" className="bell-button mobile-location-button" aria-label={t('Informasi lokasi pengamatan', 'Observation location information')} aria-expanded={locationOpen} onClick={() => { setAccountOpen(false);setRemindersOpen(false);setLocationOpen(value => !value); }}><MapPin size={18}/></button>
           {locationOpen && <div className="mobile-location-popup" role="dialog" aria-label={t('Lokasi pengamatan', 'Observation location')}><button type="button" className="mobile-location-close" aria-label={t('Tutup informasi lokasi', 'Close location information')} onClick={() => setLocationOpen(false)}><X size={17}/></button><span>{t('LOKASI PENGAMATAN','OBSERVATION LOCATION')}</span><b>{selectedSite.city}</b><small>{selectedSite.region} · {selectedSite.site}</small>{selectedSite.sourceUrl && <small><a href={selectedSite.sourceUrl} target="_blank" rel="noreferrer">{selectedSite.sourceName}</a> · {t('Data laporan, verifikasi sebelum pengamatan.','Reported data; verify before observing.')}</small>}{selectedSite.sourceNote && <small>{t(selectedSite.sourceNote,selectedSite.sourceNoteEn || selectedSite.sourceNote)} {selectedSite.alternateSourceUrl && <a href={selectedSite.alternateSourceUrl} target="_blank" rel="noreferrer">{t('Lihat laporan pembanding','See conflicting report')}</a>}</small>}<dl><div><dt>{t('Koordinat','Coordinates')}</dt><dd>{selectedSite.lat.toFixed(5)}°, {selectedSite.lon.toFixed(5)}°</dd></div><div><dt>{t('Elevasi','Elevation')}</dt><dd>{selectedSite.elev} m</dd></div></dl><label>{t('Ganti lokasi','Change location')}<select value={site} onChange={(event) => { setSite(event.target.value); setLocationOpen(false); }}>{SITES.map((item) => <option key={item.id} value={item.id}>{item.city}</option>)}</select></label></div>}
         </div>
         <button
@@ -206,24 +252,32 @@ export function Topbar() {
           <BookOpen size={17}/>
         </button>
         {data.account && <div className="reminder-menu-wrap">
-          <button className="bell-button" aria-label={t('Pengingat agenda', 'Event reminders')} aria-expanded={remindersOpen} onClick={() => setRemindersOpen(!remindersOpen)}>
-            <Bell size={17} />{reminders.length > 0 && <i className="bell-dot" />}
+          <button className="bell-button" aria-label={t('Notifikasi', 'Notifications')} aria-expanded={remindersOpen} onClick={() => { setLocationOpen(false);setAccountOpen(false);if (!remindersOpen) markSeen();setRemindersOpen(!remindersOpen); }}>
+            <Bell size={17} />{data.notify && (reminders.length > 0 || activity.some(item=>!seen.includes(item.id))) && <i className="bell-dot" />}
           </button>
-          {remindersOpen && <section className="reminder-menu" aria-label={t('Daftar pengingat', 'Reminders')}>
-            <strong>{t('Pengingat dalam aplikasi', 'In-app reminders')}</strong>
-            <small>{t('Agenda kelompok hari ini dan peristiwa langit dalam 24 jam. Tidak ada pemberitahuan saat aplikasi ditutup.', 'Group events today and sky events within 24 hours. No alerts when the app is closed.')}</small>
-            {!data.notify ? <p>{t('Pengingat dinonaktifkan di pengaturan profil.', 'Reminders are disabled in profile settings.')}</p> : reminders.length === 0 ? <p>{t('Tidak ada pengingat saat ini.', 'No reminders right now.')}</p> : <ul>{reminders.map((item) => <li key={item.id}><b>{item.title}</b><small>{item.kind === 'group' ? t('Agenda kelompok hari ini', 'Group event today') : new Date(item.date).toLocaleString(data.lang === 'en' ? 'en-GB' : 'id-ID', { timeZone: zone(loc) })}</small></li>)}</ul>}
+          {remindersOpen && <section className="reminder-menu" aria-label={t('Daftar notifikasi', 'Notifications')}>
+            <div className="reminder-menu-head"><strong>{t('Notifikasi','Notifications')}</strong><button type="button" onClick={()=>setRemindersOpen(false)} aria-label={t('Tutup notifikasi','Close notifications')}><X size={18}/></button></div>
+            <small>{t('Aktivitas, agenda dan peristiwa langit saat aplikasi dibuka. Tidak ada push atau email.', 'Activity, events and sky reminders while the app is open. No push or email.')}</small>
+            <button type="button" className="reminder-toggle" role="switch" aria-checked={Boolean(data.notify)} onClick={()=>setNotify(!data.notify)}>{data.notify ? t('Notifikasi aktif · nonaktifkan','Notifications on · turn off') : t('Notifikasi nonaktif · aktifkan','Notifications off · turn on')}</button>
+            {data.notify && <>
+              {notificationError && <p role="alert">{notificationError}</p>}
+              {reminders.length === 0 && activity.length === 0 && !notificationError && <p>{t('Belum ada notifikasi.','No notifications yet.')}</p>}
+              {(reminders.length > 0 || activity.length > 0) && <ul>
+                {reminders.map(item=><li key={item.id}><button type="button" onClick={()=>openReminder(item)}><b>{item.title}</b><small>{item.kind === 'group' ? t('Agenda kelompok hari ini · buka Agenda','Group event today · open Events') : t('Peristiwa langit · buka Kalender','Sky event · open Calendar')}</small></button></li>)}
+                {activity.map(item=><li key={item.id}><button type="button" onClick={()=>{setRemindersOpen(false);go(item.path)}}><b>{item.title}</b><small>{item.kind === 'comment' ? `${item.actor} · ${t('komentar pada kiriman Anda','commented on your post')}` : item.kind === 'like' ? `${item.actor} · ${t('mengapresiasi kiriman Anda','appreciated your post')}` : item.kind === 'review' ? item.decision === 'verified' ? t('Penelitian atau rukyat ditelaah','Research or rukyat reviewed') : t('Peninjau meminta revisi','Reviewer requested a revision') : item.kind === 'institution' ? `${item.actor} · ${t('pengumuman resmi lembaga','official institution announcement')}` : t('Kegiatan publik mendatang','Upcoming public event')}</small></button></li>)}
+              </ul>}
+            </>}
           </section>}
         </div>}
         <div className="account-menu-wrap">
           <button
             className={`account-control ${data.account ? '' : 'signed-out'}`}
-            onClick={() => data.account ? setAccountOpen(value => !value) : open('auth')}
+            onClick={() => { setLocationOpen(false);setRemindersOpen(false);data.account ? setAccountOpen(value => !value) : open('auth'); }}
             aria-label={data.account ? t('Buka menu akun', 'Open account menu') : t('Masuk dengan Google', 'Sign in with Google')}
             aria-expanded={data.account ? accountOpen : undefined}
           >
             {data.account
-              ? <img src={data.account.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.account.name)}`} alt="" referrerPolicy="no-referrer" />
+              ? data.account.avatarUrl ? <img src={data.account.avatarUrl} alt="" referrerPolicy="no-referrer" /> : <span className="account-initial" aria-hidden="true">{data.account.name?.[0]?.toUpperCase() || '?'}</span>
               : <span className="login-icon"><LogIn size={20} aria-hidden="true" /></span>}
             <b>
               {data.account
@@ -234,6 +288,7 @@ export function Topbar() {
             <ChevronDown className="account-chevron" size={12} />
           </button>
           {data.account && accountOpen && <div className="account-popup" role="menu" aria-label={t('Menu akun','Account menu')}>
+            <button type="button" role="menuitem" onClick={() => { setAccountOpen(false);go('profil'); }}><UserRound size={18}/><span><b>{t('Lihat profil','View profile')}</b><small>{t('Buka halaman akun Anda','Open your account page')}</small></span></button>
             <button type="button" role="menuitem" onClick={openProfileEditor}><Edit3 size={18}/><span><b>{t('Edit profil','Edit profile')}</b><small>{t('Ubah nama dan informasi profil','Change name and profile information')}</small></span></button>
             <button type="button" role="menuitem" className="danger" onClick={() => { setAccountOpen(false); logout(); }}><LogOut size={18}/><span><b>{t('Keluar','Sign out')}</b><small>{t('Akhiri sesi akun ini','End this account session')}</small></span></button>
           </div>}

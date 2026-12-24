@@ -180,3 +180,9 @@ Buat publikasi
 ## Kriteria tinjau mobile
 
 Pada lebar 320–430 px, keempat pintu masuk terbaca tanpa potongan label atau scroll horizontal; pencarian dan tindakan utama mudah ditemukan; publikasi punya satu judul, jenis, kategori, sumber, ringkasan; data panjang dibuka sesuai kebutuhan; semua aksi bisa dioperasikan dengan sentuhan dan pembaca layar. Desktop tidak boleh rusak. Gunakan pemeriksaan ini setiap kali menambah ruang Komunitas; jangan menyimpulkan kualitas visual hanya dari tes overflow.
+
+## Aksi label, profil, dan notifikasi dalam aplikasi
+
+- Label jenis/kategori publikasi membuka lembar rincian. Kategori yang diketahui dapat membawa pembaca ke filter Forum; konten lama tetap ditandai `Belum dikategorikan`. Nama anggota yang memiliki username membuka profil publik. Pada konten fanpage, sumber lembaga membuka halaman lembaga yang bersangkutan.
+- Header ponsel menampilkan pintasan akun saat login; menu akun berisi profil, edit profil, dan keluar. Menu lokasi, akun, notifikasi, serta lembar rincian menutup ketika area luar atau Escape digunakan.
+- Notifikasi dalam aplikasi (bukan push/email) mencakup komentar dan apresiasi pada kiriman sendiri, keputusan peninjauan, agenda kelompok dan peristiwa langit, kegiatan publik mendatang, serta pengumuman resmi lembaga aktif. Setiap item mengarah ke konten atau ruang yang relevan. Preferensi aktif/nonaktif disimpan pada akun; tanda sudah-dilihat hanya disimpan di browser perangkat yang sama, tanpa menyimpan judul/isi pesan di penyimpanan lokal.
