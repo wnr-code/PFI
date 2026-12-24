@@ -27,7 +27,7 @@ import {
 import {SITES,calculateHisab,hijri,localTime} from '../src/lib/astro.js';
 import {normalizeUsername,normalizeWhatsApp,effectiveRole} from '../worker/user-schema.js';
 import {
- FanpageError,ALL_PAGE_PERMISSIONS,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages,
+ FanpageError,ALL_PAGE_PERMISSIONS,canReviewPlatform,canManagePlatform,findInstitutionPage,listInstitutionPages, listPublishableInstitutionPages,
  institutionPageView,listInstitutionPagePosts,updateInstitutionPage,createInstitutionPost,
  updateInstitutionPost,deleteInstitutionPost,listInstitutionManagers,setInstitutionManager,
  removeInstitutionManager,institutionOwnerDashboard,institutionPageForApplicationStatement,
@@ -238,6 +238,7 @@ export function createApi(db=database(),options={}){
   res.json({ok:true,status:decision});
  });
  app.get('/institution-pages',async(req,res)=>{res.json({pages:await listInstitutionPages(falaq)});});
+ app.get('/institution-pages/publishable',auth,async(req,res)=>res.json({pages:await listPublishableInstitutionPages(falaq,req.user)}));
  app.get('/institution-owner',async(req,res)=>{res.json(await institutionOwnerDashboard(falaq,req.user,{profileTable:'accounts'}));});
  app.get('/institution-pages/:slug/manage',async(req,res)=>{
   const page=await findInstitutionPage(falaq,req.params.slug,{publicOnly:false});
@@ -338,6 +339,15 @@ export function createApi(db=database(),options={}){
   if(!canAccessLegacyPost(db,ph,req.user))return res.status(req.user?403:401).json({error:'Foto atau laporan ini tidak dapat diakses.'});
   const isPublic=ph.status==='verified'&&!ph.group_id;
   res.set('Cache-Control',isPublic?'public, max-age=86400':'private, no-store').type(ph.mime).send(Buffer.from(ph.original));
+ });
+ app.get('/editorial-posts',(req,res)=>{
+  const rows=db.prepare(`SELECT p.* FROM posts p LEFT JOIN accounts a ON a.id=p.user_id
+    WHERE COALESCE(p.group_id,'')='' AND (
+      (json_valid(p.details) AND json_extract(p.details,'$.publicationKind')='redaksi'
+        AND (COALESCE(a.is_owner,0)=1 OR a.role='owner'))
+      OR (p.id='panduan-pengamat' AND p.user_id IS NULL AND p.author='Redaksi PFI')
+    ) ORDER BY p.created DESC,p.id DESC LIMIT 24`).all();
+  res.json(postViews(rows,null));
  });
  app.post('/posts',auth,throttle('post',18), (req,res)=>{const b=req.body,type=choice(b.type,['rukyat','diskusi','tanya']),title=text(b.title,130,3),body=text(b.body,4000,3),city=text(b.city,100,2),id=randomUUID(),details={};let buf,mime;if(b.publicationKind==='redaksi'&&(effectiveRole(req.user)!=='owner'||b.group||b.groupId))fail(403,'Hanya Developers PFI dapat menerbitkan redaksi publik.');if(b.publicationKind!==undefined&&!(type==='diskusi'&&['penelitian','artikel','observasi','agenda','redaksi'].includes(b.publicationKind)))fail(400,'Jenis publikasi tidak valid.');if(b.publicationKind)details.publicationKind=b.publicationKind;if(b.category!==undefined&&!validCommunityCategory(b.category))fail(400,'Kategori bidang ilmu tidak valid.');if(b.category)details.category=b.category;if(type==='rukyat'){
   details.lat=finite(b.lat,-90,90);details.lon=finite(b.lon,-180,180);details.instrument=text(b.instrument,180,2);details.weather=text(b.weather,100,2);details.result=choice(b.result,['Terlihat','Tidak terlihat']);const obs=new Date(b.observedAt);if(!Number.isFinite(+obs)||+obs>Date.now()+60000||+obs<0)fail(400,'Waktu pengamatan harus valid dan tidak di masa depan.');details.observedAt=obs.toISOString();details.offset=choice(b.offset,[7,8,9]);if(typeof b.photo!=='string'||b.photo.length>4300000)fail(400,'Unggah foto asli JPEG, PNG, atau WebP, maksimal 3 MB.');const m=b.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)fail(400,'Format foto tidak didukung.');mime='image/'+m[1];buf=Buffer.from(m[2],'base64');const valid=m[1]==='jpeg'?buf.subarray(0,3).equals(Buffer.from([255,216,255])):m[1]==='png'?buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP';if(!valid||buf.length>3*1024*1024)fail(400,'Berkas foto tidak valid atau terlalu besar.');

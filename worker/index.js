@@ -20,7 +20,7 @@ import {
 } from './deletion.js';
 import {
   FanpageError, canReviewPlatform, canManagePlatform, isInstitutionOwner, ALL_PAGE_PERMISSIONS,
-  requirePageAccess, requirePagePermission, findInstitutionPage, listInstitutionPages, institutionPageView, listInstitutionPagePosts,
+  requirePageAccess, requirePagePermission, findInstitutionPage, listInstitutionPages, listPublishableInstitutionPages, institutionPageView, listInstitutionPagePosts,
   listInstitutionComments, deleteInstitutionComment,
   updateInstitutionPage, createInstitutionPost, updateInstitutionPost, deleteInstitutionPost,
   listInstitutionManagers, setInstitutionManager, removeInstitutionManager,
@@ -418,7 +418,15 @@ async function postViews(env, posts, profile, { identityColumns = null } = {}) {
   const commentsByPost = new Map((commentCounts.results || []).map((comment) => [comment.post_id, comment.n || 0]));
   const authorById = new Map((authors.results || []).map((author) => [author.id, author]));
   const likedPosts = new Set((liked.results || []).map((like) => like.post_id));
-  return Promise.all(rows.map((post) => postView(env, post, profile, {
+  let institutions = [];
+  try {
+    const result = await env.falaq.prepare(`SELECT fp.post_id,f.slug,f.display_name AS name,f.avatar_url AS avatarUrl
+      FROM institution_page_posts fp JOIN institution_pages f ON f.institution_id=fp.institution_id
+      WHERE fp.post_id IN (${idPlaceholders})`).bind(...ids).all();
+    institutions = result.results || [];
+  } catch (error) { if (!/no such table: institution_page_posts/i.test(String(error?.message || error))) throw error; }
+  const institutionByPost = new Map(institutions.map(page => [page.post_id,{slug:page.slug,name:page.name,avatarUrl:page.avatarUrl || ''}]));
+  return Promise.all(rows.map(async (post) => ({...await postView(env, post, profile, {
     includeComments: false,
     summary: {
       photo: photoByPost.get(post.id) || null,
@@ -428,7 +436,7 @@ async function postViews(env, posts, profile, { identityColumns = null } = {}) {
       liked: likedPosts.has(post.id),
     },
     identityColumns: columns,
-  })));
+  }), ...(institutionByPost.has(post.id) ? { institution:institutionByPost.get(post.id) } : {}) })));
 }
 
 async function getPosts(request, env, profile) {
@@ -847,6 +855,18 @@ export default {
           ? await env.falaq.prepare('SELECT id,name FROM groups ORDER BY name').all()
           : await env.falaq.prepare('SELECT g.id,g.name FROM groups g JOIN group_coordinators c ON c.group_id=g.id WHERE c.user_id=? ORDER BY g.name').bind(profile.id).all();
         return json(rows.results || []);
+      }
+
+      if (url.pathname === '/api/editorial-posts' && request.method === 'GET') {
+        const rows = await env.falaq.prepare(`SELECT p.* FROM posts p
+          LEFT JOIN user_owner_flags f ON f.user_id=p.user_id
+          LEFT JOIN users u ON u.id=p.user_id
+          WHERE COALESCE(p.group_id,'')='' AND (
+            (json_valid(p.details) AND json_extract(p.details,'$.publicationKind')='redaksi'
+              AND (COALESCE(f.is_owner,0)=1 OR u.role='owner'))
+            OR (p.id='panduan-pengamat' AND p.user_id IS NULL AND p.author='Redaksi PFI')
+          ) ORDER BY p.created DESC,p.id DESC LIMIT 24`).all();
+        return json(await postViews(env,rows.results || [],null));
       }
 
       if (url.pathname === '/api/posts' && request.method === 'POST') {
@@ -1300,6 +1320,12 @@ export default {
 
       // Public institution fanpages. They are related to partner institutions,
       // not groups, and reuse the Community post/interaction contracts below.
+      if (url.pathname === '/api/institution-pages/publishable' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk memilih identitas penerbit.');
+        return json({ pages: await listPublishableInstitutionPages(env.falaq, profile) });
+      }
+
       if (url.pathname === '/api/institution-pages' && request.method === 'GET') {
         return json({ pages: await listInstitutionPages(env.falaq) });
       }

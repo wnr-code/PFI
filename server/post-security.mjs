@@ -144,7 +144,13 @@ export function legacyPostViews(db, posts, user) {
   const commentsByPost = new Map(commentCounts.map((comment) => [comment.post_id, comment.n || 0]));
   const authorById = new Map(authors.map((author) => [author.id, author]));
   const likedPosts = new Set(liked.map((like) => like.post_id));
-  return rows.map((post) => legacyPostView(db, post, user, {
+  let institutionPages = [];
+  try { institutionPages = db.prepare(`SELECT fp.post_id,f.slug,f.display_name AS name,f.avatar_url AS avatarUrl
+    FROM institution_page_posts fp JOIN institution_pages f ON f.institution_id=fp.institution_id
+    WHERE fp.post_id IN (${idPlaceholders})`).all(...ids); }
+  catch (error) { if (!/no such table: institution_page_posts/i.test(String(error?.message || error))) throw error; }
+  const institutionByPost = new Map(institutionPages.map(page => [page.post_id,{slug:page.slug,name:page.name,avatarUrl:page.avatarUrl || ''}]));
+  return rows.map((post) => ({ ...legacyPostView(db, post, user, {
     includeComments: false,
     identityColumns,
     summary: {
@@ -154,5 +160,5 @@ export function legacyPostViews(db, posts, user) {
       author: authorById.get(post.user_id) || null,
       liked: likedPosts.has(post.id),
     },
-  }));
+  }), ...(institutionByPost.has(post.id) ? {institution:institutionByPost.get(post.id)} : {}) }));
 }

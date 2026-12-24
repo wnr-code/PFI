@@ -315,6 +315,7 @@ describe('PFI editorial identity', () => {
     context.data.account={id:'site-owner',role:'owner',name:'Pengembang PFI'};
     api.mockImplementation(async(path,method,body)=>{
       if(path==='/api/posts'&&method==='POST') return {...body,id:'editorial-new',authorId:'site-owner',date:new Date().toISOString(),likes:0,comments:[]};
+      if(path==='/api/editorial-posts') return [{...feedPosts[0],id:'editorial-1',authorId:'site-owner',authorRole:'owner',author:'Pengembang PFI',authorUsername:'developer',publicationKind:'redaksi',photo:null}];
       if(path==='/api/posts') return [{...feedPosts[0],id:'editorial-1',authorId:'site-owner',author:'Pengembang PFI',authorUsername:'developer',publicationKind:'redaksi',photo:null}];
       if(path==='/api/groups') return [];
       if(path==='/api/community-events') return {events:[],nextCursor:null};
@@ -336,5 +337,55 @@ describe('PFI editorial identity', () => {
     render(<Komunitas/>);
     fireEvent.click(screen.getByRole('button',{name:'Buat kiriman baru'}));
     expect(screen.queryByRole('button',{name:'Redaksi PFI'})).toBeFalsy();
+  });
+});
+
+describe('Editorial shelf and publisher identity', () => {
+  it('shows editorial posts once above every section and category, with lateral controls for multiple posts', async () => {
+    api.mockImplementation(async path => {
+      if (path === '/api/editorial-posts') return [
+        {...feedPosts[0],id:'redaksi-a',title:'Redaksi Hisab',publicationKind:'redaksi',category:'hisab-rukyat',photo:null},
+        {...feedPosts[0],id:'redaksi-b',title:'Redaksi Kiblat',publicationKind:'redaksi',category:'arah-kiblat',photo:null},
+      ];
+      if (path === '/api/posts') return [
+        {...feedPosts[0],id:'redaksi-a',title:'Redaksi Hisab',publicationKind:'redaksi',category:'hisab-rukyat',photo:null},
+        {...feedPosts[0],id:'redaksi-b',title:'Redaksi Kiblat',publicationKind:'redaksi',category:'arah-kiblat',photo:null},
+        {...feedPosts[0],id:'ordinary',title:'Diskusi umum',photo:null},
+      ];
+      if (path === '/api/groups' || path === '/api/community-events/organizers') return [];
+      if (path === '/api/community-events') return {events:[],nextCursor:null};
+      throw new Error(`Unexpected ${path}`);
+    });
+    render(<Komunitas/>);
+    expect(await screen.findByText('Redaksi Hisab')).toBeTruthy();
+    expect(screen.getAllByText('Redaksi Kiblat')).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('Bidang ilmu'),{target:{value:'ilmu-falak'}});
+    expect(screen.getByText('Redaksi Hisab')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:/Observatorium/}));
+    expect(screen.getByText('Redaksi Kiblat')).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Redaksi berikutnya'})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Redaksi PFI',exact:true})).toBeFalsy();
+  });
+  it('publishes as an eligible institution without spoofing an ordinary personal post', async () => {
+    const page={id:'page-1',slug:'pesantren-falak',name:'Pesantren Falak'};
+    api.mockImplementation(async(path,method,body)=>{
+      if(path==='/api/posts') return [];
+      if(path==='/api/groups'||path==='/api/community-events/organizers') return [];
+      if(path==='/api/community-events') return {events:[],nextCursor:null};
+      if(path==='/api/institution-pages/publishable') return {pages:[page]};
+      if(path==='/api/institution-pages/pesantren-falak/posts'&&method==='POST') return {id:'official-new',...body,authorId:'user-1'};
+      throw new Error(`Unexpected ${method} ${path}`);
+    });
+    render(<Komunitas/>);
+    fireEvent.click(screen.getByRole('button',{name:'Buat kiriman baru'}));
+    const select=await screen.findByLabelText('Terbitkan sebagai');
+    fireEvent.change(select,{target:{value:'pesantren-falak'}});
+    const dialog=screen.getByRole('dialog',{name:'Mulai diskusi'});
+    fireEvent.change(within(dialog).getByLabelText('Bidang ilmu (wajib)'),{target:{value:'ilmu-falak'}});
+    fireEvent.change(within(dialog).getByLabelText('Apa yang ingin Anda bagikan?'),{target:{value:'Panduan astronomi Islam'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:/Publikasikan diskusi/}));
+    await waitFor(()=>expect(api).toHaveBeenCalledWith('/api/institution-pages/pesantren-falak/posts','POST',expect.objectContaining({category:'ilmu-falak',type:'diskusi'})));
+    expect(api).not.toHaveBeenCalledWith('/api/posts','POST',expect.anything());
+    expect(go).toHaveBeenCalledWith('lembaga/pesantren-falak/official-new');
   });
 });

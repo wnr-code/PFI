@@ -553,7 +553,8 @@ test('only a real owner can publish an official editorial post; actor remains ow
     assert.equal((await call('/api/posts','POST','member',payload)).status,403);
     const forged=await call('/api/posts','POST','member',{...payload,publicationKind:undefined,details:{publicationKind:'redaksi',category:'ilmu-falak'}});
     assert.equal(forged.status,201);
-    assert.notEqual((await forged.json()).publicationKind,'redaksi');
+    const forgedPost=await forged.json();
+    assert.notEqual(forgedPost.publicationKind,'redaksi');
     assert.equal((await call('/api/posts','POST','site-owner',{...payload,groupId:'some-group'})).status,403);
     const result=await call('/api/posts','POST','site-owner',payload);
     assert.equal(result.status,201,await result.clone().text());
@@ -565,6 +566,10 @@ test('only a real owner can publish an official editorial post; actor remains ow
     const feedItem=(await (await call('/api/posts','GET')).json()).find(row=>row.id===post.id);
     assert.equal(feedItem.publicationKind,'redaksi');
     assert.equal(feedItem.authorRole,'owner');
+    const editorials=await (await call('/api/editorial-posts')).json();
+    assert.ok(editorials.some(item=>item.id===post.id));
+    assert.ok(editorials.some(item=>item.id==='panduan-pengamat'));
+    assert.ok(!editorials.some(item=>item.id===forgedPost.id));
     const ownerSession=await (await call('/api/session','GET','site-owner')).json();
     assert.equal(ownerSession.account.role,'owner');
     assert.equal(ownerSession.account.verification,'verified');

@@ -149,6 +149,13 @@ test('owner approval creates a fanpage and appoints the applicant without granti
     assert.equal(db.prepare("SELECT is_owner FROM user_owner_flags WHERE user_id='applicant'").get(), undefined);
     const page = db.prepare('SELECT * FROM institution_pages WHERE institution_id=?').get(partner.id);
     assert.ok(page);
+    assert.equal((await call('/api/institution-pages/publishable')).status,401);
+    assert.deepEqual((await (await call('/api/institution-pages/publishable','GET','member')).json()).pages,[]);
+    assert.deepEqual((await (await call('/api/institution-pages/publishable','GET','applicant')).json()).pages.map(item=>item.slug),[page.slug]);
+    assert.deepEqual((await (await call('/api/institution-pages/publishable','GET','owner')).json()).pages.map(item=>item.slug),[page.slug]);
+    assert.equal((await call(`/api/institution-pages/${page.slug}/managers/applicant`,'PUT','owner',{permissions:['profile']})).status,200);
+    assert.deepEqual((await (await call('/api/institution-pages/publishable','GET','applicant')).json()).pages,[]);
+    assert.equal((await call(`/api/institution-pages/${page.slug}/managers/applicant`,'PUT','owner',{permissions:['profile','posts','comments']})).status,200);
 
     const applicantManage = await call(`/api/institution-pages/${page.slug}/manage`, 'GET', 'applicant');
     assert.equal(applicantManage.status, 200, await applicantManage.clone().text());
@@ -163,10 +170,15 @@ test('owner approval creates a fanpage and appoints the applicant without granti
     assert.equal(directory.status, 200);
     assert.ok((await directory.json()).pages.some((item) => item.slug === page.slug));
     const created = await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'applicant', {
-      title: 'Panduan rukyat resmi', body: 'Informasi resmi dari lembaga mitra.', city: 'Tasikmalaya', type: 'panduan',
+      title: 'Panduan rukyat resmi', body: 'Informasi resmi dari lembaga mitra.', city: 'Tasikmalaya', type: 'panduan', category:'ilmu-falak',
     });
     assert.equal(created.status, 201, await created.clone().text());
     const post = await created.json();
+    assert.equal(post.category,'ilmu-falak');
+    assert.equal(post.authorId,'applicant');
+    const feed=(await (await call('/api/posts')).json()).find(item=>item.id===post.id);
+    assert.equal(feed.institution.name, 'Pesantren Falak Uji');
+    assert.equal(feed.authorId,'applicant');
     const publicDetail = await call(`/api/institution-pages/${page.slug}`);
     assert.equal(publicDetail.status, 200);
     const publicBody = await publicDetail.json();
