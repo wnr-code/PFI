@@ -1,8 +1,8 @@
 // Educational transcriptions, not an executable formula engine. Printed page
 // references are from the Kemenag RI 2025 translation (PDF page = print + 9).
 // Distinguish book formulas from app definitions and never infer visibility.
-export const BOOK_PDF = 'https://github.com/wnr-code/PFI/blob/main/docs/referensi/terjemah-ad-durrul-aniq.pdf';
-export const METHOD_NOTES = 'https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md';
+export const BOOK_PDF = '/referensi/terjemah-ad-durrul-aniq.pdf';
+export const METHOD_NOTES = '/sumber#batasan';
 // [formula, explanation ID/EN, symbols ID/EN, limits ID/EN, printed page]
 export const FORMULA_GUIDES = {
   'Ijtimak': ['AM = A + T1 + T2 + … + T8 + 0,5', 'Delapan ta’dil diambil dari tabel berdasarkan argumen M, 2M, M′, 2M′, M+M′, M−M′, 2F, 2F−M′. Setiap nilai diinterpolasi di antara baris tabel.', 'Eight table corrections use arguments M, 2M, M′, 2M′, M+M′, M−M′, 2F and 2F−M′. Each is interpolated between table rows.', 'A = Alamah dasar (hari); T1–T8 = koreksi dalam hari; M/M′/F = argumen tabel. Pecahan AM × 24 = jam ET; kurangi ΔT/3600 untuk mendekati UT.', 'A = base Alamah (days); T1–T8 = corrections in days; M/M′/F = table arguments. Fractional AM × 24 yields ET hours; subtract ΔT/3600 to approximate UT.', 'Tanggal ijtimak saja tidak membuktikan hilal terlihat.', 'Conjunction alone does not prove crescent visibility.', '8–11'],

@@ -22,6 +22,7 @@ import Onboarding from './pages/Onboarding.jsx';
 import PetaRukyat from './pages/PetaRukyat.jsx';
 import Laporan from './pages/Laporan.jsx';
 import Kamus from './pages/Kamus.jsx';
+import Sumber from './pages/Sumber.jsx';
 import KalkulatorLapangan from './pages/KalkulatorLapangan.jsx';
 import Pengaturan from './pages/Pengaturan.jsx';
 import AjukanLembaga from './pages/AjukanLembaga.jsx';
@@ -44,6 +45,7 @@ const routes = {
   peta: PetaRukyat,
   laporan: Laporan,
   kamus: Kamus,
+  sumber: Sumber,
   kalkulator: KalkulatorLapangan,
   pengaturan: Pengaturan,
   'ajukan-lembaga': AjukanLembaga,
@@ -67,7 +69,7 @@ function CalculationSignIn({ page }) {
     <span className="section-kicker"><LockKeyhole size={16}/> {t('AKSES PERHITUNGAN', 'CALCULATION ACCESS')}</span>
     <h1 id="calculation-signin-title">{isHisab ? t('Hisab memerlukan akun', 'Sign in to use Hisab') : t('Kalkulator Lapangan memerlukan akun', 'Sign in to use the Field Calculator')}</h1>
     <p>{t('Masuk untuk menghitung dan menggunakan lembar kerja. Pengunjung tetap dapat membaca sumber dan batasan metode; hasil perhitungan bukan penetapan resmi.', 'Sign in to calculate and use worksheets. Visitors can still read method sources and limitations; calculation results are not official determinations.')}</p>
-    <div className="calculation-signin-actions"><button className="btn primary" type="button" onClick={() => open('auth')}>{t('Masuk untuk menghitung', 'Sign in to calculate')}</button><a className="btn secondary" target="_blank" rel="noreferrer" href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md"><BookOpen size={17}/>{t('Baca sumber dan batasan', 'Read sources and limitations')}</a></div>
+    <div className="calculation-signin-actions"><button className="btn primary" type="button" onClick={() => open('auth')}>{t('Masuk untuk menghitung', 'Sign in to calculate')}</button><a className="btn secondary" href="/sumber"><BookOpen size={17}/>{t('Baca sumber dan batasan', 'Read sources and limitations')}</a></div>
   </section>;
 }
 

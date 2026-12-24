@@ -46,13 +46,20 @@ describe('public Community application routes', () => {
     harness.context.page = page;
     const view = render(<App />);
     expect(screen.queryByText(label)).toBeNull();
-    expect(screen.getByRole('link', { name: /Baca sumber dan batasan/ }).getAttribute('href')).toMatch(/docs\/referensi\/README.md/);
+    expect(screen.getByRole('link', { name: /Baca sumber dan batasan/ }).getAttribute('href')).toMatch(/^\/sumber$/);
     fireEvent.click(screen.getByRole('button', { name: 'Masuk untuk menghitung' }));
     expect(harness.open).toHaveBeenCalledWith('auth');
     view.unmount();
     harness.context.data = { account: { id: 'member' } };
     render(<App />);
     expect(screen.getByText(label)).toBeTruthy();
+  });
+
+  it('serves the public source library without a calculation account', () => {
+    harness.context.page = 'sumber'; harness.context.data = { account: null };
+    render(<App />);
+    expect(screen.getByRole('heading', { name: 'Sumber & metode Hisab' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Buka kitab PDF di PFI/ }).getAttribute('href')).toBe('/referensi/terjemah-ad-durrul-aniq.pdf');
   });
 
   it.each(['profil', 'onboarding'])('still guards the %s route for anonymous visitors', async (page) => {

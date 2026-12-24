@@ -41,7 +41,7 @@ describe('formula guidance',()=>{
   expect(within(item).getByText(/hc × 4 menit/)).toBeTruthy();
   expect(within(item).getByText(/hc = 4°/)).toBeTruthy();
   expect(within(item).getByText(/bukan waktu terbenam/)).toBeTruthy();
-  expect(within(item).getByRole('link',{name:/Kitab, hlm. cetak 29/}).getAttribute('href')).toMatch(/terjemah-ad-durrul-aniq.pdf$/);
+  expect(within(item).getByRole('link',{name:/Kitab, hlm. cetak 29/}).getAttribute('href')).toMatch(/\/referensi\/terjemah-ad-durrul-aniq.pdf#page=38$/);
  });
  it('searches explanations and translates formula caveats',()=>{
   locale.language='en';render(<Glossary/>);

@@ -18,6 +18,7 @@ export default function Kamus() {
       <span className="method-badge"><BookOpen size={16}/>{t('Untuk semua', 'For everyone')}</span>
     </header>
     <div className="glossary-intro"><Lightbulb size={18}/><p>{t('Cari istilah yang belum Anda pahami, lalu tekan judulnya untuk membuka penjelasan. Kamus ini bukan keputusan atau pedoman resmi.', 'Search for an unfamiliar term, then select its title to read the explanation. This glossary is not an official ruling or guideline.')}</p></div>
+    <a className="source-glossary-link" href="/sumber">{t('Lihat sumber dan status metode di PFI','Read sources and method status on PFI')} →</a>
     <Glossary />
   </div>;
 }
