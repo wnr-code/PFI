@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {rangkaianHilalKitab} from '../lib/adDurrulChain.js';
 
-export function HilalChain({t, seed = null}) {
+export function HilalChain({t, seed = null, expanded = false}) {
   const [fields,setFields]=useState({year:'',month:'',latitude:'',longitude:'',elevation:'',zone:''});
   const [result,setResult]=useState(null);
   const [error,setError]=useState('');
@@ -16,7 +16,7 @@ export function HilalChain({t, seed = null}) {
     setResult(rangkaianHilalKitab(Object.fromEntries(Object.entries(fields).map(([key,value])=>[key,Number(value)]))));
   }catch(e){setError(e.message || t('Perhitungan tidak tersedia.','Calculation unavailable.'));}}
   const o=result?.observation, h=result?.horizon;
-  return <details className="nurul-manual hilal-manual">
+  return <details open={expanded || undefined} className="nurul-manual hilal-manual">
     <summary>{t('Rangkaian hilal tabel kitab (perkiraan terpisah)','Book-table crescent chain (separate estimate)')}</summary>
     <p>{t('Menghubungkan ijtimak, pemilihan hari, ghurub wasaty, gerak dan horizon tabel untuk lokasi yang sama. Ini tidak mengganti hisab utama dan bukan keputusan awal bulan.','Connects conjunction, day selection, mean sunset, motion and book-table horizon for one location. It does not replace the main calculation or decide the month.')}</p>
     {seed && <div className="book-seed-action"><button type="button" className="btn secondary" onClick={applySeed}>{t('Isi dari hasil Hisab di atas', 'Fill from Hisab result above')}</button><small>{t('Mengisi bulan yang berakhir sebelum bulan hasil Hisab, lokasi, elevasi dan zona waktu. Data tabel tetap dihitung ulang secara terpisah; periksa semua nilai sebelum menggunakan hasil.', 'Fills the ending month before the Hisab result, location, elevation and time zone. Book-table values are still calculated separately; check every value before using the result.')}</small></div>}

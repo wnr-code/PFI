@@ -82,6 +82,25 @@ export default function Hisab() {
   const [exportLayout, setExportLayout] = useState('two-column');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [advancedStep, setAdvancedStep] = useState('guide');
+  const advancedTabs = [
+    ['guide', t('Mulai di sini','Start here')],
+    ['chain', t('Rangkaian tabel hilal','Crescent table chain')],
+    ['solar-lunar', t('Data Matahari & Bulan','Sun & Moon data')],
+    ['illumination', t('Nurul Hilal manual','Manual illumination')],
+    ['solar-eclipse', t('Gerhana Matahari','Solar eclipse')],
+    ['lunar-eclipse', t('Gerhana Bulan','Lunar eclipse')],
+  ];
+  const navigateAdvancedTab = (event, id) => {
+    const current = advancedTabs.findIndex(([tab]) => tab === id);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? advancedTabs.length - 1
+      : event.key === 'ArrowRight' ? (current + 1) % advancedTabs.length
+      : event.key === 'ArrowLeft' ? (current + advancedTabs.length - 1) % advancedTabs.length : -1;
+    if (next < 0) return;
+    event.preventDefault();
+    setAdvancedStep(advancedTabs[next][0]);
+    document.getElementById(`hisab-workflow-tab-${advancedTabs[next][0]}`)?.focus();
+  };
 
   const site = siteId === 'custom' ? { id: 'custom', site: customSite.city || t('Lokasi khusus', 'Custom location'), city: customSite.city || t('Lokasi khusus', 'Custom location'), region: customSite.region || '—', lat: Number(customSite.lat), lon: Number(customSite.lon), elev: Number(customSite.elev), offset: Number(customSite.offset), source: locationSource, accuracy: gpsAccuracy } : (SITES.find((s) => s.id === siteId) || SITES[0]);
   const editCustom = (field, value) => { setCustomSite((current) => ({ ...current, [field]: value })); if (locationSource === 'gps') { setLocationSource('manual'); setGpsAccuracy(null); } };
@@ -281,14 +300,18 @@ export default function Hisab() {
         </details>
       </aside>
 
-      <HilalChain t={t} seed={result?.period && result?.loc ? {year:result.period.year,month:result.period.month,lat:result.loc.lat,lon:result.loc.lon,elev:result.loc.elev,offset:result.loc.offset} : null} />
-      <details className="hisab-expert-worksheets"><summary>{t('Mode ahli: lembar input tabel dan gerhana', 'Expert mode: table inputs and eclipse worksheets')}</summary>
-        <p>{t('Gunakan hanya bila Anda memiliki baris tabel kitab serta satuan dan waktu pengamatan yang cocok. Untuk hilal, gunakan Rangkaian Hilal di atas terlebih dahulu. Lembar gerhana bukan prediksi otomatis peristiwa atau petunjuk keselamatan pengamatan Matahari.', 'Use only if you have the matching book-table row, units and observation time. For crescents, try the Crescent Chain above first. Eclipse worksheets do not automatically predict an event or provide solar observation safety instructions.')}</p>
-        <HilalTableManual t={t} />
-        <NurulHilalManual t={t} />
-        <SolarEclipseBookManual t={t} />
-        <LunarEclipseBookManual t={t} />
-      </details>
+      <div className="hisab-workflow" aria-label={t('Pilih alur lanjutan','Choose advanced workflow')}>
+        <div className="hisab-workflow-head"><b>{t('Pilih satu tujuan, bukan isi semua formulir','Choose one goal, not every worksheet')}</b><p>{t('Hisab utama di atas sudah dapat dipakai tanpa langkah ini. Lembar di bawah adalah jalur kitab terpisah atau alat pemeriksaan manual; masukan lama tetap tersimpan saat berpindah tab.', 'The main result above needs none of these steps. The worksheets below are a separate book track or manual inspection tools; inputs are retained when switching tabs.')}</p></div>
+        <div className="hisab-workflow-tabs" role="tablist" aria-label={t('Tujuan lembar kerja','Worksheet goal')}>
+          {advancedTabs.map(([id,label])=><button type="button" role="tab" key={id} id={`hisab-workflow-tab-${id}`} aria-controls={`hisab-workflow-panel-${id}`} aria-selected={advancedStep===id} tabIndex={advancedStep===id?0:-1} className={advancedStep===id?'active':''} onClick={()=>setAdvancedStep(id)} onKeyDown={event=>navigateAdvancedTab(event,id)}>{label}</button>)}
+        </div>
+        <section role="tabpanel" id="hisab-workflow-panel-guide" aria-labelledby="hisab-workflow-tab-guide" hidden={advancedStep!=='guide'} className="hisab-workflow-panel"><h3>{t('Apa yang ingin dihitung?','What would you like to calculate?')}</h3><p>{t('Untuk hasil awal bulan, gunakan tombol Hitung Sekarang di atas. Untuk memeriksa rantai tabel kitab, pilih Rangkaian tabel hilal. Data Matahari & Bulan menunjukkan setiap koreksi tabel; Nurul Hilal manual butuh argumen pada waktu yang sama. Gerhana masih lembar elemen manual dan bukan prediksi otomatis.', 'For the main new-month result, use Calculate above. To inspect the book-table chain, choose Crescent table chain. Sun & Moon data shows individual table corrections; manual illumination requires arguments for the same instant. Eclipses are manual-element worksheets, not automatic predictions.')}</p><p>{t('Tidak ada keharusan menyelesaikan semua tab; hasil dari waktu/metode berbeda tidak boleh digabung tanpa pemeriksaan.', 'There is no need to complete every tab; never combine results from different instants or models without checking.')}</p></section>
+        <section role="tabpanel" id="hisab-workflow-panel-chain" aria-labelledby="hisab-workflow-tab-chain" hidden={advancedStep!=='chain'} className="hisab-workflow-panel"><p>{t('Jalur tabel kitab terpisah. Bila Hisab utama sudah dihitung, gunakan “Isi dari hasil Hisab di atas”, periksa lokasinya, lalu hitung.', 'Separate book-table track. After the main calculation, use “Fill from Hisab result above”, check the location, then calculate.')}</p><HilalChain t={t} expanded seed={result?.period && result?.loc ? {year:result.period.year,month:result.period.month,lat:result.loc.lat,lon:result.loc.lon,elev:result.loc.elev,offset:result.loc.offset} : null}/></section>
+        <section role="tabpanel" id="hisab-workflow-panel-solar-lunar" aria-labelledby="hisab-workflow-tab-solar-lunar" hidden={advancedStep!=='solar-lunar'} className="hisab-workflow-panel"><p>{t('Tahap inspeksi: turunkan gerak tabel lalu periksa koreksi Matahari/Bulan dan horizon. Isi manual hanya bila memiliki data tabel untuk waktu yang sama.', 'Inspection step: derive table motion, then check Sun/Moon and horizon corrections. Enter manual values only when you have table data for the same instant.')}</p><HilalTableManual t={t} expanded/></section>
+        <section role="tabpanel" id="hisab-workflow-panel-illumination" aria-labelledby="hisab-workflow-tab-illumination" hidden={advancedStep!=='illumination'} className="hisab-workflow-panel"><p>{t('Lembar pembanding terpisah; butuh elongasi dan anomali Bulan/Matahari pada waktu pengamatan yang sama.', 'Separate comparison worksheet; requires elongation and lunar/solar anomalies at the same observation instant.')}</p><NurulHilalManual t={t} expanded/></section>
+        <section role="tabpanel" id="hisab-workflow-panel-solar-eclipse" aria-labelledby="hisab-workflow-tab-solar-eclipse" hidden={advancedStep!=='solar-eclipse'} className="hisab-workflow-panel"><p>{t('Masukkan satu baris elemen gerhana Matahari yang sesuai dari kitab; belum ada prediksi otomatis atau klasifikasi lokal lengkap.', 'Enter one matching book-table solar eclipse element row; there is no automatic prediction or complete local classification.')}</p><SolarEclipseBookManual t={t} expanded/></section>
+        <section role="tabpanel" id="hisab-workflow-panel-lunar-eclipse" aria-labelledby="hisab-workflow-tab-lunar-eclipse" hidden={advancedStep!=='lunar-eclipse'} className="hisab-workflow-panel"><p>{t('Masukkan satu baris elemen gerhana Bulan dari kitab; periksa ΔT dan satuan sebelum menghitung.', 'Enter one lunar eclipse element row from the book; check ΔT and units before calculating.')}</p><LunarEclipseBookManual t={t} expanded/></section>
+      </div>
 
         </div>
       </details>

@@ -16,7 +16,7 @@ const fields = [
   ['TD','TD (jam ET / ET hours)'], ['deltaT','ΔT (detik / seconds)'],
 ];
 const empty = () => Object.fromEntries(fields.map(([key])=>[key,'']));
-export function SolarEclipseBookManual({t}) {
+export function SolarEclipseBookManual({t, expanded = false}) {
   const [values,setValues]=useState(empty);
   const [result,setResult]=useState(null);
   const [error,setError]=useState('');
@@ -37,7 +37,7 @@ export function SolarEclipseBookManual({t}) {
       setError('');
     } catch(e) {setResult(null);setError(e.message==='missing'?t('Isi semua elemen tabel dan ΔT.','Enter all table elements and ΔT.'):e.message);}
   }
-  return <details className="nurul-manual solar-eclipse-manual">
+  return <details open={expanded || undefined} className="nurul-manual solar-eclipse-manual">
     <summary>{t('Lembar puncak gerhana Matahari global kitab (elemen manual)', 'Book global solar eclipse peak worksheet (manual elements)')}</summary>
     <p>{t('Masukkan elemen A, B, R, S dan TD dari satu baris tabel gerhana kitab (hlm. 257 dst.), serta ΔT untuk peristiwa yang sama. A/R/S dalam satuan tabel; A1/B1/R1/S1 per jam. TD adalah jam ET desimal, ΔT dalam detik. Tanggal UT mengikuti tanggal TD dengan koreksi hari yang ditampilkan.', 'Enter A, B, R, S and TD from one book eclipse table row (pp. 257 onward), plus ΔT for the same event. A/R/S use table units; A1/B1/R1/S1 are per hour. TD is decimal ET hours and ΔT is seconds. Apply the displayed day offset to the TD date for UT.')}</p>
     <p>{t('Tabel tersedia untuk 621–640 dan 1981–2562 saja. Untuk baris historis, kalender tanggal cetak belum dipastikan: hasil menampilkan pergeseran hari, bukan tanggal UT. ΔT dikosongkan saat memilih baris; untuk tanggal modern dapat diisi dari rumus perkiraan kitab atas pilihan pengguna atau diisi manual.', 'Table rows are available only for 621–640 and 1981–2562. The calendar convention of historical printed dates is unverified, so results show a day offset rather than a UT date. ΔT is cleared when selecting a row; for modern dates you may explicitly fill a book-formula estimate or enter it manually.')}</p>
