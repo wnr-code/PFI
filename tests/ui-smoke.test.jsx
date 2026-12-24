@@ -92,9 +92,9 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     context.data = { ...previousData, account: { id: 'u', name: 'Anggota' }, notify: true };
     context.reminders = [{ id: 'group-a', title: 'Rukyat hari ini', kind: 'group', date: '2026-11-20' }];
     render(<Topbar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pengingat agenda' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Notifikasi' }));
     expect(screen.getByText('Rukyat hari ini')).toBeTruthy();
-    expect(screen.getByText(/Tidak ada pemberitahuan saat aplikasi ditutup/)).toBeTruthy();
+    expect(screen.getByText(/Tidak ada push atau email/)).toBeTruthy();
     context.data = previousData;
     context.reminders = previousReminders;
   });
@@ -696,6 +696,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('opens Google login from the account control while signed out', () => {
     context.open.mockClear();
+    context.data.account = null;
     render(<Topbar />);
     fireEvent.click(screen.getByRole('button', { name: /Masuk dengan Google/i }));
     expect(context.open).toHaveBeenCalledWith('auth');
@@ -964,5 +965,23 @@ describe('Cirebon observation site', () => {
       expect(dialog.querySelector('a').getAttribute('href')).toBe('https://repository.syekhnurjati.ac.id/11725/');
       expect(dialog.textContent).toMatch(/verifikasi titik alat dan elevasi/i);
     } finally { context.site = previous; }
+  });
+});
+
+describe('Header interactions', () => {
+  it('dismisses account and notification menus outside or with Escape, and opens reminders', async () => {
+    const previous = context.data;
+    context.data={...previous,account:{id:'member-actions',name:'Anggota Uji',avatarUrl:''},notify:true};
+    context.reminders=[{id:'group-next',title:'Observasi kelompok',kind:'group',date:'2026-11-20'}];
+    render(<Topbar/>);
+    fireEvent.click(screen.getByRole('button',{name:'Buka menu akun'}));
+    expect(screen.getByRole('menu',{name:'Menu akun'})).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu',{name:'Menu akun'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Notifikasi'}));
+    expect(screen.getByRole('button',{name:/Observasi kelompok/})).toBeTruthy();
+    fireEvent.keyDown(window,{key:'Escape'});
+    expect(screen.queryByRole('button',{name:/Observasi kelompok/})).toBeNull();
+    context.data=previous;context.reminders=[];
   });
 });

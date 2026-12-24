@@ -290,6 +290,20 @@ export function createApi(db=database(),options={}){
  app.put('/institution-pages/:slug',async(req,res)=>{
   const page=await updateInstitutionPage(falaq,req.user,req.params.slug,req.body);res.json({page:institutionPageView(page)});
  });
+ app.get('/notifications',auth,(req,res)=>{
+  const comments=db.prepare(`SELECT c.id,c.created,p.id AS post_id,p.title,u.name AS actor FROM comments c JOIN posts p ON p.id=c.post_id JOIN accounts u ON u.id=c.user_id WHERE p.user_id=? AND c.user_id!=? ORDER BY c.created DESC LIMIT 25`).all(req.user.id,req.user.id);
+  const likes=db.prepare(`SELECT l.post_id,l.user_id,l.created,p.title,u.name AS actor FROM likes l JOIN posts p ON p.id=l.post_id JOIN accounts u ON u.id=l.user_id WHERE p.user_id=? AND l.user_id!=? ORDER BY l.created DESC LIMIT 25`).all(req.user.id,req.user.id);
+  const reviews=db.prepare(`SELECT r.id,r.created,r.decision,r.entity_id AS post_id,p.title FROM reviews r JOIN posts p ON p.id=r.entity_id WHERE r.entity='posts' AND p.user_id=? ORDER BY r.created DESC LIMIT 25`).all(req.user.id);
+  const activities=db.prepare(`SELECT id,title,details FROM posts WHERE COALESCE(group_id,'')='' AND json_valid(details) AND json_extract(details,'$.publicationKind')='agenda' AND json_extract(details,'$.eventAt')>=? AND json_extract(details,'$.eventAt')<=? ORDER BY json_extract(details,'$.eventAt') LIMIT 12`).all(iso(),new Date(Date.now()+7*86400000).toISOString());
+  const notices=db.prepare(`SELECT p.id,p.title,p.created,f.slug,f.display_name AS institution FROM posts p JOIN institution_page_posts ipp ON ipp.post_id=p.id JOIN institution_pages f ON f.institution_id=ipp.institution_id JOIN partner_institutions partner ON partner.id=f.institution_id WHERE partner.status='active' AND COALESCE(p.group_id,'')='' AND json_valid(p.details) AND json_extract(p.details,'$.publicationKind')='pengumuman' AND p.created>=? ORDER BY p.created DESC LIMIT 12`).all(new Date(Date.now()-7*86400000).toISOString());
+  res.json([
+    ...comments.map(row=>({id:`comment-${row.id}`,kind:'comment',title:row.title,actor:row.actor,date:row.created,path:`komunitas/${row.post_id}`})),
+    ...likes.map(row=>({id:`like-${row.post_id}-${row.user_id}`,kind:'like',title:row.title,actor:row.actor,date:row.created,path:`komunitas/${row.post_id}`})),
+    ...reviews.map(row=>({id:`review-${row.id}`,kind:'review',title:row.title,decision:row.decision,date:row.created,path:`komunitas/${row.post_id}`})),
+    ...activities.map(row=>({id:`event-${row.id}`,kind:'event',title:row.title,date:JSON.parse(row.details).eventAt,path:`komunitas/${row.id}`})),
+    ...notices.map(row=>({id:`notice-${row.id}`,kind:'institution',title:row.title,actor:row.institution,date:row.created,path:`lembaga/${row.slug}/${row.id}`})),
+  ].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,50));
+ });
  app.get('/community-events',(req,res)=>{
   const limit=Math.min(50,Math.max(1,Number(req.query.limit)||20));
   const before=String(req.query.before||'');

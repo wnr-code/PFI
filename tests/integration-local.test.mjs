@@ -444,3 +444,27 @@ test('research review is opt-in, rejects self review and keeps a traceable decis
     assert.equal((await call(`/api/posts/${id}/research-review`,'POST','author',{})).status,409);
   } finally { db.close(); }
 });
+
+test('notifications are scoped to the account and link to real activity and public events', async () => {
+  const { db,call }=await setup();
+  try {
+    for(const name of ['alice','bob','eve']) await call('/api/session','GET',name);
+    assert.equal((await call('/api/notifications')).status,401);
+    const base={type:'diskusi',title:'Diskusi falak',body:'Data falak',city:'Tasikmalaya',category:'ilmu-falak'};
+    const created=await call('/api/posts','POST','alice',base);
+    const post=await created.json();
+    assert.equal((await call(`/api/posts/${post.id}/comments`,'POST','bob',{text:'Komentar berguna'})).status,201);
+    assert.equal((await call(`/api/posts/${post.id}/like`,'POST','eve',{liked:true})).status,200);
+    const own=await (await call('/api/notifications','GET','alice')).json();
+    assert.ok(own.some(item=>item.kind==='comment'&&item.path===`komunitas/${post.id}`));
+    assert.ok(own.some(item=>item.kind==='like'&&item.path===`komunitas/${post.id}`));
+    assert.equal((await (await call('/api/notifications','GET','bob')).json()).some(item=>item.kind==='comment'),false);
+    db.prepare("INSERT INTO groups(id,name) VALUES('g1','Kelompok')").run();
+    const details={publicationKind:'agenda',eventAt:new Date(Date.now()+86400000).toISOString(),eventLocation:'Kampus',organizerGroup:'g1'};
+    db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('public-event','alice','Alice','diskusi','Seminar publik','Kajian','Tasik',JSON.stringify(details),null,'',new Date().toISOString());
+    db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('private-event','alice','Alice','diskusi','Agenda privat','Kajian','Tasik',JSON.stringify(details),'g1','',new Date().toISOString());
+    const guest=await (await call('/api/notifications','GET','eve')).json();
+    assert.ok(guest.some(item=>item.id==='event-public-event'));
+    assert.equal(guest.some(item=>item.id==='event-private-event'),false);
+  } finally {db.close();}
+});
