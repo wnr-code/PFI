@@ -741,6 +741,23 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByText('Pengamat hilal.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Masuk' })).toBeTruthy();
     expect(screen.queryByText(/Email akun/i)).toBeFalsy();
+    expect(document.querySelector('.owner-public-profile')).toBeFalsy();
+    expect(document.querySelector('.owner-profile-hero')).toBeFalsy();
+    context.route = undefined;
+  });
+
+  it('renders a distinct owner public profile with an owner verification badge', async () => {
+    context.route = 'u/dev';
+    context.data.account = null;
+    api.mockResolvedValueOnce({ name: 'Mind Hunter', username: 'dev', org: 'Cigatas', bio: 'Depelovers', avatarUrl: '', coverTheme: 'orbit', role: 'owner', verification: 'none', created: '2026-01-01T00:00:00Z', contributions: 0 });
+    render(<Profil />);
+    expect(await screen.findByText('Mind Hunter')).toBeTruthy();
+    expect(document.querySelector('.owner-public-profile')).toBeTruthy();
+    expect(document.querySelector('.owner-profile-hero')).toBeTruthy();
+    expect(document.querySelector('.owner-verification-badge')?.textContent).toMatch(/Owner \/ Superuser/);
+    expect(document.querySelector('.profile-cover')).toBeFalsy();
+    expect(document.querySelector('.profile-stat-strip')?.textContent).toMatch(/Owner/);
+    expect(screen.queryByText('Belum')).toBeFalsy();
     context.route = undefined;
   });
 
