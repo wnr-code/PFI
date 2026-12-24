@@ -17,6 +17,8 @@ async function main(){
   mkdirSync('dist/assets/fonts',{recursive:true});
   mkdirSync('dist/fonts',{recursive:true});
   mkdirSync('dist/images',{recursive:true});
+  mkdirSync('dist/referensi',{recursive:true});
+  copyFileSync('docs/referensi/terjemah-ad-durrul-aniq.pdf','dist/referensi/terjemah-ad-durrul-aniq.pdf');
   const fileLoader={'.woff2':'file','.webp':'file','.png':'file'};
   const define={
     'import.meta.env.PROD':'true',
