@@ -573,3 +573,28 @@ test('only a real owner can publish an official editorial post; actor remains ow
     assert.equal((await (await call('/api/session','GET','member')).json()).account.verification,'none');
   }finally{db.close();}
 });
+
+test('authenticated CRUD does not run DDL against an already migrated D1 database', async () => {
+  const {db,env,call}=await setup();
+  try {
+    await call('/api/session','GET','author');
+    await call('/api/session','GET','site-owner');
+    db.prepare("INSERT INTO user_owner_flags(user_id,is_owner) VALUES('site-owner',1)").run();
+    const original=env.falaq.prepare.bind(env.falaq);
+    env.falaq.prepare=sql=>{
+      if (/^\s*(CREATE|ALTER|DROP)\b/i.test(sql)) throw new Error('D1 schema writes are forbidden during a normal request');
+      return original(sql);
+    };
+    const payload={type:'diskusi',title:'Judul awal',body:'Isi awal',city:'Tasikmalaya',category:'ilmu-falak'};
+    const created=await call('/api/posts','POST','author',payload);
+    assert.equal(created.status,201,await created.clone().text());
+    const {id}=await created.json();
+    const edited=await call(`/api/posts/${id}`,'PUT','author',{title:'Judul baru',body:'Isi baru',category:'ilmu-falak'});
+    assert.equal(edited.status,200,await edited.clone().text());
+    const changed=await call(`/api/posts/${id}`,'PUT','site-owner',{title:'Judul redaksi',body:'Isi baru',category:'ilmu-falak',reason:'Koreksi sumber resmi'});
+    assert.equal(changed.status,200,await changed.clone().text());
+    assert.equal((await call('/api/post-management/audit','GET','site-owner')).status,200);
+    const removed=await call(`/api/posts/${id}`,'DELETE','author',{confirmation:'HAPUS KIRIMAN'});
+    assert.equal(removed.status,200,await removed.clone().text());
+  }finally{db.close();}
+});
