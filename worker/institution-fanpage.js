@@ -140,7 +140,8 @@ export function normalizeInstitutionPost(body, current = {}) {
   if (!['', 'pengumuman'].includes(publicationKind)) throw new FanpageError(400, 'Jenis publikasi lembaga tidak valid.');
   const category = value('category', current.category || '');
   if (publicationKind && !validCommunityCategory(category)) throw new FanpageError(400, 'Pengumuman resmi memerlukan kategori bidang ilmu.');
-  return { title, body: content, city, type, publicationKind, category: publicationKind ? category : '' };
+  if (category && !validCommunityCategory(category)) throw new FanpageError(400, 'Kategori bidang ilmu tidak valid.');
+  return { title, body: content, city, type, publicationKind, category };
 }
 
 const PAGE_SELECT = `
@@ -197,6 +198,18 @@ export async function listInstitutionPages(database, { publicOnly = true } = {})
     ${publicOnly ? "WHERE p.status='active'" : ''}
     ORDER BY f.display_name COLLATE NOCASE ASC`).all();
   return (rows.results || []).map(institutionPageView);
+}
+
+// Only pages the authenticated account can actually publish for. An approved
+// applicant is normally enrolled as a page manager, but approval alone must
+// never become an implicit publishing permission.
+export async function listPublishableInstitutionPages(database, profile) {
+  if (!profile) throw new FanpageError(401, 'Silakan masuk untuk memilih identitas penerbit.');
+  const pages = await listInstitutionPages(database);
+  if (isInstitutionOwner(profile)) return pages;
+  const rows = await database.prepare('SELECT institution_id,permissions FROM institution_page_managers WHERE user_id=?').bind(profile.id).all();
+  const allowed = new Set((rows.results || []).filter(row => parsePagePermissions(row.permissions).includes('posts')).map(row => row.institution_id));
+  return pages.filter(page => allowed.has(page.institutionId));
 }
 
 export async function pageAccess(database, profile, institutionId) {
@@ -314,7 +327,7 @@ export async function createInstitutionPost(database, profile, slug, body, { pub
   await runBatch(database, [
     database.prepare(`INSERT INTO posts (id,user_id,author,type,title,body,city,details,group_id,status,created)
       VALUES (?,?,?,?,?,?,?,?,?,'',?)`)
-      .bind(id, profile.id, profile.name, value.type, value.title, value.body, value.city, JSON.stringify(value.publicationKind ? { publicationKind: value.publicationKind, category: value.category } : {}), publicGroup, created),
+      .bind(id, profile.id, profile.name, value.type, value.title, value.body, value.city, JSON.stringify({ ...(value.publicationKind ? { publicationKind: value.publicationKind } : {}), ...(value.category ? { category: value.category } : {}) }), publicGroup, created),
     database.prepare('INSERT INTO institution_page_posts (post_id,institution_id,created_by,created) VALUES (?,?,?,?)')
       .bind(id, page.institution_id, profile.id, created),
   ]);
@@ -332,7 +345,7 @@ export async function updateInstitutionPost(database, profile, slug, postId, bod
   try { previous = JSON.parse(post.details || '{}'); } catch { /* legacy post */ }
   const value = normalizeInstitutionPost(body, { ...post, publicationKind: previous.publicationKind, category: previous.category });
   await database.prepare('UPDATE posts SET type=?,title=?,body=?,city=?,details=? WHERE id=?')
-    .bind(value.type, value.title, value.body, value.city, JSON.stringify(value.publicationKind ? { publicationKind: value.publicationKind, category: value.category } : {}), postId).run();
+    .bind(value.type, value.title, value.body, value.city, JSON.stringify({ ...(value.publicationKind ? { publicationKind: value.publicationKind } : {}), ...(value.category ? { category: value.category } : {}) }), postId).run();
   return await findInstitutionPagePost(database, page.institution_id, postId);
 }
 

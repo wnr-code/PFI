@@ -5,7 +5,7 @@
  * Maintainer: @wnr-code — https://github.com/wnr-code
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePFI, go } from '../state.jsx';
 import { api, offlineStore, offlineGet } from '../lib/api.js';
@@ -17,7 +17,7 @@ import { COMMUNITY_CATEGORY_INTENT, consumeCommunityCategory, openCommunityCateg
 import GroupManager from '../components/GroupManager.jsx';
 import { COMMUNITY_CATEGORIES, validCommunityCategory } from '../lib/community-categories.js';
 import {
-  ArrowLeft, Camera, CalendarDays, CheckCircle2, ChevronRight, FileText, Heart, House,
+  ArrowLeft, Building2, Camera, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, FileText, Heart, House,
   HelpCircle, MapPin, MessageCircle, Plus, Search, Send, Share2, ShieldCheck, Telescope, Trash2, Pencil, UsersRound, X,
 } from 'lucide-react';
 
@@ -69,6 +69,36 @@ function AuthorName({ entity, comment = false }) {
     {entity.authorRole === 'owner' && !editorial && <span className="community-developer-mark" title={usePFI().t('Developers PFI terverifikasi','Verified PFI Developers')} aria-label={usePFI().t('Developers PFI terverifikasi','Verified PFI Developers')}><ShieldCheck size={14}/>{usePFI().t('Developers PFI','PFI Developers')}</span>}
     {editorial && <span className="editorial-identity">{usePFI().t('Publikasi resmi PFI','Official PFI publication')}</span>}
   </div>;
+}
+
+function EditorialRail({ posts, t }) {
+  const viewport = useRef(null);
+  const paused = useRef(false);
+  const [active, setActive] = useState(0);
+  const move = (offset) => {
+    const target = viewport.current;
+    if (!target || posts.length < 2) return;
+    const next = (active + offset + posts.length) % posts.length;
+    target.scrollTo?.({ left:target.children[next].offsetLeft-target.children[0].offsetLeft, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    setActive(next);
+  };
+  useEffect(() => {
+    if (posts.length < 2 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const timer = window.setInterval(() => { if (!paused.current && !document.hidden) setActive(current => {
+      const next = (current + 1) % posts.length;
+      const track = viewport.current;
+      if (track) track.scrollTo?.({left:track.children[next].offsetLeft-track.children[0].offsetLeft,behavior:'smooth'});
+      return next;
+    }); }, 6500);
+    return () => window.clearInterval(timer);
+  }, [posts.length]);
+  if (!posts.length) return null;
+  return <section className="editorial-rail" aria-label={t('Redaksi PFI','PFI Editorial')} onPointerEnter={()=>{paused.current=true}} onPointerLeave={()=>{paused.current=false}} onFocusCapture={()=>{paused.current=true}} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))paused.current=false}}>
+    <header><div><span>{t('PILIHAN REDAKSI','EDITORIAL PICKS')}</span><h2><img src="/images/pfi-brand.png" alt=""/>{t('Redaksi PFI','PFI Editorial')}</h2></div>{posts.length>1&&<div className="editorial-rail-controls"><button type="button" onClick={()=>move(-1)} aria-label={t('Redaksi sebelumnya','Previous editorial')}><ChevronLeft size={18}/></button><span>{active+1}/{posts.length}</span><button type="button" onClick={()=>move(1)} aria-label={t('Redaksi berikutnya','Next editorial')}><ChevronRight size={18}/></button></div>}</header>
+    <div className="editorial-rail-track" ref={viewport} onScroll={event=>{const target=event.currentTarget;const cards=[...target.children];const index=cards.reduce((best,card,i)=>Math.abs(card.offsetLeft-cards[0].offsetLeft-target.scrollLeft)<Math.abs(cards[best].offsetLeft-cards[0].offsetLeft-target.scrollLeft)?i:best,0);setActive(index)}}>
+      {posts.map(post=><button type="button" className="editorial-rail-card" key={post.id} onClick={()=>go(`komunitas/${post.id}`)}><span>{t('PUBLIKASI RESMI','OFFICIAL PUBLICATION')} · {post.category ? COMMUNITY_CATEGORIES.find(([id])=>id===post.category)?.[1] || t('Ilmu Falak','Falaq') : t('Ilmu Falak','Falaq')}</span><b>{post.title}</b><small>{post.body}</small><em>{t('Baca kiriman','Read post')} <ChevronRight size={15}/></em></button>)}
+    </div>
+  </section>;
 }
 
 function PostLabelSheet({ post, source, onClose }) {
@@ -138,16 +168,16 @@ function ObservationDetails({ post, detail = false }) {
 
 function PostContent({ post, detail = false, source = null }) {
   const { t, lang } = usePFI();
+  source = source || post.institution || null;
   const info = typeInfo(post.publicationKind || post.type);
   const TypeIcon = info.icon;
   const [labelOpen, setLabelOpen] = useState(false);
   const category = COMMUNITY_CATEGORIES.find(([id]) => id === post.category);
   return <>
     <header className="community-post-header">
-      <AuthorAvatar entity={post}/>
+      <AuthorAvatar entity={source ? {author:source.name,authorAvatarUrl:source.avatarUrl || '',initial:source.name?.slice(0,2)} : post}/>
       <div className="community-author">
-        <AuthorName entity={post}/>
-        {source && <a className="community-institution-link" href={`/lembaga/${encodeURIComponent(source.slug)}`} onClick={event => { event.preventDefault(); go(`lembaga/${source.slug}`); }}>{source.name}</a>}
+        {source ? <a className="community-author-link" href={`/lembaga/${encodeURIComponent(source.slug)}`} onClick={event => { event.preventDefault(); go(`lembaga/${source.slug}`); }}><b>{source.name}</b></a> : <AuthorName entity={post}/>}
         <span className="community-post-meta"><MapPin size={12}/>{post.city || '—'}<i/>{formatDate(post.date, lang)}</span>
       </div>
       <button type="button" className="community-kind community-label-trigger" onClick={()=>setLabelOpen(true)} aria-label={`${t('Rincian publikasi','Publication details')}: ${t(info.label,info.en)}`}><TypeIcon size={13}/>{t(info.label, info.en)}</button>
@@ -403,7 +433,8 @@ function CommunityFeed() {
     return () => window.removeEventListener(COMMUNITY_CATEGORY_INTENT, receive);
   }, []);
   const [posts, setPosts] = useState([]);
-  useEffect(() => { const removed = event => setPosts(items => items.filter(item => item.id !== event.detail)); window.addEventListener('pfi:post-deleted',removed);return () => window.removeEventListener('pfi:post-deleted',removed); }, []);
+  const [serverEditorial, setServerEditorial] = useState(null);
+  useEffect(() => { const removed = event => { setPosts(items => items.filter(item => item.id !== event.detail)); setServerEditorial(items => items?.filter(item => item.id !== event.detail) || null); }; window.addEventListener('pfi:post-deleted',removed);return () => window.removeEventListener('pfi:post-deleted',removed); }, []);
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -417,6 +448,9 @@ function CommunityFeed() {
   const [newPostTitle, setNewPostTitle] = useState('');
   const [postType, setPostType] = useState('diskusi');
   const [selectedGroup, setSelectedGroup] = useState('');
+  const [publisher, setPublisher] = useState('personal');
+  const [publishablePages, setPublishablePages] = useState([]);
+  const [publisherError, setPublisherError] = useState('');
   const [rukyat, setRukyat] = useState(() => blankRukyat(loc));
   const [observation, setObservation] = useState(() => blankObservation(loc));
   const [organizers, setOrganizers] = useState([]);
@@ -428,6 +462,13 @@ function CommunityFeed() {
   const [eventBusy, setEventBusy] = useState(false);
   const [eventError, setEventError] = useState('');
   const [eventForm, setEventForm] = useState({ group:'', title:'', body:'', category:'', at:'', location:'' });
+
+  useEffect(() => {
+    let cancelled = false;
+    api('/api/editorial-posts').then(items => { if (!cancelled) setServerEditorial(Array.isArray(items) ? items : []); })
+      .catch(() => { if (!cancelled) setServerEditorial(null); });
+    return () => { cancelled = true; };
+  }, [reloadKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -499,9 +540,12 @@ function CommunityFeed() {
     return () => window.removeEventListener('keydown', escape);
   }, [commentPostId]);
 
+  const editorialPosts = useMemo(() => serverEditorial ?? posts.filter(post => ((post.publicationKind === 'redaksi' && post.authorRole === 'owner') || (post.type === 'panduan' && !post.authorId && post.author === 'Redaksi PFI'))), [serverEditorial,posts]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return posts.filter((post) => {
+      if (post.publicationKind === 'redaksi' || (post.type === 'panduan' && !post.authorId && post.author === 'Redaksi PFI')) return false;
       const kind = post.publicationKind || post.type;
       if (section === 'observatorium' ? !['rukyat','observasi'].includes(kind) : ['rukyat','observasi','agenda'].includes(kind)) return false;
       if (section === 'forum' && tab !== 'semua' && (post.publicationKind || post.type) !== tab) return false;
@@ -514,7 +558,9 @@ function CommunityFeed() {
   const openComposer = (type = 'diskusi') => {
     if (!data.account) { open('auth'); return; }
     if (type === 'redaksi' && data.account.role !== 'owner') return;
-    setPostType(type); setPostCategory(''); setComposerError('');
+    setPostType(type); setPublisher('personal'); setPostCategory(''); setComposerError('');
+    setPublishablePages([]);setPublisherError('');
+    api('/api/institution-pages/publishable').then(result=>setPublishablePages(Array.isArray(result.pages)?result.pages:[])).catch(error=>setPublisherError(error.message));
     if (type === 'rukyat') setRukyat(blankRukyat(loc));
     if (type === 'observasi') setObservation(blankObservation(loc));
     setShowComposer(true);
@@ -563,7 +609,10 @@ function CommunityFeed() {
           photo: await photoDataUrl(rukyat.photo),
         });
       }
-      const created = await api('/api/posts', 'POST', payload);
+      const page = publishablePages.find(item => item.slug === publisher);
+      if (publisher !== 'personal' && !page) throw new Error(t('Izin penerbitan lembaga tidak tersedia. Pilih ulang identitas penerbit.','Institution publishing permission is unavailable. Re-select the publisher.'));
+      if (page && !['diskusi','tanya'].includes(postType)) throw new Error(t('Jenis publikasi ini hanya dapat dikirim atas nama akun pribadi.','This publication type requires a personal account.'));
+      const created = page ? await api(`/api/institution-pages/${encodeURIComponent(page.slug)}/posts`, 'POST', {type:postType,title:payload.title,body:payload.body,city:payload.city,category:payload.category}) : await api('/api/posts', 'POST', payload);
       let photoWarning = '';
       const attachment = postType === 'rukyat' ? rukyat.photo : postType === 'observasi' ? observation.photo : null;
       if (attachment && !created.photo) {
@@ -571,9 +620,11 @@ function CommunityFeed() {
         try { await api(`/api/posts/${created.id}/photo`, 'POST', upload); }
         catch (photoError) { photoWarning = `${t('Laporan tersimpan, tetapi foto gagal diunggah: ', 'Report saved, but photo upload failed: ')}${photoError.message}`; }
       }
-      setPostCategory(''); setNewPost(''); setNewPostTitle(''); setSelectedGroup(''); setRukyat(blankRukyat(loc)); setObservation(blankObservation(loc));
+      setPostCategory(''); setNewPost(''); setNewPostTitle(''); setSelectedGroup(''); setPublisher('personal'); setRukyat(blankRukyat(loc)); setObservation(blankObservation(loc));
+      if (page) { setShowComposer(false); tell(t('Kiriman lembaga berhasil diterbitkan.','Institution post published.')); go(`lembaga/${page.slug}/${created.id}`); return; }
       setSection(['rukyat','observasi'].includes(postType) ? 'observatorium' : 'forum');
       setTab(['rukyat','observasi'].includes(postType) ? 'semua' : postType);
+      if (postType === 'redaksi') setServerEditorial(items => items ? [created,...items.filter(item=>item.id!==created.id)].slice(0,24) : null);
       const next = [created, ...posts.filter((post) => post.id !== created.id)];
       setPosts(next); update({ posts: next }); await offlineStore('posts', next);
       try {
@@ -627,6 +678,7 @@ function CommunityFeed() {
     <nav className="knowledge-sections" aria-label={t('Ruang Komunitas','Community sections')}>
       {sections.map(([id,label,description,Icon]) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setTab('semua'); setQuery(''); setCategoryFilter(''); }}><Icon size={21}/><span><b>{label}</b><small>{description}</small></span><ChevronRight size={16}/></button>)}
     </nav>
+    <EditorialRail posts={editorialPosts} t={t}/>
     <section className="knowledge-content" aria-label={sectionLabel}>
       <header className="knowledge-content-head"><div><span>{t('KOMUNITAS PFI','PFI COMMUNITY')}</span><h2>{sectionLabel}</h2></div>
         {data.account && ['forum','observatorium'].includes(section) && <button type="button" className="btn primary" aria-label={t('Buat kiriman baru','Create new post')} onClick={() => openComposer(section === 'observatorium' ? 'observasi' : 'diskusi')}><Plus size={18}/>{section === 'observatorium' ? t('Catat observasi','Record observation') : t('Tulis publikasi','Write publication')}</button>}
@@ -634,7 +686,7 @@ function CommunityFeed() {
       {['forum','observatorium'].includes(section) && <>
         <label className="community-search"><Search size={18}/><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Cari judul, penulis, atau lokasi…','Search title, author, or location…')} aria-label={t('Cari kiriman','Search posts')}/>{query && <button type="button" onClick={() => setQuery('')} aria-label={t('Hapus pencarian','Clear search')}><X size={16}/></button>}</label>
         <div className="knowledge-filter-row">
-          {section === 'forum' && <label>{t('Jenis publikasi','Publication type')}<select value={tab} onChange={(event) => setTab(event.target.value)}><option value="semua">{t('Semua jenis','All types')}</option><option value="diskusi">{t('Diskusi','Discussion')}</option><option value="tanya">{t('Pertanyaan','Questions')}</option><option value="penelitian">{t('Penelitian','Research')}</option><option value="artikel">{t('Artikel','Article')}</option><option value="redaksi">{t('Redaksi PFI','PFI Editorial')}</option></select></label>}
+          {section === 'forum' && <label>{t('Jenis publikasi','Publication type')}<select value={tab} onChange={(event) => setTab(event.target.value)}><option value="semua">{t('Semua jenis','All types')}</option><option value="diskusi">{t('Diskusi','Discussion')}</option><option value="tanya">{t('Pertanyaan','Questions')}</option><option value="penelitian">{t('Penelitian','Research')}</option><option value="artikel">{t('Artikel','Article')}</option>{data.account?.role === 'owner' && <option value="redaksi">{t('Redaksi PFI','PFI Editorial')}</option>}</select></label>}
           <label>{t('Bidang ilmu','Field of study')}<select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="">{t('Semua kategori','All categories')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en]) => <option key={id} value={id}>{t(label,en)}</option>)}</select></label>
         </div>
         {loadError && <div className="community-load-warning" role="alert"><span>{loadError}</span><button type="button" onClick={() => setReloadKey((value) => value + 1)}>{t('Coba lagi', 'Try again')}</button></div>}
@@ -673,11 +725,12 @@ function CommunityFeed() {
           ] : [
             ['diskusi', 'Diskusi', 'Discussion', MessageCircle], ['tanya', 'Tanya', 'Question', HelpCircle], ['penelitian', 'Penelitian', 'Research', FileText], ['artikel', 'Artikel', 'Article', FileText],
             ...(data.account.role === 'owner' ? [['redaksi','Redaksi PFI','PFI Editorial',FileText]] : []),
-          ]).map(([id, label, en, Icon]) => <button key={id} type="button" className={postType === id ? 'active' : ''} aria-pressed={postType === id} onClick={() => { setPostType(id); if (id === 'redaksi') setSelectedGroup(''); setComposerError(''); }}><Icon size={17}/>{t(label, en)}</button>)}</div>
+          ]).map(([id, label, en, Icon]) => <button key={id} type="button" className={postType === id ? 'active' : ''} aria-pressed={postType === id} onClick={() => { setPostType(id); if (!['diskusi','tanya'].includes(id)) {setPublisher('personal');setSelectedGroup('');} setComposerError(''); }}><Icon size={17}/>{t(label, en)}</button>)}</div>
+          {['diskusi','tanya'].includes(postType) && <div className="field"><label htmlFor="post-publisher">{t('Terbitkan sebagai','Publish as')}</label><select id="post-publisher" value={publisher} onChange={event=>{setPublisher(event.target.value);setSelectedGroup('')}}><option value="personal">{t('Profil pribadi','Personal profile')} · {data.account.name}</option>{publishablePages.map(page=><option key={page.id} value={page.slug}>{t('Lembaga','Institution')} · {page.name}</option>)}</select><small className="field-hint">{t('Kiriman lembaga menggunakan nama halaman resmi; akun Anda tetap tercatat sebagai pengirim.','Institution posts display the official page; your account remains the recorded publisher.')}</small>{publisherError&&<small role="alert">{publisherError}</small>}</div>}
           <div className="field"><label htmlFor="post-category">{t('Bidang ilmu (wajib)','Field of study (required)')}</label><select id="post-category" value={postCategory} onChange={(event) => setPostCategory(event.target.value)} required><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en]) => <option key={id} value={id}>{t(label,en)}</option>)}</select></div>
           <div className="field community-title"><label htmlFor="post-title">{t('Judul (opsional)', 'Title (optional)')}</label><input id="post-title" value={newPostTitle} onChange={(event) => setNewPostTitle(event.target.value)} maxLength={120} placeholder={t('Ringkas topik kiriman', 'Summarize the topic')}/></div>
           <div className="field community-notes"><label htmlFor="post-body">{t('Apa yang ingin Anda bagikan?', 'What would you like to share?')}</label><textarea id="post-body" autoFocus value={newPost} onChange={(event) => setNewPost(event.target.value)} placeholder={t('Tuliskan catatan secara jelas dan bermanfaat…', 'Write a clear and useful note…')} minLength={3} maxLength={4000} required rows={4}/><small className="field-hint">{newPost.length}/4000</small></div>
-          {canChooseGroup.length > 0 && postType !== 'redaksi' && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
+          {canChooseGroup.length > 0 && publisher === 'personal' && postType !== 'redaksi' && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
           {postType === 'observasi' && <div className="rukyat-form-grid">
             <div className="field"><label htmlFor="obs-object">{t('Objek langit','Celestial object')}</label><input id="obs-object" required maxLength={120} value={observation.object} onChange={e=>setObservation({...observation,object:e.target.value})}/></div>
             <div className="field"><label htmlFor="obs-time">{t('Waktu lokal pengamatan','Local observation time')}</label><input id="obs-time" required type="datetime-local" value={observation.observedAt} onChange={e=>setObservation({...observation,observedAt:e.target.value})}/></div>
