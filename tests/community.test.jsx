@@ -164,7 +164,7 @@ describe('Community API-backed interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kelompok & Lembaga/ }));
     expect(screen.getByRole('button', { name: /Direktori lembaga/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Agenda & Kegiatan/ }));
-    expect(screen.getByText('Belum ada agenda kelompok untuk akun Anda.')).toBeTruthy();
+    expect(screen.getByText('Belum ada kegiatan publik.')).toBeTruthy();
     expect(document.querySelector('.community-stories')).toBeNull();
     expect(document.querySelector('.community-quick-composer')).toBeNull();
   });

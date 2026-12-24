@@ -1,19 +1,30 @@
 # Rancangan Komunitas PFI — mobile, untuk ditinjau
 
-**Status (implementasi bertahap):** arsitektur lima tujuan utama, layar Jelajah dan Akun, empat ruang Komunitas, kategori UI, dan pengelompokan publikasi telah diterapkan di branch kerja. Dokumen ini tetap mencatat rancangan lengkap; tidak semua bagian sudah didukung backend. **Belum deploy produksi.**
+**Status (implementasi bertahap):** arsitektur lima tujuan utama, layar Jelajah dan Akun, empat ruang Komunitas, kategori UI, dan pengelompokan publikasi telah diterapkan di branch kerja. Dokumen ini tetap mencatat rancangan lengkap; tidak semua bagian sudah didukung backend. **Tahap awal sudah di-deploy; fitur lanjutan di branch belum di-deploy.**
 
 ### Yang sudah berfungsi di branch kerja
 - Navigasi aplikasi: Beranda · Jelajah · Peta · Komunitas · Profil/Akun. Alat ilmiah hanya ditautkan dari Jelajah; direktori dan arsip laporan berada di Komunitas.
 - Komunitas: Forum, Observatorium, Kelompok & Lembaga, Agenda kelompok akun. Data lama tanpa kategori ditandai `Belum dikategorikan`.
 - Publikasi UI baru meminta satu kategori dari sepuluh bidang. Worker dan API lokal menyimpan kategori pada JSON `details` yang sudah ada; tidak ada perubahan skema. Penelitian, artikel, dan observasi umum disimpan sebagai tipe SQL `diskusi` dengan `publicationKind` yang tervalidasi agar CHECK constraint lama tetap utuh.
 
-### Belum termasuk (jangan dianggap sudah tersedia)
-- Pengumuman resmi dengan otorisasi koordinator lembaga; penelitian belum punya proses penelaahan ilmiah; observasi astronomi umum belum punya unggahan foto/formulir data terstruktur. Rukyat tetap memakai validasi dan foto lama.
-- API masih menerima permintaan dari klien lama yang tidak memiliki kategori demi kompatibilitas; hanya formulir baru yang mewajibkannya. Pengetatan API memerlukan rencana migrasi klien.
-- Agenda umum publik (seminar/pelatihan) dan alur pengajuannya belum ada. Ruang Agenda saat ini hanya menampilkan agenda kelompok akun yang sudah tersimpan.
-- Kebijakan pembuatan kelompok kajian dan moderasi kategorinya belum berubah; data kelompok dan tautan lama dipertahankan.
+### Lanjutan yang diimplementasikan pada branch ini
+- Pengumuman resmi dibuat melalui fanpage lembaga oleh owner atau page admin berizin `posts`; validasi kategori di server. Kiriman biasa tidak dapat mengklaim jenis `pengumuman`.
+- Observasi astronomi umum menyimpan objek, alat, cuaca, hasil, waktu, serta koordinat dan dapat melampirkan satu foto opsional maksimal 3 MB. Ini tidak sama dengan rukyat terverifikasi.
+- Kegiatan publik disimpan sebagai publikasi tersendiri, dibatasi ke koordinator kelompok atau pengelola platform. Agenda kelompok lama tetap privat untuk anggota dan tidak otomatis dipublikasikan.
+- Pembuatan kelompok baru tetap dibatasi pengelola platform; aturan pembentukan dan kewenangan koordinator dicatat di bawah.
 
-**Jangan merilis fitur di atas sebagai sudah tuntas.**
+### Batas yang masih berlaku
+- Penelitian belum mempunyai alur penelaahan ilmiah; jangan menyebutnya telah ditelaah.
+- API tetap menerima permintaan dari klien lama tanpa kategori demi kompatibilitas; hanya formulir baru yang mewajibkannya. Pengetatan API memerlukan rencana migrasi klien.
+- Daftar kegiatan publik saat ini mengikuti batas daftar posting API (100 entri terbaru); belum ada pagination/arsip kegiatan khusus.
+
+## Kebijakan operasional kelompok kajian (implementasi lanjutan)
+
+- Kelompok kajian adalah wadah kerja keilmuan, bukan grup pertemanan. Pembentukan kelompok baru hanya melalui pengelola platform (`admin`/`owner`) dengan nama, tujuan kajian, dan deskripsi yang jelas; pengguna umum bergabung ke kelompok yang sudah tersedia. Hindari membuat duplikat kelompok untuk topik yang sama.
+- Koordinator ditetapkan dari anggota kelompok; hanya koordinator aktif (atau pengelola platform untuk publikasi kegiatan) dapat menerbitkan agenda. Perpindahan koordinator wajib ke anggota yang sah. Keluar dari kelompok mencabut kewenangan koordinator.
+- Agenda privat yang sudah ada tetap untuk anggota, dan tidak disalin otomatis ke agenda publik. Kegiatan umum diterbitkan sebagai posting publik tersendiri dengan penyelenggara, waktu (zona waktu eksplisit), lokasi, dan kategori bidang ilmu; hanya koordinator kelompok atau pengelola platform yang boleh menerbitkan.
+- Pengumuman resmi lembaga berada di fanpage lembaga, diterbitkan hanya oleh pemilik atau page admin dengan izin `posts`; bukan lewat composer forum umum. Kategori wajib untuk pengumuman baru. Penelitian/artikel tidak diberi label telah ditelaah tanpa proses telaah ilmiah.
+- Foto observasi umum bersifat opsional, terbatas 3 MB, dan hanya dapat diunggah penulis. Observasi umum tidak otomatis terverifikasi sebagai rukyat.
 
 ## Identitas dan batas
 

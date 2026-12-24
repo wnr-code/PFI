@@ -1,3 +1,4 @@
+import { validCommunityCategory } from '../src/lib/community-categories.js';
 // Institution fanpages are related to partner institutions, never to groups.
 // This module uses the D1-shaped adapter so the Worker and the local SQLite
 // server can share the same validation and authorization rules.
@@ -135,7 +136,11 @@ export function normalizeInstitutionPost(body, current = {}) {
   const city = text(value('city', current.city), 100, { label: 'Lokasi' });
   const type = value('type', current.type || 'diskusi');
   if (!['diskusi', 'tanya', 'panduan'].includes(type)) throw new FanpageError(400, 'Postingan fanpage harus berupa diskusi, tanya, atau panduan.');
-  return { title, body: content, city, type };
+  const publicationKind = value('publicationKind', current.publicationKind || '');
+  if (!['', 'pengumuman'].includes(publicationKind)) throw new FanpageError(400, 'Jenis publikasi lembaga tidak valid.');
+  const category = value('category', current.category || '');
+  if (publicationKind && !validCommunityCategory(category)) throw new FanpageError(400, 'Pengumuman resmi memerlukan kategori bidang ilmu.');
+  return { title, body: content, city, type, publicationKind, category: publicationKind ? category : '' };
 }
 
 const PAGE_SELECT = `
@@ -308,8 +313,8 @@ export async function createInstitutionPost(database, profile, slug, body, { pub
   const created = new Date().toISOString();
   await runBatch(database, [
     database.prepare(`INSERT INTO posts (id,user_id,author,type,title,body,city,details,group_id,status,created)
-      VALUES (?,?,?,?,?,?,?,'{}',?,'',?)`)
-      .bind(id, profile.id, profile.name, value.type, value.title, value.body, value.city, publicGroup, created),
+      VALUES (?,?,?,?,?,?,?,?,?,'',?)`)
+      .bind(id, profile.id, profile.name, value.type, value.title, value.body, value.city, JSON.stringify(value.publicationKind ? { publicationKind: value.publicationKind, category: value.category } : {}), publicGroup, created),
     database.prepare('INSERT INTO institution_page_posts (post_id,institution_id,created_by,created) VALUES (?,?,?,?)')
       .bind(id, page.institution_id, profile.id, created),
   ]);
@@ -323,9 +328,11 @@ export async function updateInstitutionPost(database, profile, slug, postId, bod
   requirePagePermission(access, 'posts');
   const post = await findInstitutionPagePost(database, page.institution_id, postId);
   if (!post) throw new FanpageError(404, 'Postingan fanpage tidak ditemukan.');
-  const value = normalizeInstitutionPost(body, post);
-  await database.prepare('UPDATE posts SET type=?,title=?,body=?,city=? WHERE id=?')
-    .bind(value.type, value.title, value.body, value.city, postId).run();
+  let previous = {};
+  try { previous = JSON.parse(post.details || '{}'); } catch { /* legacy post */ }
+  const value = normalizeInstitutionPost(body, { ...post, publicationKind: previous.publicationKind, category: previous.category });
+  await database.prepare('UPDATE posts SET type=?,title=?,body=?,city=?,details=? WHERE id=?')
+    .bind(value.type, value.title, value.body, value.city, JSON.stringify(value.publicationKind ? { publicationKind: value.publicationKind, category: value.category } : {}), postId).run();
   return await findInstitutionPagePost(database, page.institution_id, postId);
 }
 

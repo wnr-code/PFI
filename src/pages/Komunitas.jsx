@@ -30,6 +30,8 @@ const TYPE_INFO = {
   diskusi: { label: 'Diskusi', en: 'Discussion', icon: MessageCircle },
   observasi: { label: 'Observasi', en: 'Observation', icon: Telescope },
   penelitian: { label: 'Penelitian', en: 'Research', icon: FileText },
+  pengumuman: { label: 'Pengumuman resmi', en: 'Official announcement', icon: FileText },
+  agenda: { label: 'Kegiatan', en: 'Event', icon: CalendarDays },
   artikel: { label: 'Artikel', en: 'Article', icon: FileText },
   tanya: { label: 'Tanya', en: 'Question', icon: HelpCircle },
   rukyat: { label: 'Rukyat', en: 'Rukyat', icon: Telescope },
@@ -92,6 +94,7 @@ function ObservationDetails({ post, detail = false }) {
     [t('Zona waktu', 'Time zone'), post.timeZone ? `${post.timeZone}${post.utcOffsetMinutes !== undefined ? ` (UTC${post.utcOffsetMinutes >= 0 ? '+' : ''}${post.utcOffsetMinutes / 60})` : ''}` : post.offset !== undefined ? `UTC+${post.offset}` : ''],
     [t('Koordinat', 'Coordinates'), latitude !== undefined && longitude !== undefined ? `${latitude}°, ${longitude}°` : ''],
     [t('Akurasi koordinat', 'Coordinate accuracy'), post.accuracyMeters !== null && post.accuracyMeters !== undefined && post.accuracyMeters !== '' ? `${post.accuracyMeters} m` : ''],
+    [t('Objek langit', 'Celestial object'), post.object || ''],
     [t('Instrumen', 'Instrument'), post.instrument || ''],
     [t('Cuaca', 'Weather'), post.weather || ''],
     [t('Hasil', 'Result'), visibility || ''],
@@ -261,6 +264,8 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
   </div>;
 }
 
+function blankObservation(loc) { return { object: '', instrument: '', weather: '', result: '', lat: loc.lat ?? '', lon: loc.lon ?? '', observedAt: toLocalInputValue(new Date(), loc.offset), photo: null }; }
+
 function blankRukyat(loc) {
   return {
     lat: loc.lat ?? '', lon: loc.lon ?? '', instrument: '', weather: '', result: 'Tidak terlihat',
@@ -284,7 +289,7 @@ function scrollToCommunitySection(id) {
 }
 
 function CommunityFeed() {
-  const { data, t, tell, loc, update, open } = usePFI();
+  const { data, t, tell, loc, lang, update, open } = usePFI();
   const [tab, setTab] = useState('semua');
   const [section, setSection] = useState('forum');
   const [query, setQuery] = useState('');
@@ -305,6 +310,12 @@ function CommunityFeed() {
   const [postType, setPostType] = useState('diskusi');
   const [selectedGroup, setSelectedGroup] = useState('');
   const [rukyat, setRukyat] = useState(() => blankRukyat(loc));
+  const [observation, setObservation] = useState(() => blankObservation(loc));
+  const [organizers, setOrganizers] = useState([]);
+  const [eventOpen, setEventOpen] = useState(false);
+  const [eventBusy, setEventBusy] = useState(false);
+  const [eventError, setEventError] = useState('');
+  const [eventForm, setEventForm] = useState({ group:'', title:'', body:'', category:'', at:'', location:'' });
 
   useEffect(() => {
     let cancelled = false;
@@ -331,6 +342,27 @@ function CommunityFeed() {
   }, [data.account?.id, (data.groups || []).join(','), reloadKey]);
 
   useEffect(() => {
+    let active = true;
+    if (!data.account) { setOrganizers([]); return undefined; }
+    api('/api/community-events/organizers').then(rows => { if (active) setOrganizers(Array.isArray(rows) ? rows : []); }).catch(() => { if (active) setOrganizers([]); });
+    return () => { active = false; };
+  }, [data.account?.id]);
+
+  const createEvent = async (event) => {
+    event.preventDefault();
+    setEventBusy(true); setEventError('');
+    try {
+      const time = observationTimestamp(eventForm.at, loc.offset);
+      const body = { type:'diskusi', publicationKind:'agenda', category:eventForm.category, title:eventForm.title.trim(), body:eventForm.body.trim(), city:loc.city,
+        details:{ eventAt:time.observedAt, eventLocation:eventForm.location.trim(), organizerGroup:eventForm.group } };
+      const created = await api('/api/posts','POST',body);
+      setPosts(current => [created,...current]); setEventForm({group:'',title:'',body:'',category:'',at:'',location:''}); setEventOpen(false);
+      tell(t('Kegiatan publik diterbitkan.','Public event published.'));
+    } catch (error) { setEventError(error.message || t('Kegiatan gagal disimpan.','Could not save the event.')); }
+    finally { setEventBusy(false); }
+  };
+
+  useEffect(() => {
     if (!showComposer) return undefined;
     const escape = (event) => { if (event.key === 'Escape' && !submitting) setShowComposer(false); };
     window.addEventListener('keydown', escape);
@@ -348,7 +380,7 @@ function CommunityFeed() {
     const needle = query.trim().toLocaleLowerCase();
     return posts.filter((post) => {
       const kind = post.publicationKind || post.type;
-      if (section === 'observatorium' ? !['rukyat','observasi'].includes(kind) : ['rukyat','observasi'].includes(kind)) return false;
+      if (section === 'observatorium' ? !['rukyat','observasi'].includes(kind) : ['rukyat','observasi','agenda'].includes(kind)) return false;
       if (section === 'forum' && tab !== 'semua' && (post.publicationKind || post.type) !== tab) return false;
       if (categoryFilter && post.category !== categoryFilter) return false;
       if (!needle) return true;
@@ -360,6 +392,7 @@ function CommunityFeed() {
     if (!data.account) { open('auth'); return; }
     setPostType(type); setPostCategory(''); setComposerError('');
     if (type === 'rukyat') setRukyat(blankRukyat(loc));
+    if (type === 'observasi') setObservation(blankObservation(loc));
     setShowComposer(true);
   };
 
@@ -379,6 +412,14 @@ function CommunityFeed() {
         ...(selectedGroup ? { groupId: selectedGroup, group: selectedGroup } : {}),
       };
       if (payload.title.length < 3) throw new Error(t('Judul harus minimal 3 karakter.', 'The title must be at least 3 characters.'));
+      if (postType === 'observasi') {
+        const zone = zoneForOffset(loc.offset);
+        if (!zone) throw new Error(t('Pilih lokasi dengan zona waktu yang valid.', 'Choose a site with a valid time zone.'));
+        const time = observationTimestamp(observation.observedAt, loc.offset);
+        payload.details = { object: observation.object.trim(), instrument: observation.instrument.trim(), weather: observation.weather.trim(), result: observation.result.trim(), observedAt: time.observedAt, latitude: Number(observation.lat), longitude: Number(observation.lon) };
+        if (!payload.details.object || !payload.details.instrument || !payload.details.weather || !payload.details.result) throw new Error(t('Lengkapi data observasi sebelum mengirim.','Complete the observation fields before submitting.'));
+        if (observation.photo) payload.photo = await photoDataUrl(observation.photo);
+      }
       if (postType === 'rukyat') {
         const zone = zoneForOffset(loc.offset);
         if (!zone) throw new Error(t('Laporan rukyat saat ini memerlukan lokasi dengan zona WIB, WITA, atau WIT.', 'Observation reports currently require a WIB, WITA, or WIT location.'));
@@ -400,12 +441,13 @@ function CommunityFeed() {
       }
       const created = await api('/api/posts', 'POST', payload);
       let photoWarning = '';
-      if (postType === 'rukyat' && rukyat.photo && !created.photo) {
-        const upload = new FormData(); upload.append('photo', rukyat.photo);
+      const attachment = postType === 'rukyat' ? rukyat.photo : postType === 'observasi' ? observation.photo : null;
+      if (attachment && !created.photo) {
+        const upload = new FormData(); upload.append('photo', attachment);
         try { await api(`/api/posts/${created.id}/photo`, 'POST', upload); }
         catch (photoError) { photoWarning = `${t('Laporan tersimpan, tetapi foto gagal diunggah: ', 'Report saved, but photo upload failed: ')}${photoError.message}`; }
       }
-      setPostCategory(''); setNewPost(''); setNewPostTitle(''); setSelectedGroup(''); setRukyat(blankRukyat(loc));
+      setPostCategory(''); setNewPost(''); setNewPostTitle(''); setSelectedGroup(''); setRukyat(blankRukyat(loc)); setObservation(blankObservation(loc));
       setSection(['rukyat','observasi'].includes(postType) ? 'observatorium' : 'forum');
       setTab(['rukyat','observasi'].includes(postType) ? 'semua' : postType);
       const next = [created, ...posts.filter((post) => post.id !== created.id)];
@@ -453,7 +495,7 @@ function CommunityFeed() {
     ['forum', t('Forum Diskusi','Discussion forum'), t('Pertanyaan dan kajian','Questions and studies'), MessageCircle],
     ['observatorium', t('Observatorium','Observatory'), t('Data pengamatan','Observation data'), Telescope],
     ['kelompok', t('Kelompok & Lembaga','Groups & institutions'), t('Kelompok kajian dan direktori','Study groups and directory'), UsersRound],
-    ['agenda', t('Agenda & Kegiatan','Events & activities'), t('Agenda kelompok Anda','Your group events'), CalendarDays],
+    ['agenda', t('Agenda & Kegiatan','Events & activities'), t('Kegiatan publik dan agenda privat','Public and private events'), CalendarDays],
   ];
   const sectionLabel = sections.find(([id]) => id === section)?.[1];
   return <div className="page-wrap community-page community-social-page community-knowledge page-enter">
@@ -476,7 +518,23 @@ function CommunityFeed() {
       </>}
       {section === 'observatorium' && <button type="button" className="explore-item" onClick={() => go('laporan')}><span className="explore-icon"><FileText size={20}/></span><span><b>{t('Arsip laporan rukyat','Crescent report archive')}</b><small>{t('Riwayat dan ekspor data pengamatan','History and data export')}</small></span><ChevronRight size={18}/></button>}
       {section === 'kelompok' && <><GroupManager/><button type="button" className="explore-item" onClick={() => go('lembaga')}><span className="explore-icon"><UsersRound size={20}/></span><span><b>{t('Direktori lembaga','Institution directory')}</b><small>{t('Pesantren, organisasi, dan observatorium','Pesantren, organizations, and observatories')}</small></span><ChevronRight size={18}/></button></>}
-      {section === 'agenda' && (data.account ? (data.agendas || []).length ? <div className="knowledge-agendas">{data.agendas.map((agenda) => <article key={agenda.id}><b>{agenda.title}</b><span>{agenda.date} · {agenda.location || t('Lokasi belum dicantumkan','Location not provided')}</span><p>{agenda.body}</p></article>)}</div> : <p className="knowledge-empty">{t('Belum ada agenda kelompok untuk akun Anda.','No group events for your account yet.')}</p> : <p className="knowledge-empty">{t('Masuk untuk melihat agenda kelompok yang Anda ikuti.','Sign in to view events from your groups.')}</p>)}
+      {section === 'agenda' && <>
+        {organizers.length > 0 && <button type="button" className="btn primary" onClick={() => setEventOpen(value => !value)}>{eventOpen ? t('Tutup formulir','Close form') : t('Terbitkan kegiatan','Publish event')}</button>}
+        {eventOpen && <form className="knowledge-event-form" onSubmit={createEvent}>
+          <label>{t('Penyelenggara','Organizer')}<select required value={eventForm.group} onChange={e=>setEventForm({...eventForm,group:e.target.value})}><option value="">{t('Pilih kelompok','Choose group')}</option>{organizers.map(group=><option value={group.id} key={group.id}>{group.name}</option>)}</select></label>
+          <label>{t('Kategori bidang ilmu','Field of study')}<select required value={eventForm.category} onChange={e=>setEventForm({...eventForm,category:e.target.value})}><option value="">{t('Pilih kategori','Choose category')}</option>{COMMUNITY_CATEGORIES.map(([id,label,en])=><option key={id} value={id}>{t(label,en)}</option>)}</select></label>
+          <label>{t('Judul kegiatan','Event title')}<input required minLength={3} maxLength={120} value={eventForm.title} onChange={e=>setEventForm({...eventForm,title:e.target.value})}/></label>
+          <label>{t('Waktu kegiatan (lokal)','Event time (local)')}<input required type="datetime-local" value={eventForm.at} onChange={e=>setEventForm({...eventForm,at:e.target.value})}/></label>
+          <label>{t('Lokasi kegiatan','Event location')}<input required maxLength={120} value={eventForm.location} onChange={e=>setEventForm({...eventForm,location:e.target.value})}/></label>
+          <label>{t('Keterangan','Description')}<textarea required minLength={3} maxLength={5000} value={eventForm.body} onChange={e=>setEventForm({...eventForm,body:e.target.value})}/></label>
+          {eventError && <p role="alert">{eventError}</p>}
+          <button type="submit" className="btn primary" disabled={eventBusy}>{t('Terbitkan kegiatan','Publish event')}</button>
+        </form>}
+        <div className="knowledge-agendas">{posts.filter(post=>post.publicationKind==='agenda').sort((a,b)=>String(a.eventAt).localeCompare(String(b.eventAt))).map(post=><article key={post.id}><b>{post.title}</b><span>{post.eventAt ? new Date(post.eventAt).toLocaleString(lang==='en'?'en-GB':'id-ID') : ''} · {post.eventLocation}</span><p>{post.body}</p><button type="button" onClick={()=>go(`komunitas/${post.id}`)}>{t('Lihat kegiatan','View event')}<ChevronRight size={16}/></button></article>)}</div>
+        {!posts.some(post=>post.publicationKind==='agenda') && <p className="knowledge-empty">{t('Belum ada kegiatan publik.','No public events yet.')}</p>}
+        {data.account && (data.agendas || []).length > 0 && <details><summary>{t('Agenda privat kelompok saya','My private group agendas')}</summary><div className="knowledge-agendas">{data.agendas.map(agenda=><article key={agenda.id}><b>{agenda.title}</b><span>{agenda.date} · {agenda.location}</span><p>{agenda.body}</p></article>)}</div></details>}
+      </>}
+
     </section>
 
     {data.account && showComposer && <div className="community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
@@ -492,6 +550,16 @@ function CommunityFeed() {
           <div className="field community-title"><label htmlFor="post-title">{t('Judul (opsional)', 'Title (optional)')}</label><input id="post-title" value={newPostTitle} onChange={(event) => setNewPostTitle(event.target.value)} maxLength={120} placeholder={t('Ringkas topik kiriman', 'Summarize the topic')}/></div>
           <div className="field community-notes"><label htmlFor="post-body">{t('Apa yang ingin Anda bagikan?', 'What would you like to share?')}</label><textarea id="post-body" autoFocus value={newPost} onChange={(event) => setNewPost(event.target.value)} placeholder={t('Tuliskan catatan secara jelas dan bermanfaat…', 'Write a clear and useful note…')} minLength={3} maxLength={4000} required rows={4}/><small className="field-hint">{newPost.length}/4000</small></div>
           {canChooseGroup.length > 0 && <div className="field"><label htmlFor="post-group">{t('Kelompok (opsional)', 'Group (optional)')}</label><select id="post-group" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}><option value="">{t('Tanpa kelompok', 'No group')}</option>{canChooseGroup.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
+          {postType === 'observasi' && <div className="rukyat-form-grid">
+            <div className="field"><label htmlFor="obs-object">{t('Objek langit','Celestial object')}</label><input id="obs-object" required maxLength={120} value={observation.object} onChange={e=>setObservation({...observation,object:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-time">{t('Waktu lokal pengamatan','Local observation time')}</label><input id="obs-time" required type="datetime-local" value={observation.observedAt} onChange={e=>setObservation({...observation,observedAt:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-lat">Latitude</label><input id="obs-lat" required type="number" step="any" min="-90" max="90" value={observation.lat} onChange={e=>setObservation({...observation,lat:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-lon">Longitude</label><input id="obs-lon" required type="number" step="any" min="-180" max="180" value={observation.lon} onChange={e=>setObservation({...observation,lon:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-instrument">{t('Instrumen','Instrument')}</label><input id="obs-instrument" required maxLength={180} value={observation.instrument} onChange={e=>setObservation({...observation,instrument:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-weather">{t('Kondisi langit','Sky conditions')}</label><input id="obs-weather" required maxLength={100} value={observation.weather} onChange={e=>setObservation({...observation,weather:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-result">{t('Hasil pengamatan','Observation result')}</label><input id="obs-result" required maxLength={300} value={observation.result} onChange={e=>setObservation({...observation,result:e.target.value})}/></div>
+            <div className="field"><label htmlFor="obs-photo">{t('Foto dokumentasi (opsional, maks. 3 MB)','Documentation photo (optional, max. 3 MB)')}</label><input id="obs-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];if(file?.size>3*1024*1024){tell(t('Foto maksimal 3 MB.','Photo must be under 3 MB.'));e.target.value='';return;}setObservation({...observation,photo:file||null})}}/></div>
+          </div>}
           {postType === 'rukyat' && <div className="rukyat-form-grid">
             <div className="field"><label htmlFor="rukyat-lat">Latitude</label><input id="rukyat-lat" type="number" step="any" min="-90" max="90" value={rukyat.lat} onChange={(event) => setRukyat({ ...rukyat, lat: event.target.value })} required/></div>
             <div className="field"><label htmlFor="rukyat-lon">Longitude</label><input id="rukyat-lon" type="number" step="any" min="-180" max="180" value={rukyat.lon} onChange={(event) => setRukyat({ ...rukyat, lon: event.target.value })} required/></div>
