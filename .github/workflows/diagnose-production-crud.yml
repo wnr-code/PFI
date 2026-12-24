@@ -26,18 +26,18 @@ jobs:
           try:
             with urllib.request.urlopen(request,timeout=40) as response: result=json.load(response)
           except urllib.error.HTTPError as error:
-            print('Observability API status:',error.code)
+            print('::error title=Observability API status::'+str(error.code),flush=True)
             raise SystemExit(1)
           if not result.get('success'):
-            print('Observability query not permitted:',[e.get('code') for e in result.get('errors',[])])
+            print('::error title=Observability query permission::'+str([e.get('code') for e in result.get('errors',[])]),flush=True)
             raise SystemExit(1)
           data=result.get('result') or {}
-          print('Result fields:',list(data))
+          print('::notice title=Observability result fields::'+str(list(data)),flush=True)
           events=data.get('events') or []
-          print('Matching events:',len(events))
+          print('::notice title=Matching error events::'+str(len(events)),flush=True)
           for item in events[:15]:
             text=json.dumps(item,ensure_ascii=False)
             # No raw requests, paths, account identifiers, email addresses or stack traces in public CI logs.
             codes=re.findall(r'D1_ERROR|SQLITE_[A-Z_]+|database write limit|quota exceeded|database is locked|readonly|UNIQUE constraint|foreign key constraint|constraint failed|no such table|no such column|too many SQL variables|not authorized',text,re.I)
-            print('Error categories:',sorted(set(codes)) or ['unclassified'])
+            print('::notice title=Database error category::'+str(sorted(set(codes)) or ['unclassified']),flush=True)
           PY
