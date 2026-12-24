@@ -21,14 +21,22 @@ dapat berinteraksi tanpa approval owner untuk setiap tindakan.
   `profile`, `posts`, dan/atau `comments`. Permission tersebut hanya berlaku untuk
   lembaga yang ditugaskan; page admin tidak mendapat akses owner.
 - Pengajuan tetap `pending` sampai owner/reviewer menyetujui, meminta revisi, atau
-  menolak. Approval membuat partner dan fanpage dalam satu transaksi.
+  menolak. Approval membuat partner dan fanpage dalam satu transaksi, menetapkan
+  `coordinator_user_id` kepada applicant, dan menambahkan applicant sebagai page
+  admin dengan permission `profile`, `posts`, serta `comments`.
+- Koordinator/page admin lembaga hanya mengelola fanpage yang ditugaskan. Approval
+  tidak mengubah `users.role`, `accounts.is_owner`, atau `user_owner_flags`; applicant
+  tidak memperoleh akses owner/superuser platform atau dashboard `/api/institution-owner`.
+  Penugasan page admin lain tetap hanya oleh owner PFI.
 
 ## Migrasi dan bootstrap owner
 
 Migrasi `0012_institution_fanpages.sql` hanya membuat objek fanpage secara aditif.
-Migrasi `0013_owner_permissions.sql` membuat `user_owner_flags`. Kedua migrasi
-tidak me-rename, me-rebuild, atau mengubah constraint `users.role`; ini menghindari
-kegagalan pada schema Production yang sudah memiliki index/constraint berbeda.
+Migrasi `0013_owner_permissions.sql` membuat `user_owner_flags`. Migrasi
+`0014_institution_coordinators.sql` mengisi koordinator applicant untuk partner
+lama yang belum memiliki koordinator dan menambahkan page-admin row yang belum
+ada; permission page admin yang sudah ada tidak ditimpa. Migrasi ini tidak
+me-rename, me-rebuild, atau mengubah constraint/role akun serta owner flags.
 
 Jangan menjalankan apply langsung sebelum inspeksi dan backup. Workflow Production
 memiliki mode read-only yang tidak menulis D1 maupun R2:

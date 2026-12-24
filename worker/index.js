@@ -11,7 +11,7 @@ import {
   guardGoogleCsrf, findGoogleSessionUser, googleConfig,
 } from './google-auth.js';
 import {
-  FanpageError, canReviewPlatform, canManagePlatform, isInstitutionOwner,
+  FanpageError, canReviewPlatform, canManagePlatform, isInstitutionOwner, ALL_PAGE_PERMISSIONS,
   requirePageAccess, requirePagePermission, findInstitutionPage, listInstitutionPages, institutionPageView, listInstitutionPagePosts,
   listInstitutionComments, deleteInstitutionComment,
   updateInstitutionPage, createInstitutionPost, updateInstitutionPost, deleteInstitutionPost,
@@ -1229,13 +1229,17 @@ export default {
         if (decision === 'approved') {
           const partnerId = uuid();
           statements.push(env.falaq.prepare(`INSERT INTO partner_institutions
-            (id,application_id,name,institution_type,region,official_contact,website,status,created,updated)
-            VALUES (?,?,?,?,?,?,?,'active',?,?)`)
+            (id,application_id,name,institution_type,region,official_contact,website,status,coordinator_user_id,created,updated)
+            VALUES (?,?,?,?,?,?,?,'active',?,?,?)`)
             .bind(partnerId,id,application.institution_name,application.institution_type,
-              application.region,application.official_contact,application.website,now,now));
+              application.region,application.official_contact,application.website,
+              application.applicant_user_id,now,now));
           statements.push(institutionPageForApplicationStatement(env.falaq, {
             ...application, id: partnerId,
           }, now));
+          statements.push(env.falaq.prepare(`INSERT INTO institution_page_managers
+            (institution_id,user_id,permissions,created,updated) VALUES (?,?,?,?,?)`)
+            .bind(partnerId,application.applicant_user_id,JSON.stringify(ALL_PAGE_PERMISSIONS),now,now));
         }
         await env.falaq.batch(statements);
         return json({ ok: true, status: decision });

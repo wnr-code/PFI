@@ -288,7 +288,7 @@ jobs:
               return payload.get('results', [])
 
           migrations = {row.get('name') for row in rows('production-migrations.json')}
-          required_migrations = {'0012_institution_fanpages.sql', '0013_owner_permissions.sql'}
+          required_migrations = {'0012_institution_fanpages.sql', '0013_owner_permissions.sql', '0014_institution_coordinators.sql'}
           missing_migrations = required_migrations - migrations
           if missing_migrations:
               raise SystemExit(f'Missing migration records: {sorted(missing_migrations)}')

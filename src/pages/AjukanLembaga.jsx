@@ -62,7 +62,7 @@ export default function AjukanLembaga(){
    {field('contact',t('Kontak resmi (email / telepon)'),160)}
    {field('website',t('Situs resmi (opsional)'),240,false)}
    <label className="field"><span>{t('Tujuan kemitraan (opsional)','Partnership purpose (optional)')}</span><textarea rows={4} maxLength={1000} value={form.purpose} onChange={e=>setForm(v=>({...v,purpose:e.target.value}))}/></label>
-   <p className="institution-prep-disclaimer">{t('Pastikan Anda berwenang mewakili lembaga. Pengajuan akan diperiksa oleh Tim Validasi PFI. Persetujuan tidak otomatis memberikan hak administrator atau menetapkan koordinator.','Ensure you are authorized to represent the institution. The PFI Validation Team will review the application. Approval does not grant administrator privileges or automatically appoint a coordinator.')}</p>
+   <p className="institution-prep-disclaimer">{t('Pastikan Anda berwenang mewakili lembaga. Pengajuan akan diperiksa oleh Tim Validasi PFI. Setelah disetujui, akun pengaju menjadi koordinator/page admin fanpage lembaga dengan permission profil, konten, dan komentar; role akun dan akses Superuser PFI tidak berubah.','Ensure you are authorized to represent the institution. The PFI Validation Team will review the application. After approval, the applicant account becomes the institution fanpage coordinator/page admin with profile, content, and comment permissions; account roles and PFI Superuser access remain unchanged.')}</p>
    <button className="btn primary full" disabled={busy} type="submit"><Send size={16}/>{busy?t('Mengirim…','Submitting…'):t('Kirim Pengajuan','Submit Application')}</button>
   </div></form>}
  </div>;
