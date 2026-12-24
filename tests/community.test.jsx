@@ -61,18 +61,21 @@ describe('Community API-backed interactions', () => {
     expect((await screen.findByRole('img', { name: 'Foto laporan rukyat' })).getAttribute('src')).toBe('/api/photos/photo-1');
     expect(screen.getByRole('img', { name: 'Pengamat API — Foto profil' }).getAttribute('src')).toBe('https://example.test/pengamat-api.jpg');
     fireEvent.click(screen.getByRole('button', { name: /Observatorium/ }));
-    const disclosure = screen.getByText('Rincian pengamatan').closest('details');
-    expect(disclosure.open).toBe(false);
-    fireEvent.click(within(disclosure).getByText('Rincian pengamatan'));
-    expect(disclosure.open).toBe(true);
-    expect(screen.getByText('Teleskop API')).toBeTruthy();
-    expect(screen.getByText('Terlihat')).toBeTruthy();
+    const observationButton = screen.getByRole('button', { name: /Rincian pengamatan/ });
+    expect(observationButton.getAttribute('aria-haspopup')).toBe('dialog');
+    fireEvent.click(observationButton);
+    const observationSheet = screen.getByRole('dialog', { name: 'Rincian pengamatan' });
+    expect(within(observationSheet).getByText('Teleskop API')).toBeTruthy();
+    expect(within(observationSheet).getByText('Terlihat')).toBeTruthy();
+    fireEvent.click(within(observationSheet).getByRole('button', { name: 'Tutup rincian pengamatan' }));
+    expect(screen.queryByRole('dialog', { name: 'Rincian pengamatan' })).toBeNull();
 
     expect(screen.getAllByRole('button', { name: 'Bagikan postingan' }).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: /Forum Diskusi/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Buat kiriman baru' }));
     const dialog = screen.getByRole('dialog');
+    expect(dialog.parentElement.parentElement).toBe(document.body);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Tanya' }));
     fireEvent.change(within(dialog).getByLabelText('Bidang ilmu (wajib)'), { target: { value: 'ilmu-falak' } });
     fireEvent.change(within(dialog).getByLabelText('Judul (opsional)'), { target: { value: 'Pertanyaan API' } });
@@ -134,6 +137,25 @@ describe('Community API-backed interactions', () => {
     expect(screen.queryByRole('button', { name: 'Muat semua komentar' })).toBeNull();
   });
 
+  it('keeps long post and comment text available inside the scrollable sheet', async () => {
+    const longText = 'Pengamatan '.repeat(350);
+    api.mockImplementation(async path => {
+      if (path === '/api/posts') return [{ ...feedPosts[0], body: longText, commentCount: 1 }];
+      if (path === '/api/posts/post-1') return { ...feedPosts[0], body: longText, comments: [{ ...feedPosts[0].comments[0], text: longText }] };
+      if (path === '/api/groups') return [];
+      if (path === '/api/community-events') return { events: [] };
+      if (path === '/api/community-events/organizers') return [];
+      throw new Error(path);
+    });
+    render(<Komunitas/>);
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Buka komentar' }))[0]);
+    const sheet = await screen.findByRole('dialog', { name: 'Komentar' });
+    expect((await within(sheet).findAllByText(longText.trim())).length).toBeGreaterThanOrEqual(2);
+    expect(sheet.querySelector('.post-detail-sheet-content')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komentar' })).toBeNull());
+  });
+
   it('opens comments in a bottom sheet without navigating to the detail route', async () => {
     render(<Komunitas/>);
     const commentButtons = await screen.findAllByRole('button', { name: 'Buka komentar' });
@@ -142,12 +164,15 @@ describe('Community API-backed interactions', () => {
     expect(api).toHaveBeenCalledWith('/api/posts/post-1');
     expect(go).not.toHaveBeenCalled();
     expect(await within(sheet).findByText('Komentar API')).toBeTruthy();
+    expect(sheet.parentElement.parentElement).toBe(document.body);
+    expect(document.body.style.overflow).toBe('hidden');
     fireEvent.change(within(sheet).getByLabelText('Tulis komentar'), { target: { value: 'Komentar dari sheet' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Kirim komentar' }));
     await waitFor(() => expect(api).toHaveBeenCalledWith('/api/posts/post-1/comments', 'POST', { text: 'Komentar dari sheet' }));
     expect(await within(sheet).findByText('Komentar dari sheet')).toBeTruthy();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Tutup komentar' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Komentar' })).toBeNull());
+    expect(document.body.style.overflow).not.toBe('hidden');
 
     fireEvent.click(commentButtons[0]);
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Komentar' });

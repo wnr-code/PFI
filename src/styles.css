@@ -2791,3 +2791,39 @@ body .app .community-page.community-social-page .community-compose-card .communi
 /* Community feed must not silently cut post text; allow long tokens to wrap. */
 .community-page .community-post:not(.community-post-detail) .community-post-body > p{display:block;overflow:visible;-webkit-line-clamp:unset;white-space:pre-wrap;overflow-wrap:anywhere}
 .community-page .community-post-body h3,.community-page .community-post-body .calculation-post-note{overflow-wrap:anywhere}
+/* Dialogs live in document.body, outside page animations and clipping parents. */
+.community-page.community-social-page.community-comment-sheet-backdrop,
+.community-page.community-social-page.community-observation-backdrop{position:fixed;inset:0;z-index:1100;display:flex;align-items:flex-end;justify-content:center;gap:0;border-radius:0;background:rgba(5,10,20,.68);padding:0;overflow:visible}
+.community-page.community-social-page.community-comment-sheet-backdrop{z-index:1100}
+.community-page.community-social-page.community-observation-backdrop{z-index:1200;padding:0 10px}
+.community-comment-sheet{height:min(92dvh,100%);max-height:92dvh;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.community-comment-sheet-header{position:sticky;top:0;z-index:2}
+.community-comment-sheet .post-detail-sheet-content{flex:none;min-height:auto;height:auto;max-height:none;overflow:visible;overscroll-behavior:auto}
+.community-observation-trigger{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;margin-top:12px;padding:10px 13px;border:1px solid var(--social-border,var(--line));border-radius:12px;background:var(--social-raised,rgba(130,143,160,.1));color:var(--social-ink,var(--ink));text-align:left;cursor:pointer}
+.community-observation-trigger>span{font-size:13px;font-weight:750;flex:none}
+.community-observation-trigger>small{min-width:0;margin-left:auto;color:var(--social-muted,var(--muted));font-size:11px;overflow-wrap:anywhere;text-align:right}
+.community-observation-trigger>svg{flex:none;color:var(--social-accent,var(--gold))}
+.community-observation-trigger:focus-visible{outline:3px solid var(--social-accent,var(--gold));outline-offset:2px}
+.community-observation-sheet{width:min(520px,100%);max-height:min(90dvh,800px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:20px 20px 0 0}
+.community-observation-sheet .community-observation{margin:10px 0 0;padding:0;background:transparent;border:0}
+.community-observation-sheet .community-observation>div{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px;padding:12px 2px;border-bottom:1px solid var(--social-border,var(--line))}
+.community-observation-sheet .community-observation dt,.community-observation-sheet .community-observation dd{font-size:13px;line-height:1.5;color:var(--social-ink,var(--ink));overflow-wrap:anywhere}
+.community-observation-sheet .community-observation dt{color:var(--social-muted,var(--muted))}
+@media(min-width:761px){.community-page.community-social-page.community-comment-sheet-backdrop,.community-page.community-social-page.community-observation-backdrop{align-items:center;padding:24px}.community-comment-sheet{height:min(88dvh,850px);max-height:88dvh}.community-observation-sheet{border-radius:20px}}
+@media(max-width:420px){.community-observation-trigger{flex-wrap:wrap}.community-observation-trigger>small{order:3;flex-basis:100%;margin:0;text-align:left}.community-observation-trigger>svg{margin-left:auto}}
+/* Other Community sheets share the same top-level portal and safe scroll model. */
+.community-page.community-social-page.community-sheet-backdrop,
+.community-page.community-social-page.community-label-backdrop{position:fixed;inset:0;z-index:1150;display:flex;align-items:flex-end;justify-content:center;gap:0;padding:0;border-radius:0;background:rgba(5,10,20,.68);overflow:visible}
+.community-page.community-social-page.community-sheet-backdrop{z-index:1050}
+.community-page.community-social-page.community-label-backdrop{z-index:1150}
+.community-page.community-social-page.community-observation-backdrop{z-index:1200}
+.community-sheet-backdrop .community-compose-card{width:min(640px,100%);max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:22px 22px 0 0}
+.community-sheet-backdrop .community-compose-card>header{position:sticky;top:0;z-index:2;background:var(--social-card);border-color:var(--social-border)}
+.community-page.community-social-page.community-label-backdrop .community-label-sheet{width:min(520px,100%);max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:20px 20px 0 0}
+.community-page.community-social-page.community-label-backdrop .community-label-sheet header{position:sticky;top:0;z-index:1;background:var(--social-card)}
+.community-manage-sheet{min-width:0}
+.community-manage-sheet form{display:grid;gap:12px;margin-top:12px}
+.community-manage-sheet form label{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+.community-manage-sheet form :is(input,textarea,select){width:100%;min-width:0;padding:10px;border:1px solid var(--social-border);border-radius:9px;background:var(--social-raised);color:var(--social-ink);font:inherit}
+.community-manage-sheet form textarea{min-height:120px;resize:vertical}
+@media(min-width:761px){.community-page.community-social-page.community-sheet-backdrop,.community-page.community-social-page.community-label-backdrop{align-items:center;padding:24px}.community-sheet-backdrop .community-compose-card{max-height:88dvh;border-radius:20px}.community-page.community-social-page.community-label-backdrop .community-label-sheet{border-radius:20px}}
