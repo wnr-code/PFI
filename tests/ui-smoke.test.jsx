@@ -294,8 +294,9 @@ describe('PFI UI smoke tests in Happy DOM', () => {
   it('renders Hisab controls without unresolved component errors', () => {
     render(<Hisab />);
     expect(screen.getByRole('button', { name: /Hitung Sekarang/i })).toBeTruthy();
-    expect(document.querySelectorAll('.hisab-form-grid select')).toHaveLength(3);
-    for(const name of [/Bulan Hijriah/, /Lokasi Pengamatan/, /Metode Hisab/]) expect(screen.getByRole('combobox', {name})).toBeTruthy();
+    expect(document.querySelectorAll('.hisab-form-grid select')).toHaveLength(2);
+    for(const name of [/Bulan Hijriah/, /Lokasi Pengamatan/]) expect(screen.getByRole('combobox', {name})).toBeTruthy();
+    expect(screen.getByText('Metode otomatis')).toBeTruthy();
   });
 
   it('discloses calculation sources before calculating and labels mobile comparison values', async () => {
@@ -310,6 +311,9 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     await screen.findByRole('tab', { name: /^Ad-Durrul Aniq$/i });
     expect(document.querySelector('.model-comparison strong[data-label="Astronomi modern"]')).toBeTruthy();
     expect(document.querySelector('.model-comparison strong[data-label="Ad-Durrul Aniq"]')).toBeTruthy();
+    expect(document.querySelector('.book-table-track').textContent).toMatch(/Nurul Hilal dari tabel/);
+    expect(document.querySelector('.book-table-track').textContent).toMatch(/Belum ada uji visibilitas/i);
+    expect(document.querySelector('.hisab-dual-results').compareDocumentPosition(document.querySelector('.hisab-advanced')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('selects and fills the book observation day after validating conjunction timing', () => {

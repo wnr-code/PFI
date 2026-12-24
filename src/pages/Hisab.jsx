@@ -75,7 +75,7 @@ export default function Hisab() {
   const [gpsAccuracy, setGpsAccuracy] = useState(null);
   const [gpsBusy, setGpsBusy] = useState(false);
   const [openInfo, setOpenInfo] = useState(null);
-  const [metode, setMetode] = useState('comparison');
+  const metode = 'comparison';
   const [observationMode, setObservationMode] = useState('after-conjunction');
   const [observationDate, setObservationDate] = useState('');
   const [resultModel, setResultModel] = useState('comparison');
@@ -165,6 +165,7 @@ export default function Hisab() {
       <section className="card hisab-parameters">
         <div className="card-header"><div><span className="section-kicker">{t('PARAMETER HISAB', 'CALCULATION PARAMETERS')}</span><h2>{t('Tentukan periode dan lokasi', 'Select period and location')}</h2></div><Settings size={20}/></div>
         <div className="card-body">
+          <p className="hisab-quick-guide">{t('1. Pilih bulan awal dan lokasi → 2. Periksa tanggal serta elevasi jika memakai GPS → 3. Hitung, lalu baca perbedaan waktu/model pada hasil. Tidak perlu mengisi lembar ahli untuk hasil utama.', '1. Choose target month and location → 2. Check date and elevation when using GPS → 3. Calculate, then read time/model differences in the result. Expert worksheets are not needed for the main result.')}</p>
           <div className="hisab-form-grid">
             <div className="field">
               <label htmlFor="hisab-month">{t('Bulan Hijriah', 'Hijri Month')}<InfoTip title={t('Bulan target','Target month')} label={t('Informasi bulan Hijriah','Hijri month information')}>{t('Aplikasi mencari akhir bulan sebelumnya dan menghitung kondisi hilal untuk awal bulan yang dipilih.','The app finds the preceding month end and calculates crescent conditions for the selected month.')}</InfoTip></label>
@@ -187,12 +188,7 @@ export default function Hisab() {
               {siteId !== 'custom' && <small>{site.sourceUrl ? <>{t('Sumber lokasi:', 'Location source:')} <a href={site.sourceUrl} target="_blank" rel="noreferrer">{site.sourceName}</a> · {t('Data dilaporkan, bukan jadwal kegiatan; verifikasi titik dan elevasi sebelum pengamatan.', 'Reported data, not an event schedule; verify site and elevation before observing.')}</> : t('Lokasi katalog lama: sumber koordinat dan elevasi belum terverifikasi. Periksa sebelum digunakan.', 'Legacy catalogue location: coordinates and elevation have not been source-verified. Check before use.')}</small>}
               {siteId !== 'custom' && site.sourceNote && <small>{t(site.sourceNote,site.sourceNoteEn || site.sourceNote)} {site.alternateSourceUrl && <a href={site.alternateSourceUrl} target="_blank" rel="noreferrer">{t('Lihat laporan pembanding','See conflicting report')}</a>}</small>}
             </div>
-            <div className="field">
-              <label htmlFor="hisab-method">{t('Metode Hisab', 'Calculation Method')}<InfoTip title={t('Dua model','Two models')} label={t('Informasi metode hisab','Calculation method information')}>{t('Astronomi Modern menjadi pembanding ephemeris; model Ad-Durrul Aniq menerapkan koreksi hilal kitab. Keduanya dinilai dengan MABIMS.','Modern Astronomy provides the ephemeris comparison; the Ad-Durrul Aniq model applies the book’s crescent corrections. Both are evaluated with MABIMS.')}</InfoTip></label>
-              <select id="hisab-method" value={metode} onChange={(e) => setMetode(e.target.value)}>
-                <option value="comparison">{t('Perbandingan 2 model + MABIMS', 'Two-model comparison + MABIMS')}</option>
-              </select>
-            </div>
+            <div className="field hisab-method-readonly"><b>{t('Metode otomatis', 'Automatic method')}</b><p>{t('Perbandingan astronomi modern dan koreksi kitab hibrida dengan ambang MABIMS 2021. Jalur tabel kitab yang memakai waktu pengamatan berbeda ditampilkan terpisah pada hasil.', 'Modern astronomy versus hybrid book corrections using MABIMS 2021 thresholds. The book-table track, which may use a different observation time, appears separately in the results.')}</p></div>
           </div>
           <div className="field"><label htmlFor="hisab-observation-mode">{t('Waktu pengamatan','Observation time')}</label><select id="hisab-observation-mode" value={observationMode} onChange={e=>setObservationMode(e.target.value)}><option value="after-conjunction">{t('Sunset pertama setelah ijtimak modern','First sunset after modern conjunction')}</option><option value="reference-eve">{t('Sunset sehari sebelum tanggal acuan','Sunset on the day before the reference date')}</option><option value="manual-date">{t('Pilih tanggal sunset sendiri','Choose sunset date')}</option></select><small>{t('Tanggal acuan berasal dari Umm al-Qura, bukan keputusan resmi setempat. Jika sunset sebelum ijtimak, ambang hilal baru tidak dievaluasi.','The reference date comes from Umm al-Qura, not a local official decision. If sunset precedes conjunction, new-crescent thresholds are not evaluated.')}</small></div>{observationMode==='manual-date' && <div className="field"><label htmlFor="hisab-observation-date">{t('Tanggal sunset lokal','Local sunset date')}</label><input id="hisab-observation-date" type="date" value={observationDate} onChange={e=>setObservationDate(e.target.value)}/><small>{t('Aplikasi mencari tanggal 1 Umm al-Qura bulan yang dipilih dalam jarak 5 hari dari tanggal ini, termasuk tahun sebelumnya. Batas 5 hari adalah pengaman aplikasi, bukan aturan kitab atau keputusan resmi.','The app finds day 1 of the selected Umm al-Qura month within 5 days of this date, including previous years. The 5-day limit is an application safeguard, not a book rule or official decision.')}</small></div>}
           <details className="location-source-note"><summary>{t('Titik lain di Jawa Barat yang masih ditelusuri','Other West Java sites under review')}</summary><p>{t('Baro Gebang (Cirebon) dan Imah Noong (Bandung Barat) telah tersedia sebagai pilihan. Cipatujah (Tasikmalaya), Pondok Bali (Subang), Santolo (Garut), Keusik Luhur (Pangandaran), dan Gunung Putri (Banjar) masih ditelusuri koordinat serta elevasi titik pengamatannya. Gunakan lokasi khusus jika memiliki data terverifikasi.','Baro Gebang (Cirebon) and Imah Noong (West Bandung) are available as choices. Coordinates and elevation are still being checked for Cipatujah (Tasikmalaya), Pondok Bali (Subang), Santolo (Garut), Keusik Luhur (Pangandaran), and Gunung Putri (Banjar). Use a custom location if you have verified data.')} <a href="https://kemenag.go.id/nasional/pemantauan-hilal-awal-ramadan-1446-h-digelar-di-125-titik-SNcqC?audio=1" target="_blank" rel="noreferrer">{t('Daftar Kemenag 2025','Kemenag 2025 list')}</a></p></details>
@@ -213,44 +209,6 @@ export default function Hisab() {
           </div>
         </div>
       </section>
-
-      <details className="hisab-advanced">
-        <summary>{t('Metode dan lembar kerja lanjutan', 'Methods and advanced worksheets')}</summary>
-        <div className="hisab-advanced-content">
-      <section className="hisab-method-guide" aria-label={t('Panduan lembar kerja','Worksheet guide')}>
-        <h3>{t('Mulai dari mana?', 'Where to start?')}</h3>
-        <ol>
-          <li>{t('Untuk hasil cepat, pilih bulan dan lokasi di atas, periksa elevasi serta zona waktu, lalu tekan Hitung Sekarang. Ini perbandingan modern dengan koreksi kitab hibrida, bukan penetapan resmi.', 'For a quick result, choose the month and location above, check elevation and time zone, then calculate. This compares modern astronomy with hybrid book corrections, not an official determination.')}</li>
-          <li>{t('Untuk tabel kitab, mulai dari Rangkaian Hilal atau Data Matahari dan Bulan. Periksa tahun/tanggal tabel, waktu LMT, dan bujur; kemudian ikuti hasilnya ke lembar horizon. Jangan campurkan data dari waktu berbeda.', 'For book tables, start with the Crescent Chain or Sun and Moon Data. Check table year/date, LMT and longitude, then continue to the horizon worksheet. Do not mix inputs from different instants.')}</li>
-          <li>{t('Lembar Nurul Hilal memerlukan elongasi serta anomali Bulan dan Matahari pada waktu pengamatan yang sama. Lembar gerhana memerlukan elemen tabel peristiwa yang sama dan ΔT; keduanya belum otomatis terhubung ke hasil utama.', 'The crescent illumination worksheet needs elongation and lunar/solar anomalies at the same observation time. Eclipse worksheets need elements from the same event row and ΔT; neither is automatically connected to the main result.')}</li>
-        </ol>
-        <p>{t('Rujukan primer: terjemahan Ad-Durrul Aniq; catatan status implementasi dan batasannya tercatat terpisah. Jangan menafsirkan lembar terpisah sebagai metode kitab yang sudah lengkap.', 'Primary source: Ad-Durrul Aniq translation; implementation status and limitations are documented separately. Do not treat separate worksheets as a complete book method.')}</p>
-        <div className="hisab-method-links"><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/terjemah-ad-durrul-aniq.pdf" target="_blank" rel="noreferrer">{t('Baca kitab sumber (PDF)', 'Read source book (PDF)')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md" target="_blank" rel="noreferrer">{t('Status metode dan halaman sumber', 'Method status and source pages')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/AUDIT_PERHITUNGAN_2026-12.md" target="_blank" rel="noreferrer">{t('Audit batas perhitungan', 'Calculation limitations audit')}</a></div>
-      </section>
-      <aside className="hisab-method-info" aria-label={t('Sumber dan batasan hisab', 'Calculation sources and limitations')}>
-        <strong>{t('Ad-Durrul Aniq masih hibrida', 'Ad-Durrul Aniq is still hybrid')}</strong>
-        <p>{t('Ijtimak memakai tabel kitab; data dasar hilal dan iluminasi masih memakai Astronomy Engine. Hasil bukan penetapan resmi awal bulan.', 'Conjunction uses the book tables; the underlying crescent data and illumination still use Astronomy Engine. Results are not an official month declaration.')}</p>
-        <details><summary>{t('Lihat sumber, rumus, dan bagian yang belum tersedia', 'View sources, formulas, and unavailable features')}</summary>
-          <ul>
-            <li>{t('Ijtimak: tabel dan delapan ta’dil kitab hlm. 224–231. ET didekati TT; konversi ΔT menggunakan Astronomy Engine dan UT didekati UTC. Ijtimak kitab ditampilkan terpisah, tidak dipakai untuk data hilal.', 'Conjunction: book tables and eight corrections, pp. 224–231. ET is approximated as TT; Astronomy Engine supplies ΔT and UT is approximated as UTC. The book conjunction is shown separately and does not drive crescent data.')}</li>
-            <li>{t('Hilal: posisi dasar dan Matahari terbenam memakai Astronomy Engine; koreksi tinggi dan parameter hilal menggunakan rumus kitab hlm. 28–29, 41–43.', 'Crescent: base positions and sunset use Astronomy Engine; altitude corrections and crescent parameters use the book formulas on pp. 28–29, 41–43.')}</li>
-            <li>{t('Perbandingan utama masih memakai iluminasi modern. Jalur tabel kitab kini dihitung dan ditampilkan terpisah dengan tanggal serta ghurubnya sendiri; tidak menggantikan nilai perbandingan hibrida. Metode gerhana kitab belum otomatis.', 'The main comparison still uses modern illumination. A separate book-table track now shows its own date and sunset; it does not replace the hybrid comparison values. Book eclipse methods are not automated.')}</li>
-            <li>{t('Buka tab Ad-Durrul Aniq setelah menghitung untuk melihat delapan ta’dil, rumus, dan rujukannya.', 'After calculating, open the Ad-Durrul Aniq tab to see the eight corrections, formulas, and references.')}</li>
-          </ul>
-        </details>
-      </aside>
-
-      <HilalChain t={t} seed={result?.period && result?.loc ? {year:result.period.year,month:result.period.month,lat:result.loc.lat,lon:result.loc.lon,elev:result.loc.elev,offset:result.loc.offset} : null} />
-      <details className="hisab-expert-worksheets"><summary>{t('Mode ahli: lembar input tabel dan gerhana', 'Expert mode: table inputs and eclipse worksheets')}</summary>
-        <p>{t('Gunakan hanya bila Anda memiliki baris tabel kitab serta satuan dan waktu pengamatan yang cocok. Untuk hilal, gunakan Rangkaian Hilal di atas terlebih dahulu. Lembar gerhana bukan prediksi otomatis peristiwa atau petunjuk keselamatan pengamatan Matahari.', 'Use only if you have the matching book-table row, units and observation time. For crescents, try the Crescent Chain above first. Eclipse worksheets do not automatically predict an event or provide solar observation safety instructions.')}</p>
-        <HilalTableManual t={t} />
-        <NurulHilalManual t={t} />
-        <SolarEclipseBookManual t={t} />
-        <LunarEclipseBookManual t={t} />
-      </details>
-
-        </div>
-      </details>
 
       {result && (() => {
         const modern = result.models.modern; const kitab = result.models.adDurrul; const resultSite = result.loc; const dates = hisabDateContext(result.period, resultSite, result.sunset);
@@ -295,6 +253,45 @@ export default function Hisab() {
           }}><Share2 size={16}/>{t('Terbitkan ke Komunitas', 'Publish to Community')}</button><button className="btn secondary" onClick={()=>navigator.clipboard?.writeText(`Hisab ${bulanLabel}: Modern ${dms(modern.moon.alt)}, Ad-Durrul Aniq ${dms(kitab.topocentricAltitude)}, elongasi ${dms(kitab.elongation)}`).then(()=>tell(t('Disalin ke clipboard.','Copied.')))}><Share2 size={16}/>{t('Bagikan','Share')}</button></div>:<div className="pdf-login-required"><ShieldCheck size={17}/><div><b>{t('Masuk diperlukan untuk menerbitkan PDF','Sign-in is required to publish a PDF')}</b><p>{t('PDF mencantumkan identitas penerbit. Penerbit bertanggung jawab memeriksa data sebelum menyebarkannya.','The PDF identifies its publisher. The publisher is responsible for reviewing the data before distribution.')}</p></div><button className="btn secondary" onClick={()=>open('auth')}>{t('Masuk','Sign in')}</button></div>}
         </section>;
       })()}
+
+      <details className="hisab-advanced">
+        <summary>{t('Metode dan lembar kerja lanjutan', 'Methods and advanced worksheets')}</summary>
+        <div className="hisab-advanced-content">
+      <section className="hisab-method-guide" aria-label={t('Panduan lembar kerja','Worksheet guide')}>
+        <h3>{t('Mulai dari mana?', 'Where to start?')}</h3>
+        <ol>
+          <li>{t('Untuk hasil cepat, pilih bulan dan lokasi di atas, periksa elevasi serta zona waktu, lalu tekan Hitung Sekarang. Ini perbandingan modern dengan koreksi kitab hibrida, bukan penetapan resmi.', 'For a quick result, choose the month and location above, check elevation and time zone, then calculate. This compares modern astronomy with hybrid book corrections, not an official determination.')}</li>
+          <li>{t('Untuk tabel kitab, mulai dari Rangkaian Hilal atau Data Matahari dan Bulan. Periksa tahun/tanggal tabel, waktu LMT, dan bujur; kemudian ikuti hasilnya ke lembar horizon. Jangan campurkan data dari waktu berbeda.', 'For book tables, start with the Crescent Chain or Sun and Moon Data. Check table year/date, LMT and longitude, then continue to the horizon worksheet. Do not mix inputs from different instants.')}</li>
+          <li>{t('Lembar Nurul Hilal memerlukan elongasi serta anomali Bulan dan Matahari pada waktu pengamatan yang sama. Lembar gerhana memerlukan elemen tabel peristiwa yang sama dan ΔT; keduanya belum otomatis terhubung ke hasil utama.', 'The crescent illumination worksheet needs elongation and lunar/solar anomalies at the same observation time. Eclipse worksheets need elements from the same event row and ΔT; neither is automatically connected to the main result.')}</li>
+        </ol>
+        <p>{t('Rujukan primer: terjemahan Ad-Durrul Aniq; catatan status implementasi dan batasannya tercatat terpisah. Jangan menafsirkan lembar terpisah sebagai metode kitab yang sudah lengkap.', 'Primary source: Ad-Durrul Aniq translation; implementation status and limitations are documented separately. Do not treat separate worksheets as a complete book method.')}</p>
+        <div className="hisab-method-links"><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/terjemah-ad-durrul-aniq.pdf" target="_blank" rel="noreferrer">{t('Baca kitab sumber (PDF)', 'Read source book (PDF)')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md" target="_blank" rel="noreferrer">{t('Status metode dan halaman sumber', 'Method status and source pages')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/AUDIT_PERHITUNGAN_2026-12.md" target="_blank" rel="noreferrer">{t('Audit batas perhitungan', 'Calculation limitations audit')}</a></div>
+      </section>
+      <aside className="hisab-method-info" aria-label={t('Sumber dan batasan hisab', 'Calculation sources and limitations')}>
+        <strong>{t('Ad-Durrul Aniq masih hibrida', 'Ad-Durrul Aniq is still hybrid')}</strong>
+        <p>{t('Ijtimak memakai tabel kitab; data dasar hilal dan iluminasi masih memakai Astronomy Engine. Hasil bukan penetapan resmi awal bulan.', 'Conjunction uses the book tables; the underlying crescent data and illumination still use Astronomy Engine. Results are not an official month declaration.')}</p>
+        <details><summary>{t('Lihat sumber, rumus, dan bagian yang belum tersedia', 'View sources, formulas, and unavailable features')}</summary>
+          <ul>
+            <li>{t('Ijtimak: tabel dan delapan ta’dil kitab hlm. 224–231. ET didekati TT; konversi ΔT menggunakan Astronomy Engine dan UT didekati UTC. Ijtimak kitab ditampilkan terpisah, tidak dipakai untuk data hilal.', 'Conjunction: book tables and eight corrections, pp. 224–231. ET is approximated as TT; Astronomy Engine supplies ΔT and UT is approximated as UTC. The book conjunction is shown separately and does not drive crescent data.')}</li>
+            <li>{t('Hilal: posisi dasar dan Matahari terbenam memakai Astronomy Engine; koreksi tinggi dan parameter hilal menggunakan rumus kitab hlm. 28–29, 41–43.', 'Crescent: base positions and sunset use Astronomy Engine; altitude corrections and crescent parameters use the book formulas on pp. 28–29, 41–43.')}</li>
+            <li>{t('Perbandingan utama masih memakai iluminasi modern. Jalur tabel kitab kini dihitung dan ditampilkan terpisah dengan tanggal serta ghurubnya sendiri; tidak menggantikan nilai perbandingan hibrida. Metode gerhana kitab belum otomatis.', 'The main comparison still uses modern illumination. A separate book-table track now shows its own date and sunset; it does not replace the hybrid comparison values. Book eclipse methods are not automated.')}</li>
+            <li>{t('Buka tab Ad-Durrul Aniq setelah menghitung untuk melihat delapan ta’dil, rumus, dan rujukannya.', 'After calculating, open the Ad-Durrul Aniq tab to see the eight corrections, formulas, and references.')}</li>
+          </ul>
+        </details>
+      </aside>
+
+      <HilalChain t={t} seed={result?.period && result?.loc ? {year:result.period.year,month:result.period.month,lat:result.loc.lat,lon:result.loc.lon,elev:result.loc.elev,offset:result.loc.offset} : null} />
+      <details className="hisab-expert-worksheets"><summary>{t('Mode ahli: lembar input tabel dan gerhana', 'Expert mode: table inputs and eclipse worksheets')}</summary>
+        <p>{t('Gunakan hanya bila Anda memiliki baris tabel kitab serta satuan dan waktu pengamatan yang cocok. Untuk hilal, gunakan Rangkaian Hilal di atas terlebih dahulu. Lembar gerhana bukan prediksi otomatis peristiwa atau petunjuk keselamatan pengamatan Matahari.', 'Use only if you have the matching book-table row, units and observation time. For crescents, try the Crescent Chain above first. Eclipse worksheets do not automatically predict an event or provide solar observation safety instructions.')}</p>
+        <HilalTableManual t={t} />
+        <NurulHilalManual t={t} />
+        <SolarEclipseBookManual t={t} />
+        <LunarEclipseBookManual t={t} />
+      </details>
+
+        </div>
+      </details>
+
     </div>
   );
 }

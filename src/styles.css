@@ -2756,3 +2756,7 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .hisab-expert-worksheets { border: 1px solid var(--border, #d5dce4); border-radius: 14px; margin: 1rem 0; padding: 1rem; }
 .hisab-expert-worksheets > summary { cursor: pointer; font-weight: 750; line-height: 1.45; }
 .hisab-expert-worksheets > p { line-height: 1.65; }
+.hisab-quick-guide { line-height: 1.65; padding: .8rem 1rem; border-radius: 12px; margin: 0 0 1rem; background: rgba(130,143,160,.1); }
+.hisab-method-readonly p { margin: .4rem 0 0; line-height: 1.55; font-size: .87rem; }
+.field-tool-intro, .field-tool-explainer { line-height: 1.6; margin: .7rem 0 1rem; }
+.field-tool-explainer { padding: .8rem 1rem; border-left: 3px solid currentColor; background: rgba(130,143,160,.08); border-radius: 8px; }
