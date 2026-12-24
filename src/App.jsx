@@ -96,7 +96,7 @@ export default function App() {
       <div className="main-shell">
         <Topbar />
         <main className="main-content">
-          <div className="page-wrap">
+          <div className="app-page">
             {!ready ? (
               <div style={{ padding: 60, textAlign: 'center', color: '#747f8e' }}>
                 PFI dimuat…

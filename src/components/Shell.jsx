@@ -5,7 +5,7 @@
  * Maintainer: @wnr-code — https://github.com/wnr-code
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePFI, go } from '../state.jsx';
 import {
   House, Calculator, Orbit, UsersRound, UserRound, MapPinned, Files,
@@ -242,10 +242,57 @@ export function Topbar() {
 }
 
 export function BottomNav() {
-  const { page, t } = usePFI();
-  return (
+  const { page, t, data = {} } = usePFI();
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const closeOnEscape = (event) => { if (event.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [moreOpen]);
+  const primaryItems = navMain.filter(([id]) => id !== 'lembaga');
+  const role = data.account?.role;
+  const moreItems = [
+    ...navMain.filter(([id]) => id === 'lembaga'),
+    ...navMore.filter(([id]) => id !== 'peta').filter(([id]) => {
+      if (!['lembaga-owner', 'validasi-lembaga', 'moderasi'].includes(id)) return true;
+      if (id === 'lembaga-owner') return role === 'owner';
+      return ['reviewer', 'admin', 'owner'].includes(role);
+    }),
+    ['pengaturan', 'Pengaturan', 'Settings', Palette],
+  ];
+  const openMore = (id) => { setMoreOpen(false); go(id); };
+
+  return <>
+    {moreOpen && <div
+      className="bottom-sheet-backdrop"
+      onMouseDown={(event) => { if (event.target === event.currentTarget) setMoreOpen(false); }}
+    >
+      <section
+        id="bottom-more-sheet"
+        className="bottom-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bottom-sheet-title"
+      >
+        <header>
+          <div><small>PFI</small><h2 id="bottom-sheet-title">{t('Menu lainnya', 'More menu')}</h2></div>
+          <button type="button" onClick={() => setMoreOpen(false)} aria-label={t('Tutup menu lainnya', 'Close more menu')}><X size={20} /></button>
+        </header>
+        <div className="bottom-sheet-grid">
+          {moreItems.map(([id, idname, en, I]) => <button
+            type="button"
+            key={id}
+            className={`bottom-sheet-item ${page === id ? 'active' : ''}`}
+            onClick={() => openMore(id)}
+          >
+            <I size={20} /><span>{t(idname, en)}</span><ChevronRight size={17} />
+          </button>)}
+        </div>
+      </section>
+    </div>}
     <nav className="bottom-nav" aria-label={t('Navigasi bawah', 'Bottom navigation')}>
-      {navMain.map(([id, a, b, I]) => (
+      {primaryItems.map(([id, a, b, I]) => (
         <a
           key={id}
           href={routePath(id)}
@@ -257,6 +304,16 @@ export function BottomNav() {
           <span>{t(a, b)}</span>
         </a>
       ))}
+      <button
+        type="button"
+        className={`bottom-item bottom-more ${moreOpen ? 'active' : ''}`}
+        aria-expanded={moreOpen}
+        aria-controls="bottom-more-sheet"
+        onClick={() => setMoreOpen(value => !value)}
+      >
+        <LayoutDashboard size={22} />
+        <span>{t('Lainnya', 'More')}</span>
+      </button>
     </nav>
-  );
+  </>;
 }
