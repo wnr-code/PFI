@@ -2729,3 +2729,16 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .report-gps-action { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .report-gps-action small { max-width: 33rem; }
 @media (max-width: 600px) { .report-gps-action .btn { width: 100%; justify-content: center; } }
+.calculation-signin { max-width: 700px; margin: clamp(1rem, 5vw, 4rem) auto; padding: clamp(1.25rem, 4vw, 2.5rem); }
+.calculation-signin .section-kicker { display: inline-flex; align-items: center; gap: .5rem; }
+.calculation-signin h1 { margin: .75rem 0; line-height: 1.2; }
+.calculation-signin p { line-height: 1.7; }
+.calculation-signin-actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+@media (max-width: 600px) { .calculation-signin-actions { display: grid; } .calculation-signin-actions .btn { width: 100%; justify-content: center; text-align: center; white-space: normal; } }
+.hisab-method-guide { border: 1px solid var(--border, #d5dce4); border-radius: 14px; padding: clamp(1rem, 3vw, 1.5rem); margin-bottom: 1rem; }
+.hisab-method-guide h3 { margin: 0 0 .75rem; }
+.hisab-method-guide ol { padding-left: 1.4rem; line-height: 1.65; }
+.hisab-method-guide li + li { margin-top: .55rem; }
+.hisab-method-links { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.hisab-method-links a { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .hisab-method-links { display: grid; } }

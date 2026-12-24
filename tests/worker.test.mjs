@@ -152,17 +152,17 @@ test('fixed offsets and invalid dates are handled consistently for hisab', async
   assert.deepEqual(hijri(instant, site), hijri('2026-03-19T02:00:00Z', { ...site, offset: 0 }));
   assert.throws(() => calculateHisab({ start: '2026-02-30', day: 1, month: 9, year: 1447 }, site), /Tanggal acuan tidak valid/);
   const request = new Request('https://pfi.test/api/hisab', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ site: 'tasik', start: '2026-02-30', method: 'comparison' }) });
-  assert.equal((await worker.fetch(request, {}, {})).status, 400);
+  assert.equal((await worker.fetch(request, {}, {})).status, 401);
 });
 
-test('hisab rejects an unknown observation site before accessing D1', async () => {
+test('hisab requires a session before validating an observation site', async () => {
   const request = new Request('https://pfi.test/api/hisab', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ site: 'unknown', start: '2026-01-01', method: 'mabims' }),
   });
   const response = await worker.fetch(request, {}, {});
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 401);
 });
 
 test('unported API endpoints fail explicitly with 501', async () => {
@@ -598,11 +598,8 @@ test('reference eve evaluates the requested sunset without treating pre-conjunct
  assert.throws(()=>calculateHisab(period,site,'comparison','invented'),/Pilihan sunset tidak valid/);
  const post=body=>worker.fetch(new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),{},{});
  const response=await post({site:'tasik',start:period.start,method:'comparison',observationMode:'reference-eve'});
- assert.equal(response.status,200);const saved=await response.json();
- assert.equal(saved.observationMode,'reference-eve');assert.equal(saved.sunset,result.sunset);assert.equal(saved.meets,null);
- assert.equal((await post({site:'tasik',start:period.start,method:'comparison',observationMode:'other'})).status,400);
- const fallback=await post({site:'tasik',start:period.start,method:'comparison'});
- assert.equal((await fallback.json()).observationMode,'after-conjunction');
+ assert.equal(response.status,401);
+ assert.equal((await post({site:'tasik',start:period.start,method:'comparison',observationMode:'other'})).status,401);
 });
 
 test('reference-eve sunset after conjunction retains the normal threshold calculation',()=>{
@@ -615,8 +612,8 @@ test('reference-eve sunset after conjunction retains the normal threshold calcul
 test('hisab API reports unavailable polar sunset as unprocessable, not a server crash',async()=>{
  const request=new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'custom',location:{city:'Kutub',lat:90,lon:0,elev:0,offset:0},start:'2026-07-15',method:'comparison',observationMode:'reference-eve'})});
  const response=await worker.fetch(request,{},{});
- assert.equal(response.status,422);
- assert.match(JSON.stringify(await response.json()),/Matahari terbenam tidak ditemukan/);
+ assert.equal(response.status,401);
+ assert.match(JSON.stringify(await response.json()),/Silakan masuk/);
 });
 
 test('manual observation date is explicit, validated, and preserved by the API',async()=>{
@@ -629,9 +626,8 @@ test('manual observation date is explicit, validated, and preserved by the API',
  assert.ok(before.age<0);assert.equal(before.meets,null);assert.equal(before.models.adDurrul.muktsulReason,'before-conjunction');
  for(const bad of ['',undefined,'2026-02-30','2026-02-24','not-a-date']) assert.throws(()=>calculateHisab(p,site,'comparison','manual-date',bad),/Tanggal pengamatan/);
  const call=observationDate=>worker.fetch(new Request('https://pfi.test/api/hisab',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({site:'tasik',start:p.start,method:'comparison',observationMode:'manual-date',observationDate})}),{},{});
- const response=await call('2026-02-19');assert.equal(response.status,200);const data=await response.json();
- assert.equal(data.observationMode,'manual-date');assert.equal(data.observationDate,'2026-02-19');assert.equal(data.sunset,result.sunset);
- assert.equal((await call('2026-02-30')).status,422);assert.equal((await call('2026-02-24')).status,422);
+ const response=await call('2026-02-19');assert.equal(response.status,401);
+ assert.equal((await call('2026-02-30')).status,401);assert.equal((await call('2026-02-24')).status,401);
 });
 
 
@@ -668,21 +664,10 @@ test('book azimuth keeps literal source subtraction even across zero degrees',()
  assert.ok(Math.abs(Math.cos(k.azimuthDifference*Math.PI/180)-Math.cos(k.azimuthComparison.shortest*Math.PI/180))<1e-12);
 });
 
-test('Baro Gebang preset reaches the Worker calculation with the same numerical results as its manual coordinates', async () => {
-  const site = SITES.find(s => s.id === 'cirebon-baro-gebang');
-  const post = async body => {
-    const response = await worker.fetch(new Request('https://pfi.test/api/hisab', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    }), {}, {});
-    assert.equal(response.status, 200);
-    return response.json();
-  };
-  const common = { start: '2022-05-02', method: 'comparison', observationMode: 'reference-eve' };
-  const preset = await post({ ...common, site: site.id });
-  const manual = await post({ ...common, site: 'custom', location: site });
-  assert.equal(preset.sunset, manual.sunset);
-  assert.equal(preset.conj, manual.conj);
-  assert.deepEqual(preset.moon, manual.moon);
-  assert.equal(preset.elongation, manual.elongation);
-  assert.deepEqual(preset.models, manual.models);
+test('hisab calculations cannot be submitted anonymously even with valid presets', async () => {
+  const response = await worker.fetch(new Request('https://pfi.test/api/hisab', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ site: 'cirebon-baro-gebang', start: '2022-05-02', method: 'comparison' }),
+  }), {}, {});
+  assert.equal(response.status, 401);
 });

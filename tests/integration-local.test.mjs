@@ -150,6 +150,18 @@ test('public rukyat map applies the scalar metadata allowlist', async () => {
   } finally { db.close(); }
 });
 
+test('Hisab API requires login and validates authenticated inputs', async () => {
+  const { db, call } = await setup();
+  try {
+    const request = { site: 'tasik', start: '2026-02-18', method: 'comparison' };
+    assert.equal((await call('/api/hisab', 'POST', null, request)).status, 401);
+    assert.equal((await call('/api/hisab', 'POST', 'observer', { ...request, site: 'unknown' })).status, 400);
+    assert.equal((await call('/api/hisab', 'POST', 'observer', { ...request, start: '2026-02-30' })).status, 400);
+    assert.equal((await call('/api/hisab', 'POST', 'observer', { ...request, observationMode: 'invalid' })).status, 400);
+    assert.equal((await call('/api/hisab', 'POST', 'observer', { ...request, observationMode: 'manual-date', observationDate: '2026-02-30' })).status, 422);
+  } finally { db.close(); }
+});
+
 test('saved hisab preserves reference-eve mode and signed conjunction timing', async () => {
   const { db, call } = await setup();
   try {

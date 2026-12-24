@@ -217,6 +217,16 @@ export default function Hisab() {
       <details className="hisab-advanced">
         <summary>{t('Metode dan lembar kerja lanjutan', 'Methods and advanced worksheets')}</summary>
         <div className="hisab-advanced-content">
+      <section className="hisab-method-guide" aria-label={t('Panduan lembar kerja','Worksheet guide')}>
+        <h3>{t('Mulai dari mana?', 'Where to start?')}</h3>
+        <ol>
+          <li>{t('Untuk hasil cepat, pilih bulan dan lokasi di atas, periksa elevasi serta zona waktu, lalu tekan Hitung Sekarang. Ini perbandingan modern dengan koreksi kitab hibrida, bukan penetapan resmi.', 'For a quick result, choose the month and location above, check elevation and time zone, then calculate. This compares modern astronomy with hybrid book corrections, not an official determination.')}</li>
+          <li>{t('Untuk tabel kitab, mulai dari Rangkaian Hilal atau Data Matahari dan Bulan. Periksa tahun/tanggal tabel, waktu LMT, dan bujur; kemudian ikuti hasilnya ke lembar horizon. Jangan campurkan data dari waktu berbeda.', 'For book tables, start with the Crescent Chain or Sun and Moon Data. Check table year/date, LMT and longitude, then continue to the horizon worksheet. Do not mix inputs from different instants.')}</li>
+          <li>{t('Lembar Nurul Hilal memerlukan elongasi serta anomali Bulan dan Matahari pada waktu pengamatan yang sama. Lembar gerhana memerlukan elemen tabel peristiwa yang sama dan ΔT; keduanya belum otomatis terhubung ke hasil utama.', 'The crescent illumination worksheet needs elongation and lunar/solar anomalies at the same observation time. Eclipse worksheets need elements from the same event row and ΔT; neither is automatically connected to the main result.')}</li>
+        </ol>
+        <p>{t('Rujukan primer: terjemahan Ad-Durrul Aniq; catatan status implementasi dan batasannya tercatat terpisah. Jangan menafsirkan lembar terpisah sebagai metode kitab yang sudah lengkap.', 'Primary source: Ad-Durrul Aniq translation; implementation status and limitations are documented separately. Do not treat separate worksheets as a complete book method.')}</p>
+        <div className="hisab-method-links"><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/terjemah-ad-durrul-aniq.pdf" target="_blank" rel="noreferrer">{t('Baca kitab sumber (PDF)', 'Read source book (PDF)')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/referensi/README.md" target="_blank" rel="noreferrer">{t('Status metode dan halaman sumber', 'Method status and source pages')}</a><a href="https://github.com/wnr-code/PFI/blob/main/docs/AUDIT_PERHITUNGAN_2026-12.md" target="_blank" rel="noreferrer">{t('Audit batas perhitungan', 'Calculation limitations audit')}</a></div>
+      </section>
       <aside className="hisab-method-info" aria-label={t('Sumber dan batasan hisab', 'Calculation sources and limitations')}>
         <strong>{t('Ad-Durrul Aniq masih hibrida', 'Ad-Durrul Aniq is still hybrid')}</strong>
         <p>{t('Ijtimak memakai tabel kitab; data dasar hilal dan iluminasi masih memakai Astronomy Engine. Hasil bukan penetapan resmi awal bulan.', 'Conjunction uses the book tables; the underlying crescent data and illumination still use Astronomy Engine. Results are not an official month declaration.')}</p>
