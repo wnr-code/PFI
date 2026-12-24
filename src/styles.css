@@ -2827,3 +2827,20 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .community-manage-sheet form :is(input,textarea,select){width:100%;min-width:0;padding:10px;border:1px solid var(--social-border);border-radius:9px;background:var(--social-raised);color:var(--social-ink);font:inherit}
 .community-manage-sheet form textarea{min-height:120px;resize:vertical}
 @media(min-width:761px){.community-page.community-social-page.community-sheet-backdrop,.community-page.community-social-page.community-label-backdrop{align-items:center;padding:24px}.community-sheet-backdrop .community-compose-card{max-height:88dvh;border-radius:20px}.community-page.community-social-page.community-label-backdrop .community-label-sheet{border-radius:20px}}
+/* Android-style observation bottom sheet: compact, legible, independent of the
+   Atlas editorial serif heading and of page typography outside the portal. */
+.community-page.community-social-page .community-observation-sheet{padding:0 18px calc(16px + env(safe-area-inset-bottom));font-family:'Plus Jakarta Sans Variable','Segoe UI',system-ui,sans-serif;border-radius:24px 24px 0 0;box-shadow:0 -14px 44px rgba(0,0,0,.32)}
+.community-page.community-social-page .community-observation-sheet:before{content:'';display:block;position:sticky;top:0;z-index:3;width:38px;height:4px;margin:10px auto 4px;border-radius:9px;background:var(--social-border);pointer-events:none}
+.community-page.community-social-page .community-observation-sheet header{padding:10px 0 12px;min-height:64px;border-bottom:1px solid var(--social-border);gap:8px}
+.community-page.community-social-page .community-observation-sheet header small{font-family:inherit;font-size:10px;letter-spacing:.08em;color:var(--social-accent)}
+:root[data-theme="atlas"] .community-page.community-social-page .community-observation-sheet h2,
+.community-page.community-social-page .community-observation-sheet h2{margin:3px 0 0;font-family:'Plus Jakarta Sans Variable','Segoe UI',system-ui,sans-serif;font-size:18px;line-height:1.25;letter-spacing:-.015em;font-weight:750}
+.community-page.community-social-page .community-observation-sheet header button{width:44px;height:44px;border-radius:50%;background:var(--social-raised);color:var(--social-ink)}
+.community-page.community-social-page .community-observation-sheet .community-observation{margin:0;padding:0;background:transparent}
+.community-page.community-social-page .community-observation-sheet .community-observation>div{display:grid;grid-template-columns:minmax(0,42%) minmax(0,58%);align-items:start;gap:8px;padding:12px 0;border-bottom:1px solid var(--social-border);background:transparent}
+.community-page.community-social-page .community-observation-sheet .community-observation>div:last-child{border-bottom:0}
+.community-page.community-social-page .community-observation-sheet .community-observation dt,
+.community-page.community-social-page .community-observation-sheet .community-observation dd{margin:0;font-family:inherit;font-size:13px;line-height:1.45;font-weight:500;letter-spacing:0;overflow-wrap:anywhere;white-space:normal}
+.community-page.community-social-page .community-observation-sheet .community-observation dd{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:380px){.community-page.community-social-page .community-observation-sheet{padding-left:16px;padding-right:16px}.community-page.community-social-page .community-observation-sheet .community-observation>div{grid-template-columns:minmax(0,38%) minmax(0,62%)}}
+@media(min-width:761px){.community-page.community-social-page .community-observation-sheet{border-radius:20px}}
