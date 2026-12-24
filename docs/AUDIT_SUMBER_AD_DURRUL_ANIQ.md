@@ -20,6 +20,10 @@
 | 324–359 | Awamil khusuf Bulan | dua baris anomali 624 ditahan; celah tahun cetak tidak boleh diinterpolasi tanpa sumber |
 | 360 | Penerbit | metadata |
 
+## Pemeriksaan transkripsi yang dijalankan
+
+`scripts/verify-ad-durrul-tables.py` berhasil dijalankan pada PDF yang checksum-nya cocok: 21 tabel ta’dil × 361 nilai, 12 bulan/366 entri data Matahari harian, tabel tahun/bulan/8 ta’dil ijtimak, 181 nilai Nurul Qamar, 1.375 baris gerhana Matahari modern, 50 historis, dan 873 baris gerhana Bulan cocok dengan hasil ekstraksi ulang. **Kecocokan dua ekstraksi oleh algoritme yang sama bukan pembandingan independen terhadap cetakan**; anomali, OCR, penafsiran satuan, dan validasi astronomis masih memerlukan telaah manusia.
+
 ## Temuan rumus yang dipastikan pada tahap ini
 
 1. **ΔT cetak 14–15 / PDF 23–24:** `TM = Y + (M − 1)/12 + D/365`; terdapat **15** cabang rentang `TM` (≤−500, −500…500, …, >2150). Implementasi `src/lib/adDurrulDeltaT.js` menyalin setiap koefisien dari sumber, menguji contoh 10 April 571 (5013,990359 detik) dan 9 Maret 2016 (69,60156535 detik), memeriksa tanggal, dan mengembalikan status **perkiraan**. ΔT asli harus diukur; rumus bukan pengukuran dan tidak otomatis menentukan kalender historis. Angka ditampilkan untuk pembanding, bukan digunakan diam-diam sebagai pengganti ΔT Astronomy Engine. Untuk baris gerhana **modern**, tombol eksplisit dapat mengisi ΔT perkiraan ini pada formulir; pengguna tetap wajib meninjau dan boleh mengubahnya. Baris historis tidak menawarkan tombol karena konvensi tanggal cetaknya belum dipastikan.
