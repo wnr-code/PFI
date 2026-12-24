@@ -114,7 +114,7 @@ function PostLabelSheet({ post, source, onClose }) {
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [onClose]);
-  return createPortal(<div className="community-label-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className="community-page community-social-page community-label-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="community-label-sheet" role="dialog" aria-modal="true" aria-label={t('Rincian publikasi','Publication details')}>
       <header><div><small>{t('RINCIAN PUBLIKASI','PUBLICATION DETAILS')}</small><h2>{t(info.label,info.en)}</h2></div><button type="button" onClick={onClose} aria-label={t('Tutup rincian','Close details')}><X size={20}/></button></header>
       <dl><div><dt>{t('Kategori','Category')}</dt><dd>{category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}</dd></div><div><dt>{t('Jenis','Type')}</dt><dd>{t(info.label,info.en)}</dd></div>{source && <div><dt>{t('Lembaga','Institution')}</dt><dd>{source.name}</dd></div>}</dl>
@@ -145,14 +145,21 @@ function formatDateTime(value, lang) {
   } catch { return '—'; }
 }
 
-function ObservationDetails({ post, detail = false }) {
+function ObservationDetails({ post }) {
   const { t, lang } = usePFI();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const escape = event => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [open]);
   const latitude = post.latitude ?? post.lat;
   const longitude = post.longitude ?? post.lon;
   const visibility = post.visibility ?? post.result;
   const rows = [
     [t('Waktu pengamatan', 'Observation time'), post.observedAt ? formatDateTime(post.observedAt, lang) : ''],
-    [t('Zona waktu', 'Time zone'), post.timeZone ? `${post.timeZone}${post.utcOffsetMinutes !== undefined ? ` (UTC${post.utcOffsetMinutes >= 0 ? '+' : ''}${post.utcOffsetMinutes / 60})` : ''}` : post.offset !== undefined ? `UTC+${post.offset}` : ''],
+    [t('Zona waktu', 'Time zone'), post.timeZone ? `${post.timeZone}${post.utcOffsetMinutes !== undefined ? ` (UTC${post.utcOffsetMinutes >= 0 ? '+' : ''}${post.utcOffsetMinutes / 60})` : ''}` : post.offset !== undefined ? `UTC${post.offset >= 0 ? '+' : ''}${post.offset}` : ''],
     [t('Koordinat', 'Coordinates'), latitude !== undefined && longitude !== undefined ? `${latitude}°, ${longitude}°` : ''],
     [t('Akurasi koordinat', 'Coordinate accuracy'), post.accuracyMeters !== null && post.accuracyMeters !== undefined && post.accuracyMeters !== '' ? `${post.accuracyMeters} m` : ''],
     [t('Objek langit', 'Celestial object'), post.object || ''],
@@ -162,12 +169,17 @@ function ObservationDetails({ post, detail = false }) {
     [t('Elevasi', 'Elevation'), post.elevation !== null && post.elevation !== undefined && post.elevation !== '' ? `${post.elevation} m` : ''],
   ].filter(([, value]) => value !== '' && value !== null && value !== undefined);
   if (!rows.length) return null;
-  const list = <dl className="community-observation">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
-  if (detail) return list;
-  return <details className="community-observation-disclosure">
-    <summary><span>{t('Rincian pengamatan', 'Observation details')}</span><small>{[visibility, post.observedAt ? formatDateTime(post.observedAt, lang) : ''].filter(Boolean).join(' · ')}</small></summary>
-    {list}
-  </details>;
+  return <>
+    <button type="button" className="community-observation-trigger" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <span>{t('Rincian pengamatan', 'Observation details')}</span><small>{[visibility, post.observedAt ? formatDateTime(post.observedAt, lang) : ''].filter(Boolean).join(' · ')}</small><ChevronRight size={18}/>
+    </button>
+    {open && createPortal(<div className="community-page community-social-page community-label-backdrop community-observation-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <section className="community-label-sheet community-observation-sheet" role="dialog" aria-modal="true" aria-labelledby="community-observation-title">
+        <header><div><small>{t('DATA LAPANGAN', 'FIELD DATA')}</small><h2 id="community-observation-title">{t('Rincian pengamatan', 'Observation details')}</h2></div><button type="button" onClick={() => setOpen(false)} aria-label={t('Tutup rincian pengamatan', 'Close observation details')}><X size={20}/></button></header>
+        <dl className="community-observation">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </section>
+    </div>, document.body)}
+  </>;
 }
 
 function PostContent({ post, detail = false, source = null }) {
@@ -191,7 +203,7 @@ function PostContent({ post, detail = false, source = null }) {
       {post.title && post.title !== post.body && <h3>{post.title}</h3>}
       <CalculationPostBody body={post.body} title={post.title} t={t}/>
       <button type="button" className="knowledge-category community-label-trigger" onClick={()=>setLabelOpen(true)} aria-label={`${t('Rincian kategori','Category details')}: ${category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}`}>{category ? t(category[1],category[2]) : t('Belum dikategorikan','Uncategorized')}</button>
-      <ObservationDetails post={post} detail={detail}/>
+      <ObservationDetails post={post}/>
       {detail && post.reviewNote && <div className="community-review-note"><b>{t('Catatan peninjau', 'Reviewer note')}</b><p>{post.reviewNote}</p></div>}
     </div>
     {labelOpen && <PostLabelSheet post={post} source={source} onClose={()=>setLabelOpen(false)}/>}
@@ -366,7 +378,7 @@ export function PostDetail({ postId, inSheet = false, onClose, backTo = 'komunit
         {post.status === 'pending' && <p>{t('Menunggu telaah keilmuan; publikasi ini belum ditelaah.','Awaiting academic review; this publication has not been reviewed.')}</p>}
         {post.status === 'revision' && <p>{t('Peninjau meminta perbaikan. Penulis dapat mengajukan ulang setelah memperbaiki naskah.','Revisions requested. The author may resubmit after updating the work.')}</p>}
       </div>}
-      {manageMode && createPortal(<div className="community-label-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setManageMode('')}}>
+      {manageMode && createPortal(<div className="community-page community-social-page community-label-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)setManageMode('')}}>
         <section className="community-label-sheet community-manage-sheet" role="dialog" aria-modal="true" aria-label={manageMode === 'edit' ? t('Edit kiriman','Edit post') : t('Hapus kiriman','Delete post')}>
           <header><h2>{manageMode === 'edit' ? t('Edit kiriman','Edit post') : t('Hapus kiriman','Delete post')}</h2><button type="button" onClick={()=>setManageMode('')} aria-label={t('Tutup','Close')} disabled={busy}><X size={20}/></button></header>
           <p>{manageMode === 'edit' ? t('Judul, isi dan kategori dapat diubah. Bukti observasi, waktu kegiatan, dan sumber tetap sebagaimana dilaporkan.','Title, text and category can change. Observation evidence, event time and source remain as recorded.') : t('Penghapusan permanen juga menghapus komentar dan lampiran.','Permanent deletion also removes comments and attachments.')}</p>
@@ -445,6 +457,14 @@ function CommunityFeed() {
   const [reloadKey, setReloadKey] = useState(0);
   const [showComposer, setShowComposer] = useState(false);
   const [commentPostId, setCommentPostId] = useState(null);
+  useEffect(() => {
+    if (!commentPostId && !showComposer) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const escape = event => { if (event.key === 'Escape') setCommentPostId(null); };
+    window.addEventListener('keydown', escape);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', escape); };
+  }, [commentPostId, showComposer]);
   const [submitting, setSubmitting] = useState(false);
   const [composerError, setComposerError] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -561,11 +581,11 @@ function CommunityFeed() {
   }, [showComposer, submitting]);
 
   useEffect(() => {
-    if (!commentPostId) return undefined;
+    if (!commentPostId && !showComposer) return undefined;
     const escape = (event) => { if (event.key === 'Escape') setCommentPostId(null); };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [commentPostId]);
+  }, [commentPostId, showComposer]);
 
   const editorialPosts = useMemo(() => serverEditorial ?? posts.filter(post => ((post.publicationKind === 'redaksi' && post.authorRole === 'owner') || (post.type === 'panduan' && !post.authorId && post.author === 'Redaksi PFI'))), [serverEditorial,posts]);
 
@@ -743,7 +763,7 @@ function CommunityFeed() {
 
     </section>
 
-    {data.account && showComposer && <div className="community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
+    {data.account && showComposer && createPortal(<div className="community-page community-social-page community-sheet-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !submitting) setShowComposer(false); }}>
       <section className="community-compose-card" role="dialog" aria-modal="true" aria-labelledby="community-composer-title">
         <header><div><span>{t('KIRIMAN BARU', 'NEW POST')}</span><h2 id="community-composer-title">{postType === 'redaksi' ? t('Redaksi PFI', 'PFI Editorial') : postType === 'rukyat' ? t('Laporan pengamatan', 'Observation report') : postType === 'tanya' ? t('Ajukan pertanyaan', 'Ask a question') : t('Mulai diskusi', 'Start a discussion')}</h2></div><button type="button" onClick={() => setShowComposer(false)} disabled={submitting} aria-label={t('Tutup composer', 'Close composer')}><X size={21}/></button></header>
         <form onSubmit={createPost} className="community-composer">
@@ -784,9 +804,9 @@ function CommunityFeed() {
           <button type="submit" className="community-submit" disabled={submitting || newPost.trim().length < 3 || !validCommunityCategory(postCategory)}><Send size={17}/>{submitting ? t('Mengirim…', 'Sending…') : postType === 'rukyat' ? t('Kirim untuk ditinjau', 'Submit for review') : postType === 'tanya' ? t('Kirim pertanyaan', 'Send question') : t('Publikasikan diskusi', 'Publish discussion')}</button>
         </form>
       </section>
-    </div>}
+    </div>, document.body)}
 
-    {commentPostId && <div className="community-comment-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setCommentPostId(null); }}>
+    {commentPostId && createPortal(<div className="community-page community-social-page community-comment-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setCommentPostId(null); }}>
       <section className="community-comment-sheet" role="dialog" aria-modal="true" aria-labelledby="community-comment-sheet-title">
         <header className="community-comment-sheet-header">
           <div><span>{t('PERCAKAPAN', 'CONVERSATION')}</span><h2 id="community-comment-sheet-title">{t('Komentar', 'Comments')}</h2></div>
@@ -794,7 +814,7 @@ function CommunityFeed() {
         </header>
         <PostDetail postId={commentPostId} inSheet onClose={() => setCommentPostId(null)}/>
       </section>
-    </div>}
+    </div>, document.body)}
 
 
   </div>;
