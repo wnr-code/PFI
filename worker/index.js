@@ -1,3 +1,5 @@
+import { normalizeCommunityEvent } from '../src/lib/community-event.js';
+import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 // PFI — Platform Falak Indonesia | Maintainer: @wnr-code
 // Repository: https://github.com/wnr-code/PFI
@@ -289,7 +291,7 @@ async function profileFor(request, env) {
 
 const POST_DETAIL_FIELDS = [
   'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
-  'instrument', 'visibility', 'elevation', 'accuracyMeters', 'category', 'publicationKind',
+  'instrument', 'visibility', 'elevation', 'accuracyMeters', 'category', 'publicationKind', 'object', 'result', 'eventAt', 'eventLocation', 'organizerGroup',
 ];
 
 function publicPostDetails(value) {
@@ -452,10 +454,10 @@ async function uploadPostPhoto(request, env, postId) {
   if (!profile) return fail(401, 'Silakan masuk untuk mengunggah foto.');
 
   const post = await env.falaq.prepare(
-    'SELECT id,user_id,type,group_id FROM posts WHERE id = ?'
+    'SELECT id,user_id,type,group_id,details FROM posts WHERE id = ?'
   ).bind(postId).first();
   if (!post) return fail(404, 'Laporan tidak ditemukan.');
-  if (post.type !== 'rukyat') return fail(400, 'Lampiran foto hanya tersedia untuk laporan rukyat.');
+  if (post.type !== 'rukyat' && publicPostDetails(post.details).publicationKind !== 'observasi') return fail(400, 'Lampiran foto hanya tersedia untuk laporan observasi.');
   if (post.user_id !== profile.id && !canManagePlatform(profile)) {
     return fail(403, 'Anda tidak memiliki izin untuk melampirkan foto pada laporan ini.');
   }
@@ -780,6 +782,15 @@ export default {
         return json(result, 200);
       }
 
+      if (url.pathname === '/api/community-events/organizers' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk.');
+        const rows = canManagePlatform(profile)
+          ? await env.falaq.prepare('SELECT id,name FROM groups ORDER BY name').all()
+          : await env.falaq.prepare('SELECT g.id,g.name FROM groups g JOIN group_coordinators c ON c.group_id=g.id WHERE c.user_id=? ORDER BY g.name').bind(profile.id).all();
+        return json(rows.results || []);
+      }
+
       if (url.pathname === '/api/posts' && request.method === 'POST') {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk untuk mengirim laporan.');
@@ -800,7 +811,21 @@ export default {
           }
           details = normalized;
         }
-        if (body.publicationKind !== undefined && !(type === 'diskusi' && ['penelitian','artikel','observasi'].includes(body.publicationKind))) return fail(400, 'Jenis publikasi tidak valid.');
+        if (body.publicationKind === 'agenda') {
+          const event = normalizeCommunityEvent(body.details);
+          if (!event || body.groupId) return fail(400, 'Data kegiatan publik tidak valid.');
+          const coordinator = await env.falaq.prepare('SELECT 1 AS yes FROM group_coordinators WHERE group_id=? AND user_id=?').bind(event.organizerGroup, profile.id).first();
+          if (!coordinator && !canManagePlatform(profile)) return fail(403, 'Hanya koordinator kelompok atau pengelola platform yang dapat menerbitkan kegiatan.');
+          const group = await env.falaq.prepare('SELECT id FROM groups WHERE id=?').bind(event.organizerGroup).first();
+          if (!group) return fail(404, 'Kelompok penyelenggara tidak ditemukan.');
+          details = event;
+        }
+        if (body.publicationKind === 'observasi') {
+          const observation = normalizeGeneralObservation(body.details);
+          if (!observation) return fail(400, 'Data observasi astronomi tidak valid.');
+          details = observation;
+        }
+        if (body.publicationKind !== undefined && !(type === 'diskusi' && ['penelitian','artikel','observasi','agenda'].includes(body.publicationKind))) return fail(400, 'Jenis publikasi tidak valid.');
         if (body.publicationKind) details.publicationKind = body.publicationKind;
         if (body.category !== undefined && !validCommunityCategory(body.category)) return fail(400, 'Kategori bidang ilmu tidak valid.');
         if (body.category) details.category = body.category;

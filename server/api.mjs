@@ -1,3 +1,5 @@
+import { normalizeCommunityEvent } from '../src/lib/community-event.js';
+import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 /*
  * Dibuat/diperbarui: 2026-11-19
@@ -288,6 +290,10 @@ export function createApi(db=database(),options={}){
  app.put('/institution-pages/:slug',async(req,res)=>{
   const page=await updateInstitutionPage(falaq,req.user,req.params.slug,req.body);res.json({page:institutionPageView(page)});
  });
+ app.get('/community-events/organizers',auth,(req,res)=>{
+  const allowed=canManagePlatform(req.user)?Object.keys(groups):db.prepare('SELECT group_id FROM group_coordinators WHERE user_id=?').all(req.user.id).map(row=>row.group_id);
+  res.json(allowed.filter(id=>groups[id]).map(id=>({id,name:groups[id].name})));
+ });
  app.get('/posts',(req,res)=>{
   const u=req.user;let rows;
   if(u&&canReviewPlatform(u))rows=db.prepare('SELECT * FROM posts ORDER BY created DESC LIMIT 100').all();
@@ -305,8 +311,27 @@ export function createApi(db=database(),options={}){
   const isPublic=ph.status==='verified'&&!ph.group_id;
   res.set('Cache-Control',isPublic?'public, max-age=86400':'private, no-store').type(ph.mime).send(Buffer.from(ph.original));
  });
- app.post('/posts',auth,throttle('post',18), (req,res)=>{const b=req.body,type=choice(b.type,['rukyat','diskusi','tanya']),title=text(b.title,130,3),body=text(b.body,4000,3),city=text(b.city,100,2),id=randomUUID(),details={};let buf,mime;if(b.publicationKind!==undefined&&!(type==='diskusi'&&['penelitian','artikel','observasi'].includes(b.publicationKind)))fail(400,'Jenis publikasi tidak valid.');if(b.publicationKind)details.publicationKind=b.publicationKind;if(b.category!==undefined&&!validCommunityCategory(b.category))fail(400,'Kategori bidang ilmu tidak valid.');if(b.category)details.category=b.category;if(type==='rukyat'){
+ app.post('/posts',auth,throttle('post',18), (req,res)=>{const b=req.body,type=choice(b.type,['rukyat','diskusi','tanya']),title=text(b.title,130,3),body=text(b.body,4000,3),city=text(b.city,100,2),id=randomUUID(),details={};let buf,mime;if(b.publicationKind!==undefined&&!(type==='diskusi'&&['penelitian','artikel','observasi','agenda'].includes(b.publicationKind)))fail(400,'Jenis publikasi tidak valid.');if(b.publicationKind)details.publicationKind=b.publicationKind;if(b.category!==undefined&&!validCommunityCategory(b.category))fail(400,'Kategori bidang ilmu tidak valid.');if(b.category)details.category=b.category;if(type==='rukyat'){
   details.lat=finite(b.lat,-90,90);details.lon=finite(b.lon,-180,180);details.instrument=text(b.instrument,180,2);details.weather=text(b.weather,100,2);details.result=choice(b.result,['Terlihat','Tidak terlihat']);const obs=new Date(b.observedAt);if(!Number.isFinite(+obs)||+obs>Date.now()+60000||+obs<0)fail(400,'Waktu pengamatan harus valid dan tidak di masa depan.');details.observedAt=obs.toISOString();details.offset=choice(b.offset,[7,8,9]);if(typeof b.photo!=='string'||b.photo.length>4300000)fail(400,'Unggah foto asli JPEG, PNG, atau WebP, maksimal 3 MB.');const m=b.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);if(!m)fail(400,'Format foto tidak didukung.');mime='image/'+m[1];buf=Buffer.from(m[2],'base64');const valid=m[1]==='jpeg'?buf.subarray(0,3).equals(Buffer.from([255,216,255])):m[1]==='png'?buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP';if(!valid||buf.length>3*1024*1024)fail(400,'Berkas foto tidak valid atau terlalu besar.');
+ }if(b.publicationKind==='agenda'){
+  const event=normalizeCommunityEvent(b.details);
+  if(!event||b.group||b.groupId)fail(400,'Data kegiatan publik tidak valid.');
+  const group=groups[event.organizerGroup];if(!group)fail(404,'Kelompok penyelenggara tidak ditemukan.');
+  const coordinator=db.prepare('SELECT 1 FROM group_coordinators WHERE group_id=? AND user_id=?').get(event.organizerGroup,req.user.id);
+  if(!coordinator&&!canManagePlatform(req.user))fail(403,'Hanya koordinator kelompok atau pengelola platform yang dapat menerbitkan kegiatan.');
+  Object.assign(details,event);
+ }if(b.publicationKind==='observasi'){
+  const observation=normalizeGeneralObservation(b.details);
+  if(!observation)fail(400,'Data observasi astronomi tidak valid.');
+  Object.assign(details,observation);
+  if(b.photo){
+    if(typeof b.photo!=='string'||b.photo.length>4300000)fail(400,'Foto maksimal 3 MB.');
+    const match=b.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if(!match)fail(400,'Format foto tidak didukung.');
+    mime='image/'+match[1];buf=Buffer.from(match[2],'base64');
+    const valid=match[1]==='jpeg'?buf.subarray(0,3).equals(Buffer.from([255,216,255])):match[1]==='png'?buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP';
+    if(!valid||buf.length>3*1024*1024)fail(400,'Berkas foto tidak valid atau terlalu besar.');
+  }
  }const group=b.group?choice(b.group,Object.keys(groups)):'';if(group){const member=db.prepare('SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?').get(group,req.user.id);if(!member&&!canManagePlatform(req.user))fail(403,'Anda bukan anggota kelompok ini.');}db.exec('BEGIN');try{db.prepare('INSERT INTO posts(id,user_id,author,type,title,body,city,details,group_id,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,req.user.id,req.user.name,type,title,body,city,JSON.stringify(details),group,type==='rukyat'?'pending':'',iso());if(buf)db.prepare('INSERT INTO photos VALUES(?,?,?,?,?)').run(randomUUID(),id,mime,sha(buf),buf);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}res.status(201).json(postView(db.prepare('SELECT * FROM posts WHERE id=?').get(id),req.user));});
  const findPost=(req,res,next)=>{
   const post=db.prepare('SELECT * FROM posts WHERE id=?').get(req.params.id);

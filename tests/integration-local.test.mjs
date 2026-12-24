@@ -342,3 +342,50 @@ test('community posts retain validated categories and preserve uncategorized leg
     assert.equal((await old.json()).category, undefined);
   } finally { db.close(); }
 });
+
+test('general astronomy observation validates provenance and restricts photo upload to its author', async () => {
+  const { db, call } = await setup();
+  try {
+    const details = { object:'Bulan',instrument:'Teleskop 80 mm',weather:'Cerah',result:'Kawah teramati',observedAt:'2026-11-19T18:00:00+07:00',latitude:-7.4,longitude:108.1 };
+    const base = { type:'diskusi',publicationKind:'observasi',category:'observasi-langit',title:'Pengamatan Bulan',body:'Catatan kawah Bulan',city:'Tasikmalaya',details };
+    assert.equal((await call('/api/posts','POST','observer',{ ...base,details:{...details,latitude:999} })).status,400);
+    const response = await call('/api/posts','POST','observer',base);
+    assert.equal(response.status,201,await response.clone().text());
+    const post = await response.json();
+    assert.equal(post.publicationKind,'observasi');
+    assert.equal(post.object,'Bulan');
+    const file = new Blob([new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1])],{type:'image/png'});
+    const form = new FormData(); form.append('photo',file,'bulan.png');
+    assert.equal((await call(`/api/posts/${post.id}/photo`,'POST','other',form)).status,403);
+    const uploaded = await call(`/api/posts/${post.id}/photo`,'POST','observer',form);
+    assert.equal(uploaded.status,201,await uploaded.clone().text());
+    const photo = await uploaded.json();
+    assert.equal((await call(photo.photo)).status,200);
+    assert.equal((await call(`/api/posts/${post.id}`)).status,200);
+  } finally { db.close(); }
+});
+
+test('public events require an appointed coordinator and never expose private agendas', async () => {
+  const { db, call } = await setup();
+  try {
+    await call('/api/session','GET','alice'); await call('/api/session','GET','bob');
+    db.prepare("INSERT INTO groups(id,name) VALUES('g1','Kelompok Kajian')").run();
+    db.prepare("INSERT INTO memberships(group_id,user_id) VALUES('g1','alice')").run();
+    const details={eventAt:new Date(Date.now()+86400000).toISOString(),eventLocation:'Observatorium',organizerGroup:'g1'};
+    const base={type:'diskusi',publicationKind:'agenda',category:'ilmu-falak',title:'Kajian Falak',body:'Terbuka untuk umum',city:'Tasikmalaya',details};
+    assert.deepEqual(await (await call('/api/community-events/organizers','GET','alice')).json(),[]);
+    assert.equal((await call('/api/posts','POST','alice',base)).status,403);
+    db.prepare("INSERT INTO group_coordinators(group_id,user_id) VALUES('g1','alice')").run();
+    assert.deepEqual(await (await call('/api/community-events/organizers','GET','alice')).json(),[{id:'g1',name:'Kelompok Kajian'}]);
+    assert.deepEqual(await (await call('/api/community-events/organizers','GET','bob')).json(),[]);
+    assert.equal((await call('/api/posts','POST','bob',base)).status,403);
+    assert.equal((await call('/api/posts','POST','alice',{...base,details:{...details,eventAt:'2020-01-01T00:00:00Z'}})).status,400);
+    assert.equal((await call('/api/posts','POST','alice',{...base,groupId:'g1'})).status,400);
+    const created=await call('/api/posts','POST','alice',base);
+    assert.equal(created.status,201,await created.clone().text());
+    assert.equal((await created.json()).eventLocation,'Observatorium');
+    assert.equal((await call('/api/posts','GET',null)).status,200);
+    assert.ok((await (await call('/api/posts')).json()).some(post=>post.publicationKind==='agenda'));
+    assert.deepEqual(await (await call('/api/agendas','GET','bob')).json(),[]);
+  } finally { db.close(); }
+});

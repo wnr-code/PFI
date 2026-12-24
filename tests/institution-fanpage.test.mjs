@@ -173,6 +173,20 @@ test('owner approval creates a fanpage and appoints the applicant without granti
     assert.equal(publicBody.page.slug, page.slug);
     assert.equal(publicBody.posts[0].id, post.id);
 
+    const notice = { title:'Pengumuman kajian falak', body:'Diskusi terbuka bersama lembaga', city:'Tasikmalaya', type:'diskusi', publicationKind:'pengumuman', category:'ilmu-falak' };
+    assert.equal((await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'member', notice)).status, 403);
+    assert.equal((await call('/api/posts', 'POST', 'member', notice)).status, 400);
+    assert.equal((await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'applicant', {...notice, category:''})).status, 400);
+    const announcement = await call(`/api/institution-pages/${page.slug}/posts`, 'POST', 'applicant', notice);
+    assert.equal(announcement.status, 201, await announcement.clone().text());
+    const announced = await announcement.json();
+    assert.equal(announced.publicationKind, 'pengumuman');
+    assert.equal(announced.category, 'ilmu-falak');
+    assert.equal((await (await call(`/api/posts/${announced.id}`)).json()).publicationKind, 'pengumuman');
+    const edited = await call(`/api/institution-pages/${page.slug}/posts/${announced.id}`, 'PUT', 'applicant', { body:'Keterangan diperbarui' });
+    assert.equal(edited.status, 200, await edited.clone().text());
+    assert.equal((await edited.json()).publicationKind, 'pengumuman');
+
     const liked = await call(`/api/posts/${post.id}/like`, 'POST', 'member', { liked: true });
     assert.equal(liked.status, 200, await liked.clone().text());
     assert.equal((await liked.json()).liked, true);
