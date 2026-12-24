@@ -2764,3 +2764,17 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .book-delta-helper { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin: 1rem 0; }
 .book-delta-helper small { max-width: 36rem; line-height: 1.5; }
 @media (max-width: 600px) { .book-delta-helper .btn { width: 100%; justify-content: center; white-space: normal; } }
+.glossary-howto { margin: .75rem 1.5rem 0; font-size: .87rem; line-height: 1.6; color: var(--field-muted,var(--muted)); }
+.glossary-view { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem 1.5rem; }
+.glossary-view button { min-height: 40px; padding: .5rem .9rem; border: 1px solid var(--field-border,var(--line)); border-radius: 10px; color: var(--field-ink,inherit); background: transparent; cursor: pointer; }
+.glossary-view button.active { border-color: var(--field-accent,var(--gold)); background: rgba(242,200,111,.12); }
+.glossary-item summary { gap: .5rem; flex-wrap: wrap; }
+.glossary-formula-tag { border: 1px solid currentColor; border-radius: 6px; font-size: .7rem; padding: .12rem .35rem; opacity: .8; }
+.glossary-item .glossary-item-content { padding: 0 15px 16px; }
+.glossary-item .glossary-item-content > p, .glossary-item .glossary-formula-guide p { padding: 0; margin: .4rem 0 .8rem; font-size: .85rem; line-height: 1.65; color: var(--field-muted,var(--muted)); }
+.glossary-formula-guide { display: grid; gap: .25rem; border-top: 1px solid var(--field-border,var(--line)); padding-top: 1rem; }
+.glossary-formula-guide b { font-size: .78rem; color: var(--field-ink,inherit); }
+.glossary-formula-guide code { display: block; padding: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 8px; background: rgba(130,143,160,.12); font-size: .84rem; line-height: 1.6; color: var(--field-ink,inherit); }
+.glossary-sources { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .3rem; font-size: .78rem; }
+.glossary-sources a { overflow-wrap: anywhere; }
+@media(max-width:580px){.glossary-howto{margin:.75rem 1rem 0}.glossary-view{padding:.5rem 1rem}.glossary-sources{display:grid}.glossary-item .glossary-item-content>p,.glossary-item .glossary-formula-guide p{font-size:.87rem}}
