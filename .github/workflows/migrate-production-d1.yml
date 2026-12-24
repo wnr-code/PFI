@@ -62,6 +62,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
+          exec > >(tee production-inspection.log) 2>&1
           WRANGLER=(npx --yes wrangler@4.176.1 d1 execute PRODUCTION_DB --remote --config wrangler.production-migrations.toml)
 
           TABLES="$("${WRANGLER[@]}" --command='PRAGMA table_list' --json)"
@@ -96,6 +97,15 @@ jobs:
             echo "WARNING: existing foreign-key violations must be resolved before apply." | tee -a production-d1-schema-warning.txt
           fi
           echo "Read-only inspection complete."
+
+      - name: Retain read-only inspection report
+        if: ${{ inputs.confirm_database == 'INSPECT-PRODUCTION-pfi-falaq' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-d1-inspection-${{ github.run_id }}
+          path: production-inspection.log
+          if-no-files-found: error
+          retention-days: 30
 
       # Export before any D1 write, including Wrangler's metadata initialization.
       # The downloaded copy is compared byte-for-byte before apply is allowed.
