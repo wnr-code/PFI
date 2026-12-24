@@ -446,6 +446,8 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.change(screen.getByLabelText('Baris elemen kitab'),{target:{value:'2016-03-09'}});
     expect(screen.getByLabelText('A0').value).toBe('-0.0624');
     expect(screen.getByLabelText('ΔT (detik / seconds)').value).toBe('');
+    fireEvent.click(screen.getByRole('button',{name:'Isi perkiraan ΔT dari rumus kitab'}));
+    expect(Number(screen.getByLabelText('ΔT (detik / seconds)').value)).toBeCloseTo(69.6,0);
     fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'69.6'}});
     fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
     expect(screen.getByRole('status').textContent).toContain('2016-03-09 · 01:57:08.99');
@@ -461,6 +463,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.change(screen.getByLabelText('Tahun Masehi pada tabel'),{target:{value:'621'}});
     fireEvent.change(screen.getByLabelText('Baris elemen kitab'),{target:{value:'0621-08-23'}});
     expect(screen.getByLabelText('A0').value).toBe('0.0703');
+    expect(screen.queryByRole('button',{name:'Isi perkiraan ΔT dari rumus kitab'})).toBeNull();
     fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'10000'}});
     fireEvent.click(screen.getByRole('button',{name:'Hitung puncak global kitab'}));
     expect(screen.getByRole('status').textContent).toContain('hari relatif TD');
@@ -498,6 +501,8 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     fireEvent.change(row,{target:{value:'2017-08-07'}});
     expect(screen.getByLabelText('x0').value).toBe('-1189.9133');
     expect(screen.getByLabelText('ΔT (detik / seconds)').value).toBe('');
+    fireEvent.click(screen.getByRole('button',{name:'Isi perkiraan ΔT dari rumus kitab'}));
+    expect(Number(screen.getByLabelText('ΔT (detik / seconds)').value)).toBeGreaterThan(60);
     fireEvent.change(screen.getByLabelText('ΔT (detik / seconds)'),{target:{value:'70.3'}});
     fireEvent.click(screen.getByRole('button',{name:'Hitung puncak gerhana Bulan kitab'}));
     expect(screen.getByRole('status').textContent).toContain('2017-08-07 · 18:20:37.09');

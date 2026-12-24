@@ -39,6 +39,10 @@ Bagian yang belum selesai tidak boleh diberi label sebagai implementasi penuh Ad
 
 Jalur ini menghubungkan **tahap tabel yang tersedia**, bukan menyatukan waktu perbandingan modern dengan waktu tabel (yang dapat berbeda). Kriteria MABIMS pada hasil utama **tidak** dijalankan atas angka tabel karena definisi observasi dan koreksi berbeda. ET≈TT, ΔT Astronomy Engine, UT≈UTC, ghurub wasaty tidak spesifik tahun, dan belum ada validasi astronomis independen lintas lokasi/tanggal atau penetapan visibilitas kitab. Jangan menyebutnya metode Ad-Durrul Aniq lengkap, keputusan awal bulan, atau hasil gerhana lengkap. Fitur gerhana tetap lembar terpisah dan memerlukan masukan elemen/ΔT yang benar.
 
+## Rumus pendekatan ΔT dari kitab (tambahan diagnostik)
+
+`src/lib/adDurrulDeltaT.js` mentranskripsikan 15 cabang rumus pendekatan ΔT cetak hlm. 14–15 (PDF 23–24), `TM = Y + (M−1)/12 + D/365`. Contoh 10 April 571 dan 9 Maret 2016 direproduksi, beserta uji semua cabang dan tanggal invalid. Angka ditampilkan sebagai pembanding di jalur hilal dan PDF, tetapi **tidak** mengganti ΔT Astronomy Engine dalam waktu ijtimak yang tersimpan. Pada dua formulir gerhana, pengguna dapat memilih tombol untuk **mengisi perkiraan** pada baris tabel bertanggal modern; pilihan baris tidak otomatis mengisi ΔT. Baris historis tidak ditawarkan karena konvensi kalender cetaknya belum dipastikan. ΔT sesungguhnya memerlukan pengamatan; hasil rumus bukan nilai observasi dan pengguna harus meninjau sumber sebelum menerbitkan atau menggunakan hasil.
+
 ## Lembar Nurul Hilal dengan input kitab
 
 Tabel Nurul Qamar hlm. 256 (i 0–180° per derajat) ditranskripsi ke `src/lib/data/ad-durrul-nurul-qamar.json`. Fungsi `nurulHilalAdDurrul` menggunakan rumus sudut fase hlm. 29 dan interpolasi linear tabel, dengan masukan elongasi geosentris, Khassah Qamar A, dan Khassah Syams m **pada waktu pengamatan**. Contoh Syakban dan Ramadan 1434 H diuji terhadap hlm. 29 dan 43. Antarmuka menyediakan lembar input manual terpisah; anomali ijtimak tidak dipakai sebagai pengganti.
