@@ -26,3 +26,9 @@ export function deltaTAdDurrul({ year, month, day }) {
   if (!Number.isFinite(seconds)) throw new RangeError('ΔT tidak terdefinisi.');
   return { seconds, tm, t, interval, source: 'Terjemah al-Durru al-Aniq hlm. 14–15', estimated: true };
 }
+
+// Only modern rows whose printed date can safely be interpreted as Gregorian.
+export function bookDeltaTForDateTD(dateTD) {
+  if (typeof dateTD !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateTD) || dateTD < '1582-10-15') throw new RangeError('Kalender tanggal tabel historis belum dipastikan. Isi ΔT dari sumber yang ditelaah.');
+  return deltaTAdDurrul({year:Number(dateTD.slice(0,4)),month:Number(dateTD.slice(5,7)),day:Number(dateTD.slice(8,10))});
+}

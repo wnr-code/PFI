@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deltaTAdDurrul } from '../src/lib/adDurrulDeltaT.js';
+import { deltaTAdDurrul, bookDeltaTForDateTD } from '../src/lib/adDurrulDeltaT.js';
 
 // Source: Kemenag RI 2025 translation of al-Durru al-Aniq, printed pp. 14–15,
 // PDF pages 23–24. Printed examples use Gregorian dates.
@@ -19,4 +19,10 @@ test('book delta T refuses invalid dates instead of normalizing them', () => {
   assert.throws(() => deltaTAdDurrul({year:2016,month:2,day:30}), RangeError);
   assert.throws(() => deltaTAdDurrul({year:2015,month:2,day:29}), RangeError);
   assert.ok(Number.isFinite(deltaTAdDurrul({year:2016,month:2,day:29}).seconds));
+});
+
+test('book-row helper refuses historic calendar dates and accepts modern rows only', () => {
+  assert.throws(() => bookDeltaTForDateTD('0621-08-23'), /Kalender/);
+  assert.throws(() => bookDeltaTForDateTD('2016-02-30'), /Tanggal/);
+  assert.ok(Math.abs(bookDeltaTForDateTD('2016-03-09').seconds - 69.60156535) < 0.0001);
 });
