@@ -8,8 +8,12 @@ import {
 } from './user-schema.js';
 import {
   GOOGLE_CALLBACK_PATH, beginGoogleLogin, googleCallback, googleLogout, googleSession,
-  guardGoogleCsrf, findGoogleSessionUser, googleConfig,
+  guardGoogleCsrf, findGoogleSessionUser, googleConfig, clearGoogleAuthCookies,
 } from './google-auth.js';
+import {
+  DeletionError, DELETE_CONFIRMATIONS, deleteAccount, deleteContent, ownerOverview,
+  requireDeletionConfirmation,
+} from './deletion.js';
 import {
   FanpageError, canReviewPlatform, canManagePlatform, isInstitutionOwner, ALL_PAGE_PERMISSIONS,
   requirePageAccess, requirePagePermission, findInstitutionPage, listInstitutionPages, institutionPageView, listInstitutionPagePosts,
@@ -42,14 +46,38 @@ const JSON_HEADERS = {
 };
 
 function json(data, status = 200, headers = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...JSON_HEADERS, ...headers },
-  });
+  const responseHeaders = new Headers(JSON_HEADERS);
+  if (headers instanceof Headers) {
+    if (typeof headers.getSetCookie === 'function') {
+      for (const cookie of headers.getSetCookie()) responseHeaders.append('Set-Cookie', cookie);
+      headers.forEach((value, key) => {
+        if (key.toLowerCase() !== 'set-cookie') responseHeaders.set(key, value);
+      });
+    } else headers.forEach((value, key) => responseHeaders.append(key, value));
+  } else {
+    for (const [key, value] of Object.entries(headers)) responseHeaders.set(key, value);
+  }
+  return new Response(JSON.stringify(data), { status, headers: responseHeaders });
 }
 
 function fail(status, message, diagnostic = null) {
   return json({ error: message, ...(diagnostic || {}) }, status);
+}
+
+async function deletionResponse(handler) {
+  try {
+    const result = await handler();
+    return json(result, result?.databaseDeleted && result?.ok === false ? 202 : 200);
+  } catch (error) {
+    if (error instanceof DeletionError) {
+      return fail(error.status, error.message, { code: error.code, ...error.details });
+    }
+    throw error;
+  }
+}
+
+function deletionRequestAllowed(request) {
+  return request.headers.get('x-pfi-request') === 'workspace';
 }
 
 function publicDiagnostic(error) {
@@ -576,6 +604,72 @@ export default {
       if (url.pathname === '/api/auth/google/logout' && request.method === 'POST') {
         return await googleLogout(request, env);
       }
+
+      // Permanent deletion is deliberately separate from ordinary profile and
+      // moderation mutations. Every route requires the official SPA header in
+      // addition to the session-bound CSRF guard above.
+      if (url.pathname === '/api/account' && request.method === 'DELETE') {
+        if (!deletionRequestAllowed(request)) return fail(403, 'Permintaan penghapusan tidak sah.', { code: 'CSRF_FAILED' });
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk menghapus akun Anda.');
+        return await deletionResponse(async () => {
+          const body = await request.json().catch(() => null);
+          requireDeletionConfirmation(body, DELETE_CONFIRMATIONS.self);
+          const result = await deleteAccount(env.falaq, {
+            profileTable: 'users', userId: profile.id, storage: env.r2falaq, cascadeInstitutions: true,
+          });
+          return { ...result, sessionCleared: true };
+        }).then((response) => {
+          // The account and all of its server-side sessions are gone. Clear the
+          // browser credentials as well so a copied old cookie cannot be reused.
+          if (response.ok) {
+            const cookies = clearGoogleAuthCookies(request);
+            if (typeof cookies.getSetCookie === 'function') {
+              for (const cookie of cookies.getSetCookie()) response.headers.append('Set-Cookie', cookie);
+            } else cookies.forEach((value, key) => response.headers.append(key, value));
+          }
+          return response;
+        });
+      }
+
+      if (url.pathname === '/api/deletion/owner' && request.method === 'GET') {
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk mengakses penghapusan Owner.');
+        if (!isInstitutionOwner(profile)) return fail(403, 'Hanya Owner yang dapat mengelola penghapusan akun dan konten.');
+        return await deletionResponse(() => ownerOverview(env.falaq, { profileTable: 'users' }));
+      }
+
+      const ownerUserMatch = url.pathname.match(/^\/api\/users\/([a-zA-Z0-9_-]+)$/);
+      if (ownerUserMatch && request.method === 'DELETE') {
+        if (!deletionRequestAllowed(request)) return fail(403, 'Permintaan penghapusan tidak sah.', { code: 'CSRF_FAILED' });
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk mengelola penghapusan akun.');
+        if (!isInstitutionOwner(profile)) return fail(403, 'Hanya Owner yang dapat menghapus akun pengguna.');
+        if (ownerUserMatch[1] === profile.id) return fail(409, 'Gunakan penghapusan akun saya untuk akun yang sedang masuk.', { code: 'USE_SELF_DELETION' });
+        return await deletionResponse(async () => {
+          const body = await request.json().catch(() => null);
+          requireDeletionConfirmation(body, DELETE_CONFIRMATIONS.ownerUser);
+          return await deleteAccount(env.falaq, {
+            profileTable: 'users', userId: ownerUserMatch[1], storage: env.r2falaq, cascadeInstitutions: false,
+          });
+        });
+      }
+
+      const ownerContentMatch = url.pathname.match(/^\/api\/content\/([a-z]+)\/([a-zA-Z0-9_-]+)$/);
+      if (ownerContentMatch && request.method === 'DELETE') {
+        if (!deletionRequestAllowed(request)) return fail(403, 'Permintaan penghapusan tidak sah.', { code: 'CSRF_FAILED' });
+        const profile = await profileFor(request, env);
+        if (!profile) return fail(401, 'Silakan masuk untuk mengelola penghapusan konten.');
+        if (!isInstitutionOwner(profile)) return fail(403, 'Hanya Owner yang dapat menghapus konten.');
+        return await deletionResponse(async () => {
+          const body = await request.json().catch(() => null);
+          requireDeletionConfirmation(body, DELETE_CONFIRMATIONS.ownerContent);
+          return await deleteContent(env.falaq, {
+            profileTable: 'users', entity: ownerContentMatch[1], id: ownerContentMatch[2], storage: env.r2falaq,
+          });
+        });
+      }
+
       if (url.pathname === '/api/health' && request.method === 'GET') {
         // Report real dependency readiness without exposing credentials or IDs.
         const requiredTables = [

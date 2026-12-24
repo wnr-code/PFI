@@ -90,6 +90,17 @@ function redirect(location, headers = new Headers()) {
   return new Response(null, { status: 302, headers });
 }
 
+// Clear every browser credential after a permanent self-delete. The server-side
+// sessions are deleted in the same transaction as the account; these headers
+// also prevent an old cookie from being reused by the next login flow.
+export function clearGoogleAuthCookies(request) {
+  const headers = new Headers();
+  headers.append('Set-Cookie', clearCookie(GOOGLE_COOKIE_NAMES.session, request));
+  headers.append('Set-Cookie', clearCookie(GOOGLE_COOKIE_NAMES.csrf, request, { httpOnly: false }));
+  headers.append('Set-Cookie', clearCookie(GOOGLE_COOKIE_NAMES.browser, request));
+  return headers;
+}
+
 function json(data, status = 200, headers = new Headers()) {
   headers.set('content-type', 'application/json; charset=utf-8');
   headers.set('Cache-Control', 'no-store');
