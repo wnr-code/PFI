@@ -2745,3 +2745,14 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .book-seed-action { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: 1rem 0; }
 .book-seed-action small { max-width: 42rem; line-height: 1.5; }
 @media (max-width: 600px) { .book-seed-action .btn { width: 100%; justify-content: center; white-space: normal; } }
+.book-table-track { border: 1px solid var(--border, #d5dce4); border-radius: 16px; padding: clamp(1rem, 3vw, 1.5rem); margin: 1.5rem 0; }
+.book-table-track header { display: flex; align-items: center; gap: .75rem; }
+.book-table-track h3 { margin: .25rem 0; }
+.book-table-track p, .book-table-track small { line-height: 1.65; }
+.book-table-track-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: .7rem; }
+.book-table-track-metrics > div { border-radius: 10px; padding: .75rem; background: rgba(130, 143, 160, .09); min-width: 0; }
+.book-table-track-metrics dt { font-size: .78rem; opacity: .8; }
+.book-table-track-metrics dd { margin: .3rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.hisab-expert-worksheets { border: 1px solid var(--border, #d5dce4); border-radius: 14px; margin: 1rem 0; padding: 1rem; }
+.hisab-expert-worksheets > summary { cursor: pointer; font-weight: 750; line-height: 1.45; }
+.hisab-expert-worksheets > p { line-height: 1.65; }

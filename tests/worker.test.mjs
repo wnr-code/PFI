@@ -419,7 +419,7 @@ test('Ad-Durrul Aniq correction model follows the published Ramadan 1434 Banyuwa
   assert.equal('agreement' in result.comparison, false);
   assert.equal(result.audit.kitabModelStatus, 'hybrid-corrections');
   assert.match(result.audit.verifiedKitabScope, /hc′/);
-  assert.match(result.audit.pendingKitabScope, /Nurul Hilal/);
+  assert.match(result.audit.pendingKitabScope, /waktu observasi tabel/);
   // Ad-Durrul Aniq terjemahan Kemenag 2025, hlm. 39–43.
   assert.ok(Math.abs(kitab.geocentricAltitude - (4 + 13 / 60 + 11 / 3600)) < 0.06);
   assert.ok(Math.abs(kitab.topocentricAltitude - (3 + 17 / 60 + 16 / 3600)) < 0.06);
@@ -670,4 +670,18 @@ test('hisab calculations cannot be submitted anonymously even with valid presets
     body: JSON.stringify({ site: 'cirebon-baro-gebang', start: '2022-05-02', method: 'comparison' }),
   }), {}, {});
   assert.equal(response.status, 401);
+});
+
+test('book-table track joins sourced stages but never overwrites the hybrid comparison', () => {
+  const site = SITES.find(item => item.id === 'tasik');
+  const result = calculateHisab({ start: '2026-02-18', day: 1, month: 9, year: 1447 }, site);
+  const track = result.models.adDurrul.tableTrack;
+  assert.equal(track.status, 'estimated');
+  assert.deepEqual(track.input, { year: 1447, month: 8, latitude: site.lat, longitude: site.lon, elevation: site.elev, zone: site.offset });
+  assert.equal(track.observationDate, '2026-02-18');
+  assert.ok(Math.abs(track.illumination - 1.0722767) < 0.01);
+  assert.ok(Number.isFinite(track.altitude));
+  assert.equal(result.audit.kitabModelStatus, 'hybrid-corrections');
+  assert.equal(result.audit.tableTrackStatus, 'estimated');
+  assert.notEqual(track.illumination, result.models.adDurrul.illumination);
 });

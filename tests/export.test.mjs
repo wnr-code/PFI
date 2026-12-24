@@ -45,7 +45,7 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
     assert.match(rows[label], /^−?\d+° \d{2}′ \d{2}\.\d{2}″$/, label);
   }
   const sections = reportSections(result, 'id');
-  assert.deepEqual(sections.map((section) => section.title), ['Ringkasan perhitungan', 'Astronomi modern', 'Koreksi Ad-Durrul Aniq', 'Sumber dan jejak audit']);
+  assert.deepEqual(sections.map((section) => section.title), ['Ringkasan perhitungan', 'Astronomi modern', 'Koreksi Ad-Durrul Aniq', 'Perkiraan tabel kitab terpisah', 'Sumber dan jejak audit']);
   const kitabRows = Object.fromEntries(sections[2].rows);
   for (const label of ['Tinggi Matahari (hm)', 'Azimut Bulan (azc)', 'Azimut Matahari (azm)', 'Paralaks horizontal (HP)', 'Paralaks Bulan (P)', 'Setelah paralaks (hc−P)', 'Refraksi', 'Kerendahan ufuk', 'Semidiameter Bulan', 'Tinggi terkoreksi', 'Elongasi geosentris', 'Elo′ rumus kitab (hibrida)', 'Beda azimut (z)', 'Beda tinggi (Y)', 'Jarak sudut (C)']) {
     assert.match(kitabRows[label], /^−?\d+° \d{2}′ \d{2}\.\d{2}″$/, label);
@@ -56,10 +56,12 @@ test('hisab report preserves seconds and formats angular results as DMS', () => 
   assert.match(kitabRows['Perkiraan Bulan terbenam'], /\b\d{2}[:.]\d{2}[:.]\d{2}\b/);
   assert.match(kitabRows['Nurul Hilal (ephemeris hibrida)'], /^\d+\.\d{3}%$/);
   assert.ok(['Selatan menurut tanda z kitab', 'Utara menurut tanda z kitab'].includes(kitabRows['Posisi hilal']));
-  const auditRows = Object.fromEntries(sections[3].rows);
+  const tableRows = Object.fromEntries(sections[3].rows);
+  assert.match(tableRows['Nurul Hilal tabel kitab'], /^\d+\.\d{3}%$/);
+  const auditRows = Object.fromEntries(sections[4].rows);
   assert.match(auditRows['Status model kitab'], /Koreksi hibrida/);
   assert.match(auditRows['Cakupan kitab terverifikasi'], /hc′/);
-  assert.match(auditRows['Cakupan kitab tertunda'], /Nurul Hilal/i);
+  assert.match(auditRows['Cakupan kitab tertunda'], /waktu observasi tabel/i);
 });
 
 test('report supports custom UTC+14 without an invalid IANA time zone', () => {

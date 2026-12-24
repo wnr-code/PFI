@@ -21,17 +21,23 @@ Dokumen PDF disimpan sebagai sumber primer yang diberikan untuk pengembangan pro
 ## Status implementasi
 
 - **Sudah tersedia:** koreksi data hilal halaman 41–43, meliputi tinggi geosentris, paralaks, refraksi, dip, semidiameter, tinggi toposentris, elongasi, muktsul, beda azimut, beda tinggi, dan jarak sudut.
-- **Masih hibrida:** nilai Nurul Hilal saat ini memakai fraksi fase Astronomy Engine. Rumus serta tabel Nurul Qamar dan data gerak kitab tersedia pada lembar terpisah, tetapi belum diintegrasikan ke hasil hisab utama; keluaran utama wajib diberi label ephemeris hibrida dan tidak boleh diklaim sebagai Nurul Hilal tabel asli kitab.
+- **Masih hibrida:** nilai Nurul Hilal perbandingan hibrida memakai fraksi fase Astronomy Engine; jalur tabel terpisah kini menampilkan Nurul Hilal dari tabel. Rumus serta tabel Nurul Qamar dan data gerak kitab tersedia pada lembar terpisah, dan dihitung sebagai jalur perkiraan terpisah pada hasil Hisab; perbandingan utama wajib tetap diberi label ephemeris hibrida dan tidak boleh diklaim sebagai Nurul Hilal tabel asli kitab.
 - **Sudah diuji:** contoh akhir Ramadan 1434 H di Trianggulasi Palengkung, Banyuwangi, halaman 39–43; aljabar rantai koreksi, elongasi toposentris, beda tinggi, dan jarak sudut juga memiliki pemeriksaan regresi.
 - **Jejak keluaran:** laporan mempertahankan nilai awal `hc`, `HP`, `P`, nilai antara `hc − P`, status penerapan koreksi lanjutan, setiap komponen koreksi, elongasi, beda azimut/tinggi, jarak sudut, muktsul, serta perkiraan Bulan terbenam.
 - **Ephemeris dasar:** masih memakai Astronomy Engine agar model dapat digunakan untuk tanggal dan lokasi umum secara stabil.
 - **Ijtimak tabel:** tahun majmu’ah/mabsuthah, bulan, dan delapan ta’dil halaman 224–231 telah ditranskripsikan ke `src/lib/data/ad-durrul-ijtima.json`. Contoh 1434 H dan −52 H diuji; input tahun akhir bulan −180 hingga 1799. Interpolasi dibulatkan empat desimal hari per ta’dil mengikuti contoh kitab. Alamah muaddalah menggunakan ET, dikonversi dari pendekatan TT ke UT dengan ΔT Astronomy Engine, lalu UT didekati sebagai UTC; tanggal UTC memakai kalender Gregorian proleptik. Hasil ini ditampilkan terpisah dan belum menggerakkan sunset atau data hilal hibrida.
-- **Belum selesai:** integrasi tabel gerak, data Matahari/Bulan dan Nurul Qamar kitab ke hisab utama; lembar tabel terpisah tersedia dengan keterbatasan yang dijelaskan di bawah.
+- **Belum selesai:** penyamaan waktu observasi dan integrasi tabel gerak, data Matahari/Bulan dan Nurul Qamar kitab ke **perbandingan utama**; jalur tabel perkiraan yang terpisah sudah tersedia dengan keterbatasan di bawah.
 - **Belum selesai:** integrasi menyeluruh dan validasi independen metode gerhana Matahari global/lokal dan gerhana Bulan dari tabel kitab; beberapa lembar terbatas sudah tersedia di bawah.
 - **Batas perbandingan:** selisih antarmodel pada UI hanya diagnostik. Selisih tersebut bukan skor akurasi atau keputusan bahwa suatu model benar/salah karena definisi koreksi tingginya tidak identik.
 - **Gerhana modern:** status LIVE memakai waktu kontak Astronomy Engine dan ketinggian benda langit untuk lokasi pengguna; ilustrasi tidak menjadi sumber data ilmiah.
 
 Bagian yang belum selesai tidak boleh diberi label sebagai implementasi penuh Ad-Durrul Aniq. Setiap tahap berikutnya harus memiliki data tabel terstruktur, rujukan halaman, dan pengujian terhadap contoh kitab sebelum ditampilkan sebagai hasil resmi model kitab.
+
+## Jalur tabel terhubung pada hasil Hisab (perkiraan terpisah)
+
+`calculateHisab` kini menjalankan `rangkaianHilalKitab` setelah perbandingan modern–hibrida, menggunakan bulan yang berakhir sebelum bulan target, lintang, bujur, elevasi dan offset lokasi hasil. Keluaran ringkas berisi ijtimak tabel, tanggal dan ghurub LMT yang dipilih secara terpisah, tinggi hilal terkoreksi, elongasi serta Nurul Hilal tabel; disimpan bersama hasil dan dicetak sebagai **bagian PDF terpisah**. Jika pemilihan hari/tanggal atau geometri tidak didukung, keluaran berstatus `unavailable` dan menyertakan alasan; **tidak** mengganti angka perbandingan dengan nilai palsu. Form Rangkaian Hilal menyediakan tombol isi parameter dari hasil Hisab, hanya atas tindakan pengguna.
+
+Jalur ini menghubungkan **tahap tabel yang tersedia**, bukan menyatukan waktu perbandingan modern dengan waktu tabel (yang dapat berbeda). Kriteria MABIMS pada hasil utama **tidak** dijalankan atas angka tabel karena definisi observasi dan koreksi berbeda. ET≈TT, ΔT Astronomy Engine, UT≈UTC, ghurub wasaty tidak spesifik tahun, dan belum ada validasi astronomis independen lintas lokasi/tanggal atau penetapan visibilitas kitab. Jangan menyebutnya metode Ad-Durrul Aniq lengkap, keputusan awal bulan, atau hasil gerhana lengkap. Fitur gerhana tetap lembar terpisah dan memerlukan masukan elemen/ΔT yang benar.
 
 ## Lembar Nurul Hilal dengan input kitab
 
