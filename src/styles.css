@@ -2718,3 +2718,14 @@ body .app .dashboard-page .dashboard-primary-grid{display:block}
 /* The composer is a light sheet in monochrome mode; keep its field captions legible. */
 body .app .community-page.community-social-page .community-compose-card .community-composer .field>label{color:var(--social-ink,#142437)}
 body .app .community-page.community-social-page .community-compose-card .community-composer .field-hint{color:var(--social-muted,#566579)}
+
+.field-share-action { display: flex; justify-content: flex-end; margin: 1rem 0; }
+.field-share-action p { margin: 0; font-size: .85rem; opacity: .8; }
+@media (max-width: 600px) {
+  .field-share-action { display: block; }
+  .field-share-action .btn { width: 100%; justify-content: center; white-space: normal; }
+  .hisab-result-actions .btn { max-width: 100%; white-space: normal; }
+}
+.report-gps-action { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.report-gps-action small { max-width: 33rem; }
+@media (max-width: 600px) { .report-gps-action .btn { width: 100%; justify-content: center; } }

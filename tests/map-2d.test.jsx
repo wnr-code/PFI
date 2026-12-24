@@ -61,7 +61,7 @@ describe('2D map controls and trustworthy data',()=>{
   try {
    render(<PetaRukyat/>);fireEvent.click(screen.getByRole('button',{name:'Peta 2D'}));await waitFor(()=>expect(fake.maps.length).toBe(1));
    fireEvent.click(screen.getByRole('button',{name:'Lokasi saya'}));
-   expect(screen.getByText('Akurasi GPS tidak tersedia')).toBeTruthy();
+   expect(await screen.findByText('Akurasi GPS tidak tersedia')).toBeTruthy();
    expect(fake.maps[0].setView).toHaveBeenCalledWith([-7,108],15,{animate:true});
   } finally {Object.defineProperty(navigator,'geolocation',{configurable:true,value:original});}
  });
