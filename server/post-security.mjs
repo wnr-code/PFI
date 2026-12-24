@@ -1,3 +1,5 @@
+import { effectiveRole } from '../worker/user-schema.js';
+
 const DETAIL_FIELDS = [
   'latitude', 'longitude', 'observedAt', 'timeZone', 'utcOffsetMinutes', 'weather',
   'instrument', 'visibility', 'elevation', 'accuracyMeters',
@@ -5,6 +7,7 @@ const DETAIL_FIELDS = [
   'lat', 'lon', 'offset', 'result',
 ];
 const REVIEWER_ROLES = new Set(['reviewer', 'admin', 'owner']);
+const canReview = (user) => REVIEWER_ROLES.has(effectiveRole(user));
 
 export function legacyPostDetails(value) {
   let details = {};
@@ -21,14 +24,14 @@ export function legacyPostDetails(value) {
 
 export function canViewLegacyPost(post, user) {
   if (!post || post.type !== 'rukyat' || post.status === 'verified') return Boolean(post);
-  return Boolean(user && (user.id === post.user_id || REVIEWER_ROLES.has(user.role)));
+  return Boolean(user && (user.id === post.user_id || canReview(user)));
 }
 
 export function canAccessLegacyPost(db, post, user) {
   if (!canViewLegacyPost(post, user)) return false;
   if (!post.group_id) return true;
   if (!user) return false;
-  if (REVIEWER_ROLES.has(user.role)) return true;
+  if (canReview(user)) return true;
   return Boolean(db.prepare(
     'SELECT 1 AS yes FROM memberships WHERE group_id=? AND user_id=?'
   ).get(post.group_id, user.id));
@@ -86,7 +89,7 @@ export function legacyPostView(db, post, user, { includeComments = true, include
     ...(comment.authorUsername ? { authorUsername: comment.authorUsername } : {}),
     ...(comment.authorAvatarUrl ? { authorAvatarUrl: comment.authorAvatarUrl } : {}),
   })) : [];
-  const canReview = user && (user.id === post.user_id || REVIEWER_ROLES.has(user.role));
+  const mayReview = user && (user.id === post.user_id || canReview(user));
   const authorName = author?.name || post.author || 'PFI';
   const authorUsername = author?.username || '';
   const authorAvatarUrl = author?.avatar_url || '';
@@ -104,7 +107,7 @@ export function legacyPostView(db, post, user, { includeComments = true, include
     group: post.group_id || '',
     date: post.created,
     status: post.status,
-    reviewNote: canReview ? post.review_note : '',
+    reviewNote: mayReview ? post.review_note : '',
     photo: photo ? `/api/photos/${photo.id}` : null,
     photoHash: photo?.sha256 || null,
     initial: authorName.split(' ').slice(0, 2).map((part) => part[0]).join(''),

@@ -49,7 +49,10 @@ test('legacy fanpage routes preserve public interactions and owner-only administ
   const context = await setup();
   const { db, call, close } = context;
   try {
-    for (const [id, role] of [['owner', 'owner'], ['member', 'observer'], ['applicant', 'observer']]) await account(db, id, role);
+    for (const [id, role] of [['owner', 'admin'], ['member', 'observer'], ['applicant', 'observer']]) await account(db, id, role);
+    db.prepare("UPDATE accounts SET is_owner=1 WHERE id='owner'").run();
+    const ownerSession = await call('/session', 'GET', 'owner');
+    assert.equal((await ownerSession.json()).account.role, 'owner');
     const applicationResponse = await call('/institution-applications', 'POST', 'applicant', {
       institution: 'Lembaga Lokal', type: 'observatorium_komunitas', region: 'Tasikmalaya',
       representative: 'Ahmad', position: 'Koordinator', contact: 'lokal@example.org', website: '', purpose: '',

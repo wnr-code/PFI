@@ -91,10 +91,33 @@ export async function ensureUserSchema(database) {
     }
   }
   await database.prepare("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username <> ''").run();
+  // Owner capability is additive. Keeping it outside users avoids rebuilding
+  // the table or weakening a legacy role CHECK constraint during migration.
+  await database.prepare(`CREATE TABLE IF NOT EXISTS user_owner_flags (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    is_owner INTEGER NOT NULL DEFAULT 0 CHECK (is_owner IN (0,1))
+  )`).run();
 }
 
 export const USER_PROFILE_COLUMNS = 'id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created,prefs,whatsapp,onboarding_required';
 
+// Resolve the effective role at the profile boundary. Existing databases may
+// still contain role='owner'; new owner grants use the additive flag instead.
+export function effectiveRole(profile) {
+  return profile?.is_owner === 1 || profile?.is_owner === true || profile?.role === 'owner'
+    ? 'owner'
+    : profile?.role || 'observer';
+}
+
 export async function findUserProfile(database, userId) {
-  return await database.prepare(`SELECT ${USER_PROFILE_COLUMNS} FROM users WHERE id = ?`).bind(userId).first();
+  return await database.prepare(`
+    SELECT u.id,u.email,u.name,u.username,u.org,u.bio,u.avatar_url,u.cover_theme,
+      u.role AS stored_role,
+      CASE WHEN COALESCE(f.is_owner,0)=1 THEN 'owner' ELSE u.role END AS role,
+      u.verification,u.review_note,u.created,u.prefs,u.whatsapp,u.onboarding_required,
+      COALESCE(f.is_owner,0) AS is_owner
+    FROM users u
+    LEFT JOIN user_owner_flags f ON f.user_id=u.id
+    WHERE u.id = ?
+  `).bind(userId).first();
 }

@@ -9,6 +9,7 @@ const legacyAccountColumns = {
   avatar_url: "TEXT NOT NULL DEFAULT ''",
   cover_theme: "TEXT NOT NULL DEFAULT 'orbit'",
   role: "TEXT NOT NULL DEFAULT 'observer'",
+  is_owner: 'INTEGER NOT NULL DEFAULT 0',
   verification: "TEXT NOT NULL DEFAULT 'none'",
   evidence: "TEXT NOT NULL DEFAULT ''",
   review_note: "TEXT NOT NULL DEFAULT ''",

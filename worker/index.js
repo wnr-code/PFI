@@ -4,7 +4,7 @@
 // AI-assisted implementation; reviewed and maintained by the project maintainer.
 import { SITES, calculateHisab, hijri, localTime } from '../src/lib/astro.js';
 import {
-  ensureUserSchema, ensureUsername, findUserProfile, normalizeUsername, normalizeWhatsApp,
+  ensureUserSchema, ensureUsername, findUserProfile, effectiveRole, normalizeUsername, normalizeWhatsApp,
 } from './user-schema.js';
 import {
   GOOGLE_CALLBACK_PATH, beginGoogleLogin, googleCallback, googleLogout, googleSession,
@@ -582,7 +582,7 @@ export default {
           'users', 'groups', 'memberships', 'group_coordinators', 'calculations',
           'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
           'institution_applications', 'partner_institutions', 'institution_application_reviews',
-          'institution_pages', 'institution_page_managers', 'institution_page_posts',
+          'institution_pages', 'institution_page_managers', 'institution_page_posts', 'user_owner_flags',
         ];
         const google = googleConfig(env);
         const tablesToCheck = google.configured
@@ -640,7 +640,7 @@ export default {
         return json({
           account: {
             id: profile.id, name: profile.name, username: profile.username, email: profile.email,
-            org: profile.org, bio: profile.bio, avatarUrl: profile.avatar_url, coverTheme: profile.cover_theme, role: profile.role,
+            org: profile.org, bio: profile.bio, avatarUrl: profile.avatar_url, coverTheme: profile.cover_theme, role: effectiveRole(profile),
             verification: profile.verification, reviewNote: profile.review_note,
             whatsapp: profile.whatsapp || '', onboardingRequired: Boolean(profile.onboarding_required),
             created: profile.created,
@@ -885,13 +885,21 @@ export default {
         // Older installations do not have public usernames yet. Do not migrate
         // the database during a read just to turn that route into a 500.
         if (!columns.username) return fail(404, 'Profil anggota tidak ditemukan.');
+        // Public reads remain read-only on older installations. Only join the
+        // owner-flag table when it already exists; never create it in a GET.
+        const ownerFlag = await env.falaq.prepare(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='user_owner_flags'"
+        ).first().then((row) => row?.name === 'user_owner_flags');
         const profileFields = [
-          'id', 'name', 'username', 'org', 'bio', 'role', 'verification', 'created',
-          columns.avatarUrl ? 'avatar_url' : '',
-          columns.coverTheme ? 'cover_theme' : '',
+          'u.id', 'u.name', 'u.username', 'u.org', 'u.bio', 'u.role', 'u.verification', 'u.created',
+          columns.avatarUrl ? 'u.avatar_url' : '',
+          columns.coverTheme ? 'u.cover_theme' : '',
+          ownerFlag ? 'COALESCE(f.is_owner,0) AS is_owner' : '',
         ].filter(Boolean).join(',');
         const profile = await env.falaq.prepare(`
-          SELECT ${profileFields} FROM users WHERE username = ?
+          SELECT ${profileFields} FROM users u
+          ${ownerFlag ? 'LEFT JOIN user_owner_flags f ON f.user_id=u.id' : ''}
+          WHERE u.username = ?
         `).bind(username).first();
         if (!profile) return fail(404, 'Profil anggota tidak ditemukan.');
         const contribution = await env.falaq.prepare(`
@@ -900,7 +908,7 @@ export default {
         `).bind(profile.id).first();
         return json({
           name: profile.name, username: profile.username, org: profile.org, bio: profile.bio,
-          avatarUrl: profile.avatar_url || '', coverTheme: profile.cover_theme || 'orbit', role: profile.role,
+          avatarUrl: profile.avatar_url || '', coverTheme: profile.cover_theme || 'orbit', role: effectiveRole(profile),
           verification: profile.verification, created: profile.created,
           contributions: Number(contribution?.total || 0),
         });
@@ -964,11 +972,9 @@ export default {
           }
           throw error;
         }
-        const updated = await env.falaq.prepare(
-          'SELECT id,email,name,username,org,bio,avatar_url,cover_theme,role,verification,review_note,created,whatsapp,onboarding_required FROM users WHERE id=?'
-        ).bind(profile.id).first();
+        const updated = await findUserProfile(env.falaq, profile.id);
         if (!updated) return fail(404, 'Profil tidak ditemukan.');
-        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: updated.role, verification: updated.verification, reviewNote: updated.review_note, whatsapp: updated.whatsapp || '', onboardingRequired: Boolean(updated.onboarding_required), created: updated.created });
+        return json({ id: updated.id, email: updated.email, name: updated.name, username: updated.username, org: updated.org, bio: updated.bio, avatarUrl: updated.avatar_url, coverTheme: updated.cover_theme, role: effectiveRole(updated), verification: updated.verification, reviewNote: updated.review_note, whatsapp: updated.whatsapp || '', onboardingRequired: Boolean(updated.onboarding_required), created: updated.created });
       }
 
       if (url.pathname === '/api/preferences' && request.method === 'PUT') {
@@ -1285,8 +1291,12 @@ export default {
         if (!canViewGroup(profile, Boolean(membership))) return fail(403, 'Anda bukan anggota kelompok ini.');
         const [coord, rows] = await Promise.all([
           env.falaq.prepare('SELECT user_id FROM group_coordinators WHERE group_id=?').bind(groupId).first(),
-          env.falaq.prepare(`SELECT u.id,u.name,u.org,u.bio,u.role,u.verification
-            FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.group_id=? ORDER BY u.name`).bind(groupId).all(),
+          env.falaq.prepare(`SELECT u.id,u.name,u.org,u.bio,
+            CASE WHEN COALESCE(f.is_owner,0)=1 THEN 'owner' ELSE u.role END AS role,
+            u.verification
+            FROM memberships m JOIN users u ON u.id=m.user_id
+            LEFT JOIN user_owner_flags f ON f.user_id=u.id
+            WHERE m.group_id=? ORDER BY u.name`).bind(groupId).all(),
         ]);
         return json({ group: group.id, name: group.name, description: group.description, coordinator: coord?.user_id || null,
           members: (rows.results || []).map((u) => ({ ...u, isCoordinator: coord?.user_id === u.id })) });

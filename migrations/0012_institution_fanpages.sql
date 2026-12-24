@@ -1,17 +1,13 @@
--- Institution fanpages and a distinct owner/superuser role.
--- Widen only the role column. Renaming the old column and dropping it afterwards
--- avoids rebuilding users (and avoids D1 foreign-key/cascade side effects).
--- Existing profile values and every child-table foreign key are retained.
+-- Institution fanpages are additive and never alter the legacy users table.
+-- In particular, do not rename or rebuild users.role: Production may have a
+-- different role CHECK constraint, and owner capability is stored separately
+-- in user_owner_flags by migration 0013.
+--
+-- IF NOT EXISTS also makes this file safe to rehearse when an earlier attempt
+-- created only some of the fanpage objects. Existing rows and page edits are
+-- never overwritten.
 
--- D1 enforces foreign keys by default; do not change PRAGMA foreign_keys here.
-ALTER TABLE users RENAME COLUMN role TO role_fanpage_legacy;
-ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'observer'
-  CHECK (role IN ('observer','reviewer','admin','owner'));
-UPDATE users SET role=role_fanpage_legacy;
-ALTER TABLE users DROP COLUMN role_fanpage_legacy;
-CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username <> '';
-
-CREATE TABLE institution_pages (
+CREATE TABLE IF NOT EXISTS institution_pages (
   institution_id TEXT PRIMARY KEY REFERENCES partner_institutions(id) ON DELETE CASCADE,
   slug TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
@@ -25,7 +21,7 @@ CREATE TABLE institution_pages (
 );
 CREATE INDEX IF NOT EXISTS institution_pages_updated ON institution_pages(updated DESC);
 
-CREATE TABLE institution_page_managers (
+CREATE TABLE IF NOT EXISTS institution_page_managers (
   institution_id TEXT NOT NULL REFERENCES partner_institutions(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   permissions TEXT NOT NULL DEFAULT '["posts"]',
@@ -35,7 +31,7 @@ CREATE TABLE institution_page_managers (
 );
 CREATE INDEX IF NOT EXISTS institution_page_managers_user ON institution_page_managers(user_id, institution_id);
 
-CREATE TABLE institution_page_posts (
+CREATE TABLE IF NOT EXISTS institution_page_posts (
   post_id TEXT PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE,
   institution_id TEXT NOT NULL REFERENCES partner_institutions(id) ON DELETE CASCADE,
   created_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

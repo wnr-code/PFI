@@ -8,6 +8,7 @@ test('Worker health endpoint verifies D1 schema and direct Google configuration'
     'users', 'groups', 'memberships', 'group_coordinators', 'calculations',
     'posts', 'photos', 'likes', 'comments', 'reviews', 'agendas',
     'institution_applications', 'partner_institutions', 'institution_application_reviews',
+    'institution_pages', 'institution_page_managers', 'institution_page_posts', 'user_owner_flags',
   ];
   const env = {
     GOOGLE_CLIENT_ID: 'client-test',
@@ -78,7 +79,7 @@ test('legacy Production user tables are upgraded without replacing existing data
     },
   };
   await ensureUserSchema(database);
-  assert.equal(added.length, 17);
+  assert.equal(added.length, 18);
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN name ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN avatar_url ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN cover_theme ')));
@@ -87,7 +88,8 @@ test('legacy Production user tables are upgraded without replacing existing data
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN whatsapp ')));
   assert.ok(added.some((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN onboarding_required ')));
   assert.ok(added.some((sql) => sql.startsWith('CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique')));
-  assert.ok(added.slice(0, -1).every((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN ')));
+  assert.ok(added.some((sql) => sql.startsWith('CREATE TABLE IF NOT EXISTS user_owner_flags')));
+  assert.ok(added.slice(0, -2).every((sql) => sql.startsWith('ALTER TABLE users ADD COLUMN ')));
 });
 
 test('profile usernames are normalized into stable readable slugs', () => {

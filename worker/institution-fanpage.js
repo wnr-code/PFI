@@ -1,6 +1,7 @@
 // Institution fanpages are related to partner institutions, never to groups.
 // This module uses the D1-shaped adapter so the Worker and the local SQLite
 // server can share the same validation and authorization rules.
+import { effectiveRole } from './user-schema.js';
 
 export const PAGE_PERMISSIONS = Object.freeze(['profile', 'posts', 'comments']);
 export const ALL_PAGE_PERMISSIONS = Object.freeze([...PAGE_PERMISSIONS]);
@@ -42,11 +43,11 @@ export class FanpageError extends Error {
 }
 
 export function isInstitutionOwner(profile) {
-  return profile?.role === 'owner';
+  return effectiveRole(profile) === 'owner';
 }
 
 export function canReviewPlatform(profile) {
-  return REVIEWER_ROLES.has(profile?.role);
+  return REVIEWER_ROLES.has(effectiveRole(profile));
 }
 
 export function canReviewInstitutions(profile) {
@@ -54,7 +55,7 @@ export function canReviewInstitutions(profile) {
 }
 
 export function canManagePlatform(profile) {
-  return profile?.role === 'admin' || isInstitutionOwner(profile);
+  return effectiveRole(profile) === 'admin' || isInstitutionOwner(profile);
 }
 
 export function parsePagePermissions(value, { strict = false } = {}) {
