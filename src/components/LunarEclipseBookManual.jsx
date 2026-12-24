@@ -9,7 +9,7 @@ const flaggedDates = new Set(['0624-01-11','0624-07-06']);
 
 const fields=[['x0','x0'],['y0','y0'],['x1','x1'],['y1','y1'],['L10','L10'],['L11','L11'],['L20','L20'],['L21','L21'],['Sc0','Sc0'],['Sc1','Sc1'],['TD','TD (jam ET / ET hours)'],['deltaT','ΔT (detik / seconds)']];
 const empty=()=>Object.fromEntries(fields.map(([key])=>[key,'']));
-export function LunarEclipseBookManual({t}) {
+export function LunarEclipseBookManual({t, expanded = false}) {
   const [values,setValues]=useState(empty), [result,setResult]=useState(null), [error,setError]=useState('');
   const [tableYear,setTableYear]=useState(''), [tableDate,setTableDate]=useState('');
   const choices=table.items.filter(row=>tableYear && Number(row.dateTD.slice(0,4))===Number(tableYear));
@@ -28,7 +28,7 @@ export function LunarEclipseBookManual({t}) {
       setResult(puncakGerhanaBulanKitab(Object.fromEntries(fields.map(([key])=>[key,Number(values[key])])))); setError('');
     } catch(e) {setResult(null);setError(e.message==='missing'?t('Isi semua elemen dan ΔT.','Enter all elements and ΔT.'):e.message);}
   }
-  return <details className="nurul-manual lunar-eclipse-manual">
+  return <details open={expanded || undefined} className="nurul-manual lunar-eclipse-manual">
     <summary>{t('Lembar puncak dan magnitudo gerhana Bulan kitab (manual)','Book lunar eclipse peak and magnitudes (manual)')}</summary>
     <p>{t('Langkah hlm. 203: masukkan x, y, L1, L2 dan Sc dari satu baris tabel gerhana Bulan, TD dalam jam ET dan ΔT dalam detik. Elemen harus memakai satuan tabel yang sama dan laju per jam. Pilih baris tabel atau isi manual; ΔT dapat diisi manual atau, untuk baris modern, dari rumus perkiraan kitab melalui tombol.', 'Page 203: enter x, y, L1, L2 and Sc from one lunar eclipse table row, TD in ET hours and ΔT in seconds. Elements must use consistent table units and rates per hour. Select a table row or enter manually; Enter ΔT manually or, for modern rows, explicitly fill a book-formula estimate.')}</p>
     <p>{t('Tabel tersedia 621–632 dan 2009–2368, tidak untuk tahun di antaranya. Tanggal historis dipertahankan sesuai cetakan tanpa asumsi kalender, sehingga hanya pergeseran hari UT yang ditampilkan. Dua baris 624 ditandai tidak dapat dipilih karena koreksi waktunya tidak lazim dan perlu ditelaah. Kode N/P/T adalah kode tercetak, bukan jaminan keterlihatan.', 'The table covers 621–632 and 2009–2368 only. Historical dates are preserved as printed without assuming a calendar, so only the relative UT day is shown. Two rows in 624 cannot be selected due to unusual time corrections pending review. N/P/T are printed labels, not guarantees of visibility.')}</p>

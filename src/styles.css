@@ -2863,3 +2863,18 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .source-panel .source-note{margin-top:18px}
 .source-glossary-link{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;min-height:44px;padding:10px 14px;border:1px solid var(--field-border,var(--line));border-radius:10px;background:var(--field-raised,transparent);color:var(--field-accent,var(--gold));font-weight:750;text-decoration:none;overflow-wrap:anywhere}
 @media(max-width:650px){.source-chapters,.source-status{grid-template-columns:1fr}.source-panel{border-radius:14px}.source-chapters a{padding:14px 36px 14px 14px}}
+/* Advanced Hisab: one clearly chosen goal at a time, without stacked forms. */
+.hisab-workflow{display:grid;gap:12px;min-width:0;border:1px solid var(--field-border,var(--line));border-radius:14px;padding:clamp(12px,2vw,20px);background:var(--field-panel,rgba(8,20,35,.6))}
+.hisab-workflow-head b{font-size:16px;color:var(--field-ink,inherit)}
+.hisab-workflow-head p,.hisab-workflow-panel>p{margin:7px 0 0;color:var(--field-muted,var(--muted));font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.hisab-workflow-tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.hisab-workflow-tabs button{flex:none;min-height:44px;padding:10px 14px;border:1px solid var(--field-border,var(--line));border-radius:11px;background:var(--field-raised,rgba(255,255,255,.04));color:var(--field-muted,var(--muted));font-size:13px;font-weight:750;white-space:nowrap;cursor:pointer}
+.hisab-workflow-tabs button.active{border-color:var(--field-accent,var(--gold));background:var(--field-accent,var(--gold));color:var(--field-button-ink,#101820)}
+.hisab-workflow-tabs button:focus-visible{outline:3px solid var(--field-accent,var(--gold));outline-offset:2px}
+.hisab-workflow-panel{min-width:0;padding:16px;border:1px solid var(--field-border,var(--line));border-radius:12px;background:var(--field-raised,rgba(255,255,255,.025))}
+.hisab-workflow-panel[hidden]{display:none!important}
+.hisab-workflow-panel h3{margin:0 0 8px;font-size:17px}
+.hisab-workflow-panel .nurul-manual{margin:14px 0 0;max-width:100%}
+.hisab-workflow-panel .nurul-manual>summary{display:none}
+.hisab-workflow-panel .nurul-manual-fields{min-width:0}
+@media(max-width:580px){.hisab-workflow{padding:10px}.hisab-workflow-panel{padding:12px}.hisab-workflow-tabs{margin-right:-10px;padding-right:10px}.hisab-workflow-tabs button{font-size:12px}}

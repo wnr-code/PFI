@@ -3,7 +3,7 @@ import { nurulHilalAdDurrul } from '../lib/adDurrul.js';
 
 // This independent worksheet requires book-data inputs at the observation time;
 // it must not silently substitute conjunction arguments or modern ephemerides.
-export function NurulHilalManual({ t }) {
+export function NurulHilalManual({ t, expanded = false }) {
   const [inputs, setInputs] = useState({ elongation: '', lunarAnomaly: '', solarAnomaly: '' });
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -23,7 +23,7 @@ export function NurulHilalManual({ t }) {
       setError(t('Isi semua nilai dalam derajat desimal: elongasi 0–180°, A dan m 0–360°.', 'Enter all values in decimal degrees: elongation 0–180°, A and m 0–360°.'));
     }
   };
-  return <details className="nurul-manual">
+  return <details open={expanded || undefined} className="nurul-manual">
     <summary>{t('Hitung Nurul Hilal dari tabel kitab (input manual)', 'Calculate book-table crescent illumination (manual input)')}</summary>
     <p>{t('Masukkan Elo, A, dan m dari data hilal pada waktu pengamatan dalam derajat desimal. Jangan gunakan anomali saat ijtimak. Kalkulator ini terpisah dari hasil otomatis yang masih memakai ephemeris modern.', 'Enter Elo, A and m from crescent data at observation time in decimal degrees. Do not use conjunction anomalies. This worksheet is separate from the automatic result, which still uses modern ephemeris.')}</p>
     <form onSubmit={calculate} noValidate>

@@ -57,6 +57,12 @@ import { Topbar } from '../src/components/Shell.jsx';
 AfterEachSetup();
 function AfterEachSetup() { afterEach(() => cleanup()); }
 
+function chooseAdvancedStep(name) {
+  const advanced = document.querySelector('.hisab-advanced');
+  if (!advanced.open) fireEvent.click(advanced.querySelector('summary'));
+  fireEvent.click(screen.getByRole('tab', { name }));
+}
+
 describe('PFI UI smoke tests in Happy DOM', () => {
   it('smooths compass headings across north via the short arc', () => {
     expect(smoothHeading(359, 1)).toBeCloseTo(359.36, 8);
@@ -316,9 +322,28 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(document.querySelector('.hisab-dual-results').compareDocumentPosition(document.querySelector('.hisab-advanced')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('shows only the chosen advanced workflow and preserves edits between goals', () => {
+    render(<Hisab />);
+    const advanced = document.querySelector('.hisab-advanced');
+    expect(advanced.open).toBe(false);
+    chooseAdvancedStep('Rangkaian tabel hilal');
+    const chain = screen.getByRole('tabpanel', { name: 'Rangkaian tabel hilal' });
+    expect(chain.hidden).toBe(false);
+    expect(chain.querySelector('details').open).toBe(true);
+    const year = screen.getByLabelText('Tahun bulan berakhir (H)');
+    fireEvent.change(year, { target: { value: '1434' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Data Matahari & Bulan' }));
+    expect(chain.hidden).toBe(true);
+    expect(screen.getByRole('tabpanel', { name: 'Data Matahari & Bulan' }).hidden).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Rangkaian tabel hilal' }));
+    expect(year.value).toBe('1434');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Rangkaian tabel hilal' }), { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Data Matahari & Bulan' }).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('selects and fills the book observation day after validating conjunction timing', () => {
     render(<Hisab />);
-    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    chooseAdvancedStep('Data Matahari & Bulan');
     for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Bujur lokasi (°)','113.25']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
     fireEvent.click(screen.getByText(/Pilih perkiraan waktu pengamatan dari ijtimak kitab/));
     for (const [label,value] of [['Lintang pengamatan (°)','-7.2'],['Elevasi pengamatan (m)','5'],['Zona pengamatan UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
@@ -335,7 +360,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('calculates book-table sunset and fills the motion-table LMT without hiding source', () => {
     render(<Hisab />);
-    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    chooseAdvancedStep('Data Matahari & Bulan');
     for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Tanggal tabel (1–31)','29'],['Bujur lokasi (°)','113.25']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
     fireEvent.click(screen.getByText(/Hitung perkiraan ghurub LMT dari tabel kitab/));
     for (const [label,value] of [['Bulan Masehi tabel (1–12)','7'],['Tanggal Masehi tabel','8'],['Lintang lokasi (°)','-7.2'],['Elevasi ghurub (m)','5'],['Zona waktu ghurub UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
@@ -351,6 +376,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('binds horizon inputs to the ghurub and motion source until recalculated', () => {
     render(<Hisab />);
+    chooseAdvancedStep('Data Matahari & Bulan');
     for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Tanggal tabel (1–31)','29'],['Bujur lokasi (°)','113.25'],['Bulan Masehi tabel (1–12)','7'],['Tanggal Masehi tabel','8'],['Lintang lokasi (°)','-7.2'],['Elevasi ghurub (m)','5'],['Zona waktu ghurub UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
     fireEvent.click(screen.getByRole('button',{name:'Hitung dan isi ghurub LMT'}));
     fireEvent.click(screen.getByRole('button',{name:'Isi data awal kitab'}));
@@ -368,6 +394,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('clears the prior source card when another method supplies the same date and time', () => {
     render(<Hisab />);
+    chooseAdvancedStep('Data Matahari & Bulan');
     for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','8'],['Tanggal tabel (1–31)','29'],['Bujur lokasi (°)','113.25'],['Bulan Masehi tabel (1–12)','7'],['Tanggal Masehi tabel','8'],['Lintang lokasi (°)','-7.2'],['Elevasi ghurub (m)','5'],['Zona waktu ghurub UTC','7']]) fireEvent.change(screen.getByLabelText(label),{target:{value}});
     fireEvent.click(screen.getByRole('button',{name:'Hitung dan isi ghurub LMT'}));
     expect(screen.getByText(/Ghurub LMT: 17:57:07/)).toBeTruthy();
@@ -383,7 +410,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('fills book ephemeris from motion tables with a Sampang longitude correction', () => {
     render(<Hisab />);
-    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    chooseAdvancedStep('Data Matahari & Bulan');
     for (const [label,value] of [['Tahun tabel (H)','1434'],['Bulan tabel (1–12)','9'],['Tanggal tabel (1–31)','30'],['Waktu pengamatan LMT','17:59:14'],['Bujur lokasi (°)','114.3614166667']]) {
       fireEvent.change(screen.getByLabelText(label),{target:{value}});
     }
@@ -409,7 +436,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('calculates book-table ephemeris from clearly marked manual inputs', () => {
     render(<Hisab />);
-    fireEvent.click(screen.getByText(/Hitung data Matahari dan Bulan dari tabel kitab/));
+    chooseAdvancedStep('Data Matahari & Bulan');
     fireEvent.click(screen.getByRole('button', { name: /Hitung data tabel kitab/i }));
     expect(screen.getByRole('alert').textContent).toMatch(/Isi semua data/);
     for (const [label, value] of [['Wasat Syams (S)', '136.1099'], ['Khassah Syams (m)', '212.9386'], ['Wasat Qamar (M)', '144.5791'], ['Khassah Qamar (A)', '227.8929'], ['Hisshah (N)', '282.5523'], ['Bu’du (D)', '8.4695'], ['Mail Kulli (O)', '23.437522']]) {
@@ -512,7 +539,7 @@ describe('PFI UI smoke tests in Happy DOM', () => {
 
   it('calculates manual Nurul Hilal from observation-time book inputs', () => {
     render(<Hisab />);
-    fireEvent.click(screen.getByText(/Hitung Nurul Hilal dari tabel kitab/));
+    chooseAdvancedStep('Nurul Hilal manual');
     fireEvent.click(screen.getByRole('button', { name: /Hitung Nurul Hilal tabel/i }));
     expect(screen.getByRole('alert').textContent).toMatch(/Isi semua nilai/);
     fireEvent.change(screen.getByLabelText(/Elongasi geosentris \(Elo\)/), { target: { value: '7.6671972222' } });
