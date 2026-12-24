@@ -1,5 +1,5 @@
 import { normalizeCommunityEvent } from '../src/lib/community-event.js';
-import { authorizePostChange, normalizePostEdit, requireOwnerReason, POST_AUDIT_SCHEMA, PostManagementError } from './post-management.js';
+import { authorizePostChange, normalizePostEdit, requireOwnerReason, PostManagementError } from './post-management.js';
 import { normalizeGeneralObservation } from '../src/lib/community-observation.js';
 import { validCommunityCategory } from '../src/lib/community-categories.js';
 // PFI — Platform Falak Indonesia | Maintainer: @wnr-code
@@ -88,6 +88,7 @@ function publicDiagnostic(error) {
   const message = String(error?.message || error || 'Unknown error');
   if (/UNIQUE constraint failed/i.test(message)) return { code: 'DATABASE_UNIQUE_CONFLICT', detail: 'Data akun bertabrakan dengan akun yang sudah tersimpan.' };
   if (/no such table|no such column|has no column named/i.test(message)) return { code: 'DATABASE_SCHEMA_MISMATCH', detail: 'Struktur basis data Production belum sesuai dengan aplikasi.' };
+  if (/daily limit|quota|write limit|rows written limit|read.only|readonly|database is locked|SQLITE_BUSY/i.test(message)) return { code: 'DATABASE_WRITE_UNAVAILABLE', detail: 'Penyimpanan sementara tidak menerima perubahan. Coba lagi nanti; jika berlanjut, hubungi pengelola PFI.' };
   if (/D1|SQLITE|database/i.test(message)) return { code: 'DATABASE_OPERATION_FAILED', detail: 'Penyimpanan profil akun gagal diproses.' };
   if (/fetch|network|upstream/i.test(message)) return { code: 'IDENTITY_UPSTREAM_FAILED', detail: 'Layanan verifikasi identitas tidak dapat dihubungi.' };
   return { code: 'INTERNAL_ERROR', detail: 'Terjadi kesalahan internal yang belum dikenali.' };
@@ -678,8 +679,7 @@ export default {
           const existing = isPost ? await env.falaq.prepare('SELECT user_id FROM posts WHERE id=?').bind(ownerContentMatch[2]).first() : null;
           let auditId = '';
           if (existing && existing.user_id !== profile.id) {
-            await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
-            auditId = uuid();
+              auditId = uuid();
             await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,ownerContentMatch[2],profile.id,existing.user_id||'','delete','Penghapusan via panel owner dengan konfirmasi HAPUS KONTEN','attempted',new Date().toISOString()).run();
           }
           try {
@@ -984,7 +984,6 @@ export default {
         const profile = await profileFor(request, env);
         if (!profile) return fail(401, 'Silakan masuk.');
         if (effectiveRole(profile) !== 'owner') return fail(403, 'Hanya owner dapat melihat audit pengelolaan kiriman.');
-        await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
         const rows = await env.falaq.prepare('SELECT post_id,actor_id,author_id,action,reason,outcome,created FROM post_management_audit ORDER BY created DESC LIMIT 100').all();
         return json(rows.results || []);
       }
@@ -1014,7 +1013,6 @@ export default {
           const changed = edit.title!==post.title || edit.body!==post.body || edit.details!==post.details;
           if (!changed) return fail(400, 'Tidak ada perubahan pada kiriman.');
           if (access.otherUser) {
-            await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
             await env.falaq.batch([
               env.falaq.prepare('UPDATE posts SET title=?,body=?,details=?,status=?,review_note=? WHERE id=?').bind(edit.title,edit.body,edit.details,edit.status,edit.reviewNote,post.id),
               env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(uuid(),post.id,profile.id,post.user_id||'','edit',reason,'completed',new Date().toISOString()),
@@ -1028,7 +1026,6 @@ export default {
         if (body?.confirmation !== 'HAPUS KIRIMAN') return fail(400, 'Ketik HAPUS KIRIMAN untuk mengonfirmasi penghapusan.');
         let auditId = '';
         if (access.otherUser) {
-          await env.falaq.prepare(POST_AUDIT_SCHEMA).run();
           auditId = uuid();
           await env.falaq.prepare('INSERT INTO post_management_audit(id,post_id,actor_id,author_id,action,reason,outcome,created) VALUES(?,?,?,?,?,?,?,?)').bind(auditId,post.id,profile.id,post.user_id||'','delete',reason,'attempted',new Date().toISOString()).run();
         }

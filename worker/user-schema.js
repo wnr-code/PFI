@@ -90,10 +90,15 @@ export async function ensureUserSchema(database) {
       await database.prepare(`ALTER TABLE users ADD COLUMN ${column} ${definition}`).run();
     }
   }
-  await database.prepare("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username <> ''").run();
+  // Most requests only read an already-migrated schema. Even IF NOT EXISTS DDL
+  // is a database write operation on D1 and can block every authenticated API
+  // request when writes are unavailable. Check metadata before repairing.
+  const objects = await database.prepare("SELECT name FROM sqlite_master WHERE (type='index' AND name='users_username_unique') OR (type='table' AND name='user_owner_flags')").all();
+  const present = new Set((objects.results || []).map(row => row.name));
+  if (!present.has('users_username_unique')) await database.prepare("CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username <> ''").run();
   // Owner capability is additive. Keeping it outside users avoids rebuilding
   // the table or weakening a legacy role CHECK constraint during migration.
-  await database.prepare(`CREATE TABLE IF NOT EXISTS user_owner_flags (
+  if (!present.has('user_owner_flags')) await database.prepare(`CREATE TABLE IF NOT EXISTS user_owner_flags (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     is_owner INTEGER NOT NULL DEFAULT 0 CHECK (is_owner IN (0,1))
   )`).run();

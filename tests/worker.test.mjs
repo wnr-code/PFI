@@ -75,6 +75,7 @@ test('legacy Production user tables are upgraded without replacing existing data
       if (sql === 'PRAGMA table_info(users)') {
         return { all: async () => ({ results: [{ name: 'id' }, { name: 'email' }] }) };
       }
+      if (sql.startsWith('SELECT name FROM sqlite_master')) return { all: async () => ({ results: [] }) };
       return { run: async () => { added.push(sql); } };
     },
   };

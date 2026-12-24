@@ -45,3 +45,17 @@ test('runtime profile schema upgrade preserves existing onboarding values and is
     assert.equal(user.onboarding_required, 1);
   } finally { sqlite.close(); }
 });
+
+test('ensureUserSchema never issues schema writes on an already migrated database', async () => {
+  const sqlite=new DatabaseSync(':memory:');
+  try {
+    for(const file of (await readdir(new URL('../migrations/',import.meta.url))).filter(name=>name.endsWith('.sql')).sort())
+      sqlite.exec(await readFile(new URL(`../migrations/${file}`,import.meta.url),'utf8'));
+    const adapter=sqliteD1Adapter(sqlite);
+    const database={prepare(sql){
+      if(/^\s*(CREATE|ALTER|DROP)\b/i.test(sql)) throw new Error('DDL is not allowed on a migrated database');
+      return adapter.prepare(sql);
+    }};
+    await ensureUserSchema(database);
+  }finally{sqlite.close();}
+});
