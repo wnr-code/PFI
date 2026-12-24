@@ -2522,3 +2522,50 @@ body .app .community-page .community-fab{min-width:52px;min-height:52px}
   .settings-intro,
   .settings-guide-card
 ){background:var(--solar-surface);border-color:var(--solar-border)}
+
+/* Phone-first information hierarchy: three destinations and one grouped menu.
+   Dense reference content remains available, but the task comes first. */
+.hisab-advanced{border:1px solid var(--field-border,#334155);border-radius:16px;background:var(--field-panel,#111827);color:var(--field-ink,#f8fafc)}
+.hisab-advanced>summary{min-height:52px;display:flex;align-items:center;padding:14px 16px;cursor:pointer;font-weight:750;list-style:none}
+.hisab-advanced>summary::-webkit-details-marker{display:none}
+.hisab-advanced>summary:after{content:'+';margin-left:auto;color:var(--field-accent,#90caf9);font-size:22px}
+.hisab-advanced[open]>summary:after{content:'−'}
+.hisab-advanced-content{display:grid;gap:14px;padding:0 14px 14px}
+.bottom-sheet-group-label{margin:14px 2px 0;color:var(--field-muted,#a5b1c2);font-size:12px;font-weight:750}
+@media(max-width:900px){
+  .bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));height:calc(64px + env(safe-area-inset-bottom))}
+  .bottom-item{gap:4px;min-height:54px;height:54px;font-size:11px}
+  .bottom-item span{font-size:11px;letter-spacing:0}
+  .bottom-more{border-left:0;border-radius:12px}
+  .topbar .theme-settings-link,.topbar .help-button{display:none}
+  .dashboard-page .observatory-hero-copy>p{display:none}
+  body .app .dashboard-page .observatory-hero{padding:18px;gap:8px}
+  body .app .dashboard-page .observatory-hero h1{font-size:clamp(24px,6vw,32px)}
+  body .app .dashboard-page .lunar-instrument{display:none}
+  body .app .dashboard-page .hero-actions{margin-top:14px}
+  body .app .dashboard-page .hero-actions .btn.secondary{display:none}
+  body .app .dashboard-page .moon-explorer-head p{display:none}
+  body .app .dashboard-page .moon-explorer-note{font-size:11px}
+  body .app .dashboard-page .moon-explorer{padding:14px}
+  body .app .dashboard-page .moon-explorer-grid{gap:12px}
+  body .app .dashboard-page .moon-stage-art{height:140px;min-height:140px}
+  body .app .dashboard-page .observatory-thread-header p{display:none}
+  body .app .dashboard-page .observatory-thread-feed .community-post:nth-child(n+2){display:none}
+  .community-page.community-social-page .community-summary{display:none}
+  .community-page.community-social-page .community-stories{display:none}
+  .hisab-page .hisab-head-actions .btn{display:none}
+  .community-page.community-social-page .community-hero p{display:none}
+}
+@media(max-width:600px){
+  .bottom-item span{font-size:11px}
+  .main-content{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+  .topbar{height:56px}
+  .community-page.community-social-page .community-social-nav{padding:8px}
+}
+
+.bottom-sheet-group{padding-top:14px}.bottom-sheet-group+.bottom-sheet-group{border-top:1px solid var(--field-border,#334155);margin-top:14px}.bottom-sheet-group h3{margin:0 2px;color:var(--field-muted,#a5b1c2);font-size:12px;font-weight:800}.bottom-sheet-group .bottom-sheet-grid{padding-top:9px}
+@media(max-width:900px){
+  .topbar .help-button{display:none!important}
+  body .app .dashboard-page .schedule-card .card-footer{display:none}
+  body .app .dashboard-page .quick-action:first-child{display:none}
+}

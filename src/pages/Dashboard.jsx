@@ -59,17 +59,6 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <ObservatoryThreadFeed/>
-
-      <section className="dashboard-telemetry" aria-label={t('Ringkasan observasi', 'Observation summary')}>
-        <div><Moon size={18} /><span><small>{t('Usia bulan', 'Moon age')}</small><b>{moon.age?.toFixed?.(1) ?? '—'} {t('hari', 'days')}</b></span></div>
-        <div><MapPin size={18} /><span><small>{t('Zona waktu', 'Time zone')}</small><b>{zlabel(loc)}</b></span></div>
-        <div><Clock3 size={18} /><span><small>{t('Waktu lokal', 'Local time')}</small><b>{clock(now, loc)}</b></span></div>
-        <div><Sparkles size={18} /><span><small>{t('Sistem', 'System')}</small><b>{t('Siap mengamati', 'Ready to observe')}</b></span></div>
-      </section>
-
-      <MoonPhaseExplorer now={now} liveMoon={moon} loc={loc} lang={lang} t={t} />
-
       <div className="dashboard-primary-grid">
         <section className="card schedule-card">
           <div className="card-header"><div><span className="section-kicker">{t('AGENDA UTAMA', 'PRIMARY SCHEDULE')}</span><h2>{t('Ijtimak & rukyat', 'Conjunction & observation')}</h2></div><CalendarDays size={20} /></div>
@@ -105,6 +94,17 @@ export default function Dashboard() {
           ))}
         </div>
       </section>
+
+      <section className="dashboard-telemetry" aria-label={t('Ringkasan observasi', 'Observation summary')}>
+        <div><Moon size={18} /><span><small>{t('Usia bulan', 'Moon age')}</small><b>{moon.age?.toFixed?.(1) ?? '—'} {t('hari', 'days')}</b></span></div>
+        <div><MapPin size={18} /><span><small>{t('Zona waktu', 'Time zone')}</small><b>{zlabel(loc)}</b></span></div>
+        <div><Clock3 size={18} /><span><small>{t('Waktu lokal', 'Local time')}</small><b>{clock(now, loc)}</b></span></div>
+        <div><Sparkles size={18} /><span><small>{t('Sistem', 'System')}</small><b>{t('Siap mengamati', 'Ready to observe')}</b></span></div>
+      </section>
+
+      <MoonPhaseExplorer now={now} liveMoon={moon} loc={loc} lang={lang} t={t} />
+
+      <ObservatoryThreadFeed/>
     </div>
   );
 }
