@@ -58,8 +58,7 @@ AfterEachSetup();
 function AfterEachSetup() { afterEach(() => cleanup()); }
 
 function chooseAdvancedStep(name) {
-  const advanced = document.querySelector('.hisab-advanced');
-  if (!advanced.open) fireEvent.click(advanced.querySelector('summary'));
+  if (!screen.queryByRole('dialog', { name: 'Metode & kerja lanjutan' })) fireEvent.click(screen.getByRole('button', { name: /Metode dan lembar kerja lanjutan/ }));
   fireEvent.click(screen.getByRole('tab', { name }));
 }
 
@@ -322,10 +321,20 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(document.querySelector('.hisab-dual-results').compareDocumentPosition(document.querySelector('.hisab-advanced')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('opens advanced work in a scrollable sheet and restores page scrolling on Escape', () => {
+    render(<Hisab />);
+    fireEvent.click(screen.getByRole('button', { name: /Metode dan lembar kerja lanjutan/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Metode & kerja lanjutan' });
+    expect(sheet.parentElement.parentElement).toBe(document.body);
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Metode & kerja lanjutan' })).toBeNull();
+    expect(document.body.style.overflow).not.toBe('hidden');
+  });
+
   it('shows only the chosen advanced workflow and preserves edits between goals', () => {
     render(<Hisab />);
-    const advanced = document.querySelector('.hisab-advanced');
-    expect(advanced.open).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Metode & kerja lanjutan' })).toBeNull();
     chooseAdvancedStep('Rangkaian tabel hilal');
     const chain = screen.getByRole('tabpanel', { name: 'Rangkaian tabel hilal' });
     expect(chain.hidden).toBe(false);
@@ -337,6 +346,10 @@ describe('PFI UI smoke tests in Happy DOM', () => {
     expect(screen.getByRole('tabpanel', { name: 'Data Matahari & Bulan' }).hidden).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: 'Rangkaian tabel hilal' }));
     expect(year.value).toBe('1434');
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup lembar lanjutan' }));
+    expect(screen.queryByRole('dialog', { name: 'Metode & kerja lanjutan' })).toBeNull();
+    chooseAdvancedStep('Rangkaian tabel hilal');
+    expect(screen.getByLabelText('Tahun bulan berakhir (H)').value).toBe('1434');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Rangkaian tabel hilal' }), { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'Data Matahari & Bulan' }).getAttribute('aria-selected')).toBe('true');
   });

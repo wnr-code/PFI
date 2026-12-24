@@ -6,6 +6,7 @@
  * Dukung pengembang: https://trakteer.id/lanteraku/tip
  */
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { usePFI, go } from '../state.jsx';
 import {
   calculateHisab, periods, periodNearObservationDate, SITES, formatLocal, isoDay, zlabel, hisabDateContext,
@@ -25,7 +26,7 @@ import { LunarEclipseBookManual } from '../components/LunarEclipseBookManual.jsx
 import { SolarEclipseBookManual } from '../components/SolarEclipseBookManual.jsx';
 import {
   Calendar, MapPin, Settings, Sun, Moon, Compass, FileDown, Share2,
-  ArrowRight, CheckCircle2, Info, History, Calculator, LocateFixed, Pencil, ShieldCheck, BookOpen, Database,
+  ArrowRight, CheckCircle2, Info, History, Calculator, LocateFixed, Pencil, ShieldCheck, BookOpen, Database, X,
 } from 'lucide-react';
 
 const BULAN_HIJRIAH = [
@@ -83,6 +84,15 @@ export default function Hisab() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [advancedStep, setAdvancedStep] = useState('guide');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  useEffect(() => {
+    if (!advancedOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onEscape = event => { if (event.key === 'Escape') setAdvancedOpen(false); };
+    window.addEventListener('keydown', onEscape);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onEscape); };
+  }, [advancedOpen]);
   const advancedTabs = [
     ['guide', t('Mulai di sini','Start here')],
     ['chain', t('Rangkaian tabel hilal','Crescent table chain')],
@@ -274,9 +284,12 @@ export default function Hisab() {
         </section>;
       })()}
 
-      <details className="hisab-advanced">
-        <summary>{t('Metode dan lembar kerja lanjutan', 'Methods and advanced worksheets')}</summary>
-        <div className="hisab-advanced-content">
+      <section className="hisab-advanced">
+        <button type="button" className="hisab-advanced-launch" onClick={()=>setAdvancedOpen(true)} aria-haspopup="dialog"><BookOpen size={19}/><span><b>{t('Metode dan lembar kerja lanjutan','Methods and advanced worksheets')}</b><small>{t('Pilih satu tujuan di button sheet; Hisab utama tidak memerlukan isian tambahan.','Choose one goal in the bottom sheet; the main calculation needs no extra inputs.')}</small></span><ArrowRight size={18}/></button>
+        {createPortal(<div className="hisab-advanced-sheet-backdrop" hidden={!advancedOpen} onMouseDown={event=>{if(event.target===event.currentTarget)setAdvancedOpen(false)}}>
+          <section className="hisab-advanced-sheet" role="dialog" aria-modal={advancedOpen ? 'true' : undefined} aria-labelledby="hisab-advanced-sheet-title">
+            <header className="hisab-advanced-sheet-header"><div><small>{t('LABORATORIUM KITAB','BOOK LABORATORY')}</small><h2 id="hisab-advanced-sheet-title">{t('Metode & kerja lanjutan','Methods & advanced worksheets')}</h2></div><button type="button" onClick={()=>setAdvancedOpen(false)} aria-label={t('Tutup lembar lanjutan','Close advanced worksheets')}><X size={20}/></button></header>
+            <div className="hisab-advanced-content">
       <section className="hisab-method-guide" aria-label={t('Panduan lembar kerja','Worksheet guide')}>
         <h3>{t('Mulai dari mana?', 'Where to start?')}</h3>
         <ol>
@@ -313,8 +326,10 @@ export default function Hisab() {
         <section role="tabpanel" id="hisab-workflow-panel-lunar-eclipse" aria-labelledby="hisab-workflow-tab-lunar-eclipse" hidden={advancedStep!=='lunar-eclipse'} className="hisab-workflow-panel"><p>{t('Masukkan satu baris elemen gerhana Bulan dari kitab; periksa ΔT dan satuan sebelum menghitung.', 'Enter one lunar eclipse element row from the book; check ΔT and units before calculating.')}</p><LunarEclipseBookManual t={t} expanded/></section>
       </div>
 
-        </div>
-      </details>
+            </div>
+          </section>
+        </div>, document.body)}
+      </section>
 
     </div>
   );
