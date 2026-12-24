@@ -33,6 +33,7 @@ export function reportSections(r,lang='id'){
   [en?'Corrected lunar altitude':'Tinggi hilal tabel terkoreksi',formatDms(track.altitude)],
   [en?'Book-table elongation':'Elongasi geosentris tabel',formatDms(track.elongation)],
   [en?'Book-table illumination':'Nurul Hilal tabel kitab',`${track.illumination.toFixed(3)}%`],
+  ...(Number.isFinite(track.deltaTBookApprox) ? [[en?'Book formula ΔT (comparison only)':'Rumus pendekatan ΔT kitab (pembanding saja)',`${track.deltaTBookApprox.toFixed(2)} ${en?'seconds':'detik'} · ${en?'not used in time conversion':'tidak dipakai untuk konversi waktu'}`]] : []),
   [en?'Scope and limitations':'Cakupan dan batasan',en?'Separate book-table time; fixed sunset table, ET≈TT, ΔT from Astronomy Engine, UT≈UTC. Not a visibility or official month verdict.':'Waktu tabel terpisah; ghurub tabel tetap, ET≈TT, ΔT Astronomy Engine, UT≈UTC. Bukan hasil visibilitas atau keputusan awal bulan.'],
  ] : [[en?'Track status':'Status jalur tabel',`${en?'Unavailable':'Tidak tersedia'}: ${track.reason}`]]});}
  const auditLabels=en?['Local threshold definitions','Ephemeris engine','Book reference','Book-model status','Verified book scope','Pending book scope','Location source']:['Definisi ambang lokal','Mesin ephemeris','Rujukan kitab','Status model kitab','Cakupan kitab terverifikasi','Cakupan kitab tertunda','Sumber lokasi'];sections.push({title:en?'Sources and audit trace':'Sumber dan jejak audit',rows:pick(auditLabels)});return sections;

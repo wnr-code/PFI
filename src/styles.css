@@ -2760,3 +2760,4 @@ body .app .community-page.community-social-page .community-compose-card .communi
 .hisab-method-readonly p { margin: .4rem 0 0; line-height: 1.55; font-size: .87rem; }
 .field-tool-intro, .field-tool-explainer { line-height: 1.6; margin: .7rem 0 1rem; }
 .field-tool-explainer { padding: .8rem 1rem; border-left: 3px solid currentColor; background: rgba(130,143,160,.08); border-radius: 8px; }
+.book-delta-note { font-size: .85rem; line-height: 1.6; }

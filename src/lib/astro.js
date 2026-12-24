@@ -7,6 +7,7 @@
  */
 import { ijtimaAdDurrul } from './adDurrul.js';
 import { rangkaianHilalKitab } from './adDurrulChain.js';
+import { deltaTAdDurrul } from './adDurrulDeltaT.js';
 import { bookAzimuthDifference } from './angles.js';
 import { Observer, Equator, EquatorFromVector, GeoVector, Horizon, MoonPhase, RotateVector, Rotation_EQJ_EQD, SearchMoonPhase, Illumination, AngleFromSun, SearchRiseSet, SearchAltitude, SearchHourAngle, InverseRefraction, SearchLunarEclipse, SearchGlobalSolarEclipse, SearchLocalSolarEclipse, KM_PER_AU } from 'astronomy-engine';
 export const DAY=86400000;
@@ -157,9 +158,12 @@ export function calculateHisab(period,l,method='comparison',observationMode='aft
   const year = period.month === 1 ? period.year - 1 : period.year;
   try {
    const track = rangkaianHilalKitab({year,month,latitude:l.lat,longitude:l.lon,elevation:l.elev,zone:l.offset});
+   const conjunctionDay = track.observation.conjunction.utc.slice(0,10);
+   const bookDeltaT = /^\d{4}-\d{2}-\d{2}$/.test(conjunctionDay) ? deltaTAdDurrul({year:Number(conjunctionDay.slice(0,4)),month:Number(conjunctionDay.slice(5,7)),day:Number(conjunctionDay.slice(8,10))}) : null;
    adDurrul.tableTrack = {
     status:'estimated', input:{year,month,latitude:l.lat,longitude:l.lon,elevation:l.elev,zone:l.offset},
     conjunctionUtc:track.observation.conjunction.utc,
+    deltaTBookApprox:bookDeltaT?.seconds ?? null, deltaTEngine:track.observation.conjunction.deltaTSeconds,
     observationDate:track.observation.observationDate,
     sunsetUtc:track.observation.sunsetUtc,
     sunsetLmt:track.observation.sunset.lmt.time,
